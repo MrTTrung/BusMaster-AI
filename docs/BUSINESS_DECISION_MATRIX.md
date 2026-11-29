@@ -1,0 +1,244 @@
+# AI Smart Bus — Business Decision Matrix
+
+**Date:** 2026-11-29  
+**Scope:** documentation and contract analysis only  
+**Authority:** project owner business-decision response dated 2026-11-29  
+**Baseline evidence:** `docs/BUSINESS_ANALYSIS.md`, `docs/REQUIREMENTS.md`, `docs/API_SPEC.md`, `docs/DATABASE.md`, `docs/API_INTEGRATION_CONTRACT.md`, current backend source, current Alembic chain, and the 2026-11-29 read-only audit.
+
+> **This document does not authorize source-code changes, database changes, migrations, environment changes, dependency changes, or TASK 14.**  
+> PROPOSED items remain unimplemented. OPEN items require a business decision. APPROVED principles still require an explicit implementation authorization before TASK 14.
+
+---
+
+## 0. Status taxonomy
+
+| Label | Meaning |
+| --- | --- |
+| `APPROVED` | Project owner has approved the decision/constraint. Implementation still needs explicit TASK 14 authorization. |
+| `PROPOSED – PENDING APPROVAL` | Direction was supplied but must not be implemented until explicitly approved. |
+| `OPEN – BUSINESS DECISION REQUIRED` | No decision may be inferred; owner input is required. |
+| `EXISTING IMPLEMENTATION – VERIFIED` | Read-only verified fact about the current code/schema/docs; not a business decision. |
+
+A single topic can have an approved principle and open details. In that case both statuses are shown explicitly.
+
+---
+
+## 1. Updated decision matrix
+
+| ID | Topic | Status | Recorded decision / constraint | Existing implementation — verified | Integration / approval gate |
+| --- | --- | --- | --- | --- | --- |
+| D-01 | CORS | `APPROVED` | Use both backend CORS environment allowlist and frontend development proxy. Backend must explicitly allow configured frontend origins. JWT Bearer via `Authorization`. `allow_credentials=false` unless cookie auth is explicitly introduced later. No wildcard origins in production. | `backend/app/main.py:18-24` uses `allow_origins=settings.BACKEND_CORS_ORIGINS`, `allow_credentials=True`, `allow_methods=["*"]`, `allow_headers=["*"]`. `backend/app/core/config.py:21` defaults to `http://localhost:5173` and `http://127.0.0.1:5173`. `frontend/vite.config.ts:13-16` uses port `3000` and no proxy. Read-only inspection of `backend/.env:15` confirms the effective origins include `http://localhost:5173`, `http://localhost:3000`, and `http://127.0.0.1:5173`; no secret values are recorded in this document. | Approval needed before changing CORS config/proxy. Exact non-production and production origin values must be supplied. `allow_credentials` must be set to `false` before TASK 14 auth integration. |
+| D-02 | Production `SECRET_KEY` | `APPROVED` | Must come from environment-provided configuration. No hardcoded production secret, no insecure fallback in production. Startup must fail clearly if missing or invalid. Never expose secrets in logs, API responses, docs, or Git. | `backend/app/core/config.py:10` is `SECRET_KEY: str = "change-me-in-production"`; the only validator is for `DATABASE_URL` (`config.py:23-32`). `backend/app/main.py:42-48` only runs `SELECT 1` and swallows exceptions; no secret validation exists. No production secret value is recorded in docs. | Define what counts as “invalid” if more than missing/empty must be checked. Explicit authorization required before config/startup changes. |
+| D-03 | Guest booking | `PROPOSED – PENDING APPROVAL` | Guest booking without account registration is desired, but must not be activated or implemented until identity verification and abuse-prevention requirements are finalized. Nullable `customers.user_id` does not authorize anonymous booking. | No guest booking endpoint. `POST /api/v1/bookings` requires a bearer token and accepts `customer_id`; roles are ADMIN/STAFF/CUSTOMER. `customers.user_id` is nullable (`backend/app/models/customer.py:16-18`) but has no anonymous booking behavior; customer update pops `user_id=None`, so unlinking is not performed (`services/customer.py:71-73`). `BookingCreate` has no guest identity fields. | Requires approval of identity verification, abuse prevention, endpoint contract, and customer-link semantics. |
+| D-04 | Guest booking lookup | `OPEN – BUSINESS DECISION REQUIRED` | Proposed lookup is booking code + customer phone number, returning minimum information only; never expose internal IDs, driver private phone, payment credentials, or other customers’ data. Add rate limiting and prevent enumeration. Keep open until flow and security requirements are approved. | No public lookup endpoint exists. `docs/API_SPEC.md:25` and `:124` mark phone + booking code as a recommendation. No booking code field exists in the current model/schema. | Requires approval of lookup fields, rate-limit policy, response DTO, error semantics, and enumeration protections. |
+| D-05 | Booking code | `PROPOSED – PENDING APPROVAL` | Backend generates a unique, non-guessable code after successful booking creation; shown in confirmation. Do not use sequential IDs as public codes. Exact format/display rules remain open. | No booking code column or generated value exists. Public identifier is currently the UUID `id` internally; API does not expose a human booking code. | Requires format, length/entropy, uniqueness policy, regeneration rules, and display rules before implementation. |
+| D-06 | Pricing formula | `OPEN – BUSINESS DECISION REQUIRED` | Do not assume distance-based, duration-based, fixed-route, or combined pricing. Do not invent base fare, per-km/hour rate, surcharge, taxes, discounts, rounding, currency conversion, or rule priority. Keep price rule contract and `rule_payload` opaque. | `backend/app/models/price_rule.py:12-18,41-45` stores `rule_payload` as opaque JSONB and never interprets it. Current endpoints are under `/api/v1/price-rules` (view ADMIN/STAFF, write ADMIN); no `/api/pricing/estimate` endpoint exists. `quoted_price`/`confirmed_price` are caller-supplied decimals on bookings, restricted by role. | Requires a complete owner-approved pricing specification. No pricing behavior may be coded before that. |
+| D-07 | Trip cardinality | `OPEN – BUSINESS DECISION REQUIRED` | Do not change DB relationships. Do not assume one booking equals one trip or introduce multiple-trip booking support without approval. | `trips.booking_id` is non-null FK to `bookings.id` (`backend/app/models/trip.py:18-23`). `Trip.booking` is many-to-one; no reverse `bookings.trips` relationship is declared and there is no unique constraint on `trips.booking_id`, so current code/API permits multiple trips per booking. `DATABASE.md:288` says `bookings 1 ── * trips` with “cardinality of legs Unresolved”. `DATABASE.md:184` recommends one trip per booking, pending approval. No passenger table or `stop_count` field exists; `bookings.passenger_count` is an integer count. `trip_stops.trip_id` is non-null FK to `trips.id`; stop writes are not implemented. | Requires owner decision on one-booking-to-one-trip vs one-to-many legs, passenger modelling, stop ownership, and round-trip representation. |
+| D-08 | Conflict and rest rules | `OPEN – BUSINESS DECISION REQUIRED` | No arbitrary buffer, turnaround, driver rest, or maintenance blocking duration. Proposed safety principle: confirmed hard conflicts prevent unsafe assignment; potential/incomplete conflicts may warn for human review. Exact definitions require approval. | `backend/app/services/trip.py:92-111` and `backend/app/services/schedule.py:79-95` explicitly perform no overlap/conflict enforcement. No exclusion constraint, `tstzrange`, GiST, row locks, vehicle-status check, maintenance blocking, or driver-license eligibility check exists in assignment paths. `SchedulePage.tsx` has a local 60-minute buffer against mock data only. `API_SPEC.md:20,296-303` requires transactional conflict checks but leaves rest gap open. | Requires exact conflict definitions, buffer/turnaround/rest values, maintenance blocking semantics, hard-error vs warning classification, and transactional implementation approval. |
+| D-09 | Business timezone | `APPROVED` | Authoritative business timezone: `Asia/Ho_Chi_Minh`. Store timestamps in UTC. Convert to `Asia/Ho_Chi_Minh` for user-facing display and input interpretation. Vietnam currently has no DST; use IANA timezone database, not hardcoded offsets. | Most DB timestamp columns use `DateTime(timezone=True)` and `server_default=text("now()")`. `backend/app/services/schedule.py:18-21` explicitly interprets calendar day in UTC. `backend/app/api/v1/endpoints/health.py:23` uses naive `datetime.utcnow()`. `API_SPEC.md:35` still says timezone unresolved. No `ZoneInfo`, `pytz`, `Asia/Ho_Chi_Minh`, or conversion utility exists in backend code or migrations. | Approval needed before changing day filters, health timestamp, docs, and adding display/input conversion. Host/server timezone assumptions must be documented. |
+| D-10 | Status enums and transitions | `OPEN – BUSINESS DECISION REQUIRED` | Do not change existing status values or transitions. Do not add enums, silently normalize values, or break API compatibility. Prepare a proposed transition matrix for review. | Booking/payment/trip/schedule statuses are free-form strings with length-only validation. Refund has a confirmed constrained workflow. See section 5. | Requires owner approval of value sets, transitions, compatibility strategy for existing `PENDING`, and who may perform each transition. |
+| D-11 | Deposits, cancellations, refunds | `OPEN – BUSINESS DECISION REQUIRED` | Do not implement new financial rules. Existing refund protections remain intact. Do not invent deposit percentage, deadlines, refund percentage/eligibility, automatic refund behavior, or extra roles. | Refund service enforces locked rows, positive amounts, total refund cap, confirmed transitions, and payment status recalculation only on `SUCCEEDED`. No deposit/cancellation policy exists. | Requires owner-approved financial rule document before any behavior or endpoint changes. |
+| D-12 | Delete vs deactivate | `APPROVED` general principle; `OPEN` exact policies | Prefer deactivation, archival, or soft deletion for operational and financial records. Avoid permanent deletion of records referenced by bookings, trips, payments, refunds, incidents, or audit logs. Permanent deletion requires explicit authorization and respect for referential integrity/legal requirements. Exact policies and roles remain open. | No `@router.delete` endpoint exists in current v1 API. `VehicleRepository.remove()` performs a hard delete but is not called by any endpoint/service. Deactivation-style fields exist for `Vehicle.is_active`, `PriceRule.is_active`, and `User.is_active` (user inactivity blocks auth, but no endpoint toggles it). `VehiclesPage.tsx` has local-only delete dialog; no API. `DATABASE.md:484` recommends no DELETE for financial rows; `API_SPEC.md:96` lists a recommended vehicle DELETE pending Q12. | Requires per-resource policy and role matrix before implementing any delete/deactivate endpoint. |
+| D-13 | Public vehicle catalogue | `PROPOSED – PENDING APPROVAL` | Unauthenticated users may eventually see category/type, seat capacity, approved images, public amenities, and general descriptive information. Never expose license plate without explicit approval, driver identity/private phone, internal IDs, maintenance details, or internal operating information. Keep endpoint unimplemented until approved and documented. | Current `/api/v1/vehicles/` and `/{id}` require ADMIN/STAFF (`backend/app/api/v1/endpoints/vehicles.py:16-19,49-53`) and return untyped dicts. No `/public/vehicles` route exists in `backend/app/api/v1/router.py:19-40`. `API_SPEC.md:92` treats public list as a pending recommendation. | Requires approval of public endpoint contract, field allowlist, image approval workflow, and response DTO before implementation. |
+| D-14 | User provisioning and RBAC | `APPROVED` general principle; `OPEN` customer registration | ADMIN creates staff and driver accounts and assigns roles. No public self-registration for ADMIN or STAFF. Guest booking must not create an authenticated account or elevate permissions. Backend authorization is authoritative; frontend route protection is not a security boundary. Customer account registration remains open. | No users router, register endpoint, logout endpoint, or user CRUD exists. Driver create requires an existing `user_id`; customer create may optionally link an existing user but is ADMIN/STAFF-only. Current role sets in endpoints are ADMIN/STAFF/DRIVER/CUSTOMER as documented in `API_INTEGRATION_CONTRACT.md` §1.3. Role is re-read from DB on each request. `API_SPEC.md:86` leaves customer registration unresolved; `:137` leaves staff user management unresolved. | Requires exact user CRUD contract, role-change rules, disable/re-enable rules, password reset ownership, and customer-registration decision. |
+| D-15 | AI approval contract | `APPROVED` safety principle; `PROPOSED – PENDING APPROVAL` schema | AI produces suggestions/drafts only. AI must never autonomously confirm/cancel bookings, change confirmed schedules, assign irreversible operational changes, or authorize/execute payments. Human approval required for consequential changes. Proposed fields: suggestion ID, type, target resource/ID, proposed changes, explanation, context reference, created timestamp, model/version, status (`DRAFT`, `PENDING_APPROVAL`, `APPROVED`, `REJECTED`, `EXPIRED`), system actor, human approver/rejecter, decision timestamp, audit reference. | No `app/ai` module, AI endpoint, `ai_interactions` model/table/migration, suggestion table, or approval endpoint exists. No database table or API is authorized by this decision. `API_SPEC.md:182-199` already forbids autonomous confirm/cancel/payment tools. | Requires approval of schema, status values, target resource policy, expiry behavior, implementation authorization, and audit linkage. |
+| D-16 | Audit logging | `APPROVED` general principle; `OPEN` retention/access | Record security-sensitive and business-critical events: auth, user/role changes, vehicle/driver changes, booking creation/transitions, trip/schedule changes, price-rule changes, payment/refund actions, incident/maintenance changes, AI approval/rejection, and administrative actions. Include actor, action, target, timestamp, and relevant before/after values; exclude passwords, secrets, and unnecessary PII. Admin-visible access must be restricted. Retention, archival, and exact permissions remain open. | No audit-log model, table, migration, endpoint, middleware, or audit writes exist. `API_SPEC.md:19` and `REQUIREMENTS.md:407` require operation/audit logging but implementation is absent. | Requires approval of retention, archival, access roles, redaction rules, and implementation authorization before storage/API changes. |
+
+---
+
+## 2. Existing implementation — verified
+
+| Area | Verified fact |
+| --- | --- |
+| CORS and credentials | Default origin list is 5173 only; read-only `.env:15` inspection confirms effective origins include 5173, 3000, and 127.0.0.1:5173; middleware allows credentials; Vite uses 3000 with no proxy. |
+| Secret handling | Insecure default fallback exists in config; only `DATABASE_URL` has a validator; startup `SELECT 1` swallows errors; no production secret guard exists. |
+| Guest flows | No guest booking or guest lookup endpoint. Customer profile may exist without a user account, but no anonymous booking behavior is implemented; `user_id=None` cannot unlink an existing user through customer update. |
+| Booking code | No booking-code field, generator, or response value exists. |
+| Pricing | `price_rules.rule_payload` is opaque JSONB; current endpoints are `/api/v1/price-rules`; no calculation/estimate engine exists. |
+| Status validation | Booking/payment/trip/schedule status values are free-form strings; refund is the only constrained workflow. |
+| Conflict prevention | No vehicle/driver overlap, rest-gap, maintenance-blocking, license-eligibility, exclusion-constraint, or assignment row-lock enforcement in backend services. |
+| Time handling | DB timestamp columns are timezone-aware; schedule day filter is UTC; health timestamp is naive UTC; no IANA/`Asia/Ho_Chi_Minh` conversion exists. |
+| Delete behavior | No DELETE endpoints in v1; vehicle hard-delete repo method is unused; local vehicle delete in UI has no API. |
+| Public vehicle catalogue | No public endpoint; internal vehicle endpoints require ADMIN/STAFF. |
+| User management | No users router, user CRUD, registration, or logout endpoint; auth login/me only. |
+| AI | No AI module or approval endpoint. |
+| Audit log | No audit-log table or endpoint. |
+| Refund protections | Locked payment/refund rows, positive-amount checks, committed-refund total cap, confirmed transition map, refund-derived payment status only on success. |
+| Tests | Re-verified 2026-11-29 with backend venv: `196 passed, 4 warnings in 11.31s`; Alembic head `a7c4d2f6b8e1`. Details in `docs/INTEGRATION_TEST_REPORT.md` §12. No TASK 14 implementation is authorized. |
+
+---
+
+## 3. Booking / trip / passenger / stop relationship — verified
+
+Current implementation:
+
+```text
+customers 1 ── * bookings          (bookings.customer_id, NOT NULL FK)
+bookings 1 ── 0..* trips           (trips.booking_id, NOT NULL FK)
+                                   SQLAlchemy declares Trip.booking only;
+                                   no reverse Booking.trips collection is declared
+trips 1 ── 0..* trip_stops         (trip_stops.trip_id, NOT NULL FK;
+                                   Trip.stops ordered by stop_order)
+```
+
+- There is **no passenger entity/table**. A booking stores `passenger_count` as an integer and `requested_seat_capacity` as an integer.
+- There is **no stop array on a booking**. Stops are trip-linked only and currently read-only through the Trip API.
+- `trips.booking_id` is non-null, so a trip cannot currently exist without a booking.
+- There is no unique constraint on `trips.booking_id`, so the model does not prevent multiple trips for one booking at the database level.
+- `schedules` has nullable `trip_id` and `booking_id` FKs plus required `vehicle_id`, `driver_id`, `start_time`, and `end_time`.
+- `DATABASE.md:288` says `bookings 1 ── * trips` with cardinality of legs unresolved; `DATABASE.md:184` recommends one trip per booking but marks it pending approval.
+
+**Decision state:** `OPEN – BUSINESS DECISION REQUIRED`. Do not change relationships before approval.
+
+---
+
+## 4. Timezone handling — verified inconsistencies
+
+Approved target: store UTC, display/interpret `Asia/Ho_Chi_Minh`, use IANA database.
+
+Verified current state:
+
+1. Most timestamp columns use `DateTime(timezone=True)` with `server_default=text("now()")` — compatible with UTC storage.
+2. `backend/app/services/schedule.py:18-21` builds the day window with `timezone.utc`; this is an explicit UTC interpretation of a business calendar day and conflicts with the approved business timezone.
+3. `backend/app/api/v1/endpoints/health.py:23` uses `datetime.utcnow().isoformat() + "Z"` — naive UTC generation with a manually appended `Z`.
+4. `backend/app/services/trip.py` and `backend/app/services/schedule.py` validate that paired timestamps have matching timezone awareness; they do not convert to a business timezone.
+5. `backend/app/services/incident.py:92,115` uses `datetime.now(timezone.utc)` for default `occurred_at`.
+6. `docs/API_SPEC.md:35` still records timezone as Unresolved.
+7. No `ZoneInfo`, `pytz`, `Asia/Ho_Chi_Minh` constant, or conversion utility exists in backend code or migrations; no frontend display/input conversion exists.
+
+**Decision state:** `APPROVED`; implementation and docs are not aligned yet. No changes made.
+
+---
+
+## 5. Status values and transition matrix
+
+### 5.1 Current implementation — verified
+
+| Resource | Current storage/validation | Current transitions |
+| --- | --- | --- |
+| Booking | `String(20)`, default `"PENDING"` on create (`backend/app/models/booking.py:41-43`, `services/booking.py:14,126-128`). Status update accepts any non-empty string up to 20 chars. | No transition validation. No dedicated confirm/lock route. |
+| Payment | `String(30)`, operator-supplied free-form (`backend/app/models/payment.py:56-60`). | Operator status patch is free-form. Refund service automatically sets `REFUNDED` or `PARTIALLY_REFUNDED` only when a refund reaches `SUCCEEDED`. |
+| Refund | `String(20)` with DB check constraint allowing `PENDING`, `APPROVED`, `REJECTED`, `SUCCEEDED`, `FAILED` (`backend/app/models/refund.py:31-37`). | Confirmed map in `backend/app/services/refund.py:24-30`: `PENDING → APPROVED/REJECTED`; `APPROVED → SUCCEEDED/FAILED`; `REJECTED`, `SUCCEEDED`, `FAILED` terminal. |
+| Trip | `String(20)`, caller-supplied; no default (`backend/app/models/trip.py:45-49`). | Status patch accepts any non-empty string up to 20 chars. No lifecycle commands. |
+| Schedule | `String(20)`, caller-supplied; no default (`backend/app/models/schedule.py:55-60`). | Status patch accepts any non-empty string up to 20 chars. No lifecycle commands. |
+
+Status endpoints are generic `PATCH /api/v1/{resource}/{id}/status` routes: Booking/Payment/Refund/Trip/Schedule are ADMIN/STAFF-only. Refund additionally restricts the target to `APPROVED|REJECTED|SUCCEEDED|FAILED`. No `POST /trips/{id}/start`, `/arrive-pickup`, `/complete`, `/bookings/{id}/confirm`, `/lock-price`, `/schedules/{id}/cancel`, or `/schedules/conflicts` endpoint exists. Related resources: Vehicle uses an encoded enum (`AVAILABLE`, `RESERVED`, `IN_TRIP`, `MAINTENANCE`, `INACTIVE`) with no transition rules; Driver status is free-form with default `ACTIVE`; PriceRule uses boolean `is_active`, not a status enum.
+
+### 5.2 Proposed transition matrix — `PROPOSED – PENDING APPROVAL`
+
+This matrix is for review only. It must not be applied to code, schema, or API behavior until approved. It draws only from values already proposed in `DATABASE.md` / `API_SPEC.md`; unresolved values are left open rather than invented.
+
+| Resource | Proposed values | Proposed transitions | Compatibility note |
+| --- | --- | --- | --- |
+| Booking | `PENDING_REQUEST`, `QUOTED`, `CONFIRMED`, `CANCELLED`, `COMPLETED` — from `DATABASE.md:501` recommendation. | `PENDING_REQUEST → QUOTED / CANCELLED`; `QUOTED → CONFIRMED / CANCELLED`; `CONFIRMED → COMPLETED / CANCELLED`; terminal states remain terminal. | Current implementation uses `PENDING`. Owner must choose whether to keep `PENDING`, rename it, or define a compatibility alias. No silent normalization. |
+| Payment | Owner decision required. Only verified refund-derived values are `PARTIALLY_REFUNDED`, `REFUNDED`. | No new transition set proposed; existing refund-derived behavior must remain intact. | Do not constrain current free-form operator values without an approved compatibility plan. |
+| Refund | No change. Existing confirmed values: `PENDING`, `APPROVED`, `REJECTED`, `SUCCEEDED`, `FAILED`. | Keep current confirmed map exactly. | Existing implementation is already constrained; no change proposed. |
+| Trip | `PLANNED`, `STARTED`, `ARRIVED_PICKUP`, `COMPLETED`, `INCIDENT` — from `DATABASE.md:502` recommendation. | `PLANNED → STARTED`; `STARTED → ARRIVED_PICKUP / INCIDENT`; `ARRIVED_PICKUP → COMPLETED / INCIDENT`; `COMPLETED` terminal. `INCIDENT` recovery path open. | “Cancel trip” status/behavior is not in the recommended set and is not added here. |
+| Schedule | `DRAFT`, `CONFIRMED`, `CANCELLED` — lowercase concept in `DATABASE.md:197`, casing open. | `DRAFT → CONFIRMED / CANCELLED`; `CONFIRMED → CANCELLED`; terminal states remain terminal. | Exact casing and whether confirmed schedules can be changed require owner approval. |
+
+---
+
+## 6. Deposits, cancellations, and refunds — missing rules
+
+The following rules are missing and must not be implemented by inference:
+
+- Deposit percentage or fixed deposit amount by booking/vehicle/customer class.
+- Cancellation deadline relative to departure time and business timezone.
+- Refund eligibility by booking status, payment status, and cancellation timing.
+- Refund percentage or fee calculation.
+- Whether cancellation is a booking status transition, a separate record, or both.
+- Whether any refund is automatic; current implementation requires human status progression.
+- Roles allowed to cancel, approve refund, mark refund succeeded/failed, or reverse entries.
+- Treatment of deposits, partial payments, overpayments, and multiple payments per booking.
+- Required audit evidence for each financial action.
+
+Existing protections that must remain intact: positive amount checks, `ADMIN/STAFF` restriction, payment/refund row locking with consistent lock order, committed-refund total cap, confirmed refund transition map, payment status recalculation only on successful refund, and payment responses exposing `refunded_amount` (SUCCEEDED only), `committed_refund_amount`, and `remaining_refundable_amount`.
+
+---
+
+## 7. Contradictions and alignment gaps with BA / API_SPEC / DATABASE
+
+| # | Topic | Existing document state | New owner response | Classification / required reconciliation |
+| --- | --- | --- | --- | --- |
+| C-01 | Guest booking | `REQUIREMENTS.md:122` marks “guests do not need an account” as Confirmed; `API_SPEC.md:25` says guest booking create is allowed. | Guest booking is desired but `PROPOSED – PENDING APPROVAL`; not activated until identity/abuse rules are finalized. | `OPEN` contradiction. Owner must decide whether to keep those lines as aspirational or formally downgrade them in `REQUIREMENTS.md` / `API_SPEC.md`. |
+| C-02 | Guest lookup | `API_SPEC.md:25,124` and `REQUIREMENTS.md:486` recommend phone + booking code. | Keep open; return minimum data, rate-limit, prevent enumeration. | `PROPOSED – PENDING APPROVAL`; current docs are recommendations, not approvals. No contradiction in intent, but no implementation authorization. |
+| C-03 | Timezone | `API_SPEC.md:35` says timezone unresolved; `DATABASE.md` uses generic `TIMESTAMP`. | `Asia/Ho_Chi_Minh` approved; UTC storage; IANA database. | `APPROVED` decision conflicts with current docs and UTC day filter. Docs must be updated after implementation authorization. |
+| C-04 | CORS/auth | `API_SPEC.md:32` recommends session or JWT and guest lookup token. | JWT Bearer approved; `allow_credentials=false` unless cookie auth introduced; both backend allowlist and frontend proxy. | Implementation currently has `allow_credentials=True` and no proxy. `APPROVED` decision requires future config change. |
+| C-05 | SECRET_KEY | No production-startup rule in baseline docs; config has insecure default. | Environment-only secret; fail fast in production; never log/expose. | `APPROVED`; current config contradicts approved rule. |
+| C-06 | Public vehicle catalogue | `API_SPEC.md:92` says customer site needs vehicle list; public path is pending recommendation. | Proposed fields and prohibitions; keep endpoint unimplemented until approved. | No direct contradiction; implementation gap. Requires approval of field allowlist and endpoint contract. |
+| C-07 | User provisioning | `API_SPEC.md:86` leaves customer registration unresolved; `:137` leaves staff user management unresolved. | ADMIN creates staff/driver accounts and assigns roles; customer registration remains open. | Partially resolves staff/driver provisioning; customer registration and STAFF powers still `OPEN`. |
+| C-08 | Delete/deactivate | `API_SPEC.md:96` lists vehicle DELETE for Admin under Q12; `DATABASE.md:484` recommends no DELETE for financial rows. | Prefer deactivate/archive/soft delete; permanent deletion needs explicit authorization. | General principle aligns with docs; exact per-resource roles remain `OPEN`. |
+| C-09 | Status values | `DATABASE.md:488-504` marks most statuses unresolved and recommends names; current code uses free-form strings and a `PENDING` default. | Do not change existing values/transitions; prepare matrix for review. | Transition matrix is `PROPOSED`. Compatibility for current `PENDING` remains an owner decision. |
+| C-10 | Refund model | `DATABASE.md` does not list a refunds table; implementation has `refunds` with a confirmed workflow. | Existing refund protections remain intact; no new financial rules. | Implementation is ahead of baseline docs. Documentation reconciliation required; no source change authorized here. |
+| C-11 | Conflict prevention | BA/REQUIREMENTS/API_SPEC require conflict prevention; implementation has none. | Exact rules remain open; proposed hard-conflict/warning distinction only. | `OPEN` business rules plus verified implementation gap. Do not use the local 60-minute buffer as policy. |
+| C-12 | Trip cardinality | `DATABASE.md:288` says one-to-many with unresolved legs; `:184` recommends one trip per booking. | Do not change DB relationships; report actual relationship. | Current model permits many trips per booking but declares only `Trip.booking`. Owner must decide cardinality. |
+| C-13 | AI | `API_SPEC.md:182-199` already forbids autonomous confirm/cancel/payment. | Same principle approved; detailed suggestion schema proposed. | Safety principle aligns. Schema/tables/APIs remain `PROPOSED – PENDING APPROVAL`. |
+| C-14 | Audit logging | `API_SPEC.md:19` requires operation logging; `REQUIREMENTS.md:407` requires audit log for schedule/price/payment changes. | Broader approved event list; retention/access open. | Implementation gap. No table/API authorized. |
+| C-15 | Booking permission matrix | `API_SPEC.md:283-284` says Guest may `POST /bookings` and has lookup-only GET access. | Guest booking is proposed/deferred; lookup is open. | Current code requires `ADMIN/STAFF/CUSTOMER` for booking create and has no guest lookup. Owner must decide whether to formally revise the spec matrix or approve guest capabilities later. |
+| C-16 | Driver trip lifecycle | `API_SPEC.md:141-144,289` says Driver may start/arrive/complete assigned trips; Staff monitors. | No new role decision was supplied. | Current `PATCH /trips/{id}/status` is ADMIN/STAFF-only; Driver can read assigned trips/stops and report incidents but cannot drive lifecycle transitions. This is a spec-vs-implementation inconsistency requiring owner decision. |
+| C-17 | Booking workflow endpoints | `API_SPEC.md:121-124` recommends `PATCH /bookings/{id}`, `POST /confirm`, and `POST /lock-price`. | Status enums/transitions remain open; do not break compatibility. | Current API has `PUT /{id}` and generic `PATCH /{id}/status`; confirm/lock-price are absent. Workflow contract requires approval. |
+| C-18 | Missing spec modules | `API_SPEC.md` lists AI parse/chat, reports/revenue, maps, notifications, reviews, finance/debt, and dashboard endpoints. | No implementation authorization was given; AI/audit only have principles. | Verified implementation gap. These remain `MISSING API`; do not treat the spec as an implemented contract. |
+| C-19 | Public vehicle route | `API_SPEC.md:92` recommends `/api/public/vehicles`. | Keep unimplemented until approved. | No public route exists in router. Requires endpoint/field approval. |
+| C-20 | Logout/customer registration | `API_SPEC.md:82-86` mentions logout and leaves registration unresolved. | No public self-registration for ADMIN/STAFF; customer registration remains open. | No logout or registration endpoint exists. Owner must approve registration and session-termination policy. |
+
+---
+
+## 8. Remaining business questions
+
+1. **Guest booking:** What identity verification and abuse-prevention controls are required before activation?
+2. **Guest lookup:** Which exact fields are supplied and returned; what rate limits, lockouts, and enumeration protections apply?
+3. **Booking code:** What length/format/entropy, uniqueness rules, regeneration rules, and confirmation display rules apply?
+4. **Pricing:** What is the complete formula, including base fare, rate inputs, vehicle surcharge, taxes, discounts, rounding, currency, effective dates, and rule priority?
+5. **Trip cardinality:** Is one booking exactly one trip, or can it produce multiple legs/trips? How are passengers and round trips represented?
+6. **Stops:** Are stops booking-level before assignment, trip-level after assignment, or both? Who may create/update them?
+7. **Conflict/rest rules:** What exactly is a hard conflict, what is a warning, and what are the approved buffer, turnaround, driver-rest, and maintenance-blocking values?
+8. **Status compatibility:** Which final value sets and transitions are approved, and how are current free-form values and `PENDING` handled without silent normalization?
+9. **Deposits/cancellations/refunds:** What deposit, deadline, eligibility, percentage, automation, and role rules apply?
+10. **Delete/deactivate:** What is the per-resource policy and which roles may deactivate, archive, or permanently delete?
+11. **Public vehicle catalogue:** Is the endpoint approved, and what exact public field allowlist and image-approval rules apply?
+12. **User provisioning:** What user CRUD, role-change, disable/re-enable, password-reset, and customer-registration rules apply?
+13. **AI suggestion contract:** Are the proposed fields/statuses approved, and are database tables/APIs authorized? What is the expiry rule and audit linkage?
+14. **Audit logging:** What retention, archival, access roles, and redaction rules apply?
+15. **Timezone implementation:** What server timezone assumptions and display/input contracts should the approved `Asia/Ho_Chi_Minh` policy use?
+16. **SECRET_KEY validation:** Beyond missing/empty, what does “invalid” mean, and which environment ownership model is approved?
+17. **CORS values:** What exact origins must be allowlisted for development and production under the approved both-mechanisms approach?
+18. **API_SPEC permission reconciliation:** Which spec rows should be formally revised to match current implementation (guest booking, driver trip lifecycle, booking workflow endpoints, logout/registration, and missing module endpoints)?
+
+---
+
+## 9. Exact approvals still required from the project owner
+
+| Approval ID | Required approval |
+| --- | --- |
+| A-01 | Explicit authorization to implement the already-`APPROVED` decisions during TASK 14. This document is not that authorization. |
+| A-02 | Approve dev and production CORS origin lists and confirm `allow_credentials=false` for JWT Bearer-only auth. |
+| A-03 | Approve `SECRET_KEY` “invalid” criteria and production environment ownership. |
+| A-04 | Approve activation or continued deferral of guest booking, including identity verification and abuse-prevention rules. |
+| A-05 | Approve guest lookup flow, rate limits, minimum response DTO, and enumeration protections. |
+| A-06 | Approve booking-code format/generation/display rules. |
+| A-07 | Approve the pricing specification; until then keep `rule_payload` opaque. |
+| A-08 | Approve booking/trip/passenger/stop cardinality and any relationship changes. No DB relationship change is currently authorized. |
+| A-09 | Approve conflict/rest/maintenance definitions, numeric rules, and hard-error vs warning behavior. |
+| A-10 | Approve final status value sets, transition matrix, and compatibility handling for current free-form/`PENDING` values. |
+| A-11 | Approve deposit, cancellation, refund, and authorization-role rules. |
+| A-12 | Approve per-resource delete/deactivate/archive policies and roles. |
+| A-13 | Approve the public vehicle endpoint, field allowlist, and image-approval policy before implementation. |
+| A-14 | Approve user CRUD/RBAC administration details and customer-registration policy. |
+| A-15 | Approve AI suggestion schema, statuses, tables/APIs, expiry, and audit reference design. |
+| A-16 | Approve audit-log storage, event schema, retention, access roles, and redaction rules. |
+| A-17 | Approve updates to baseline docs that currently conflict with new decisions, especially `REQUIREMENTS.md` guest-booking status and `API_SPEC.md` timezone/CORS wording. |
+| A-18 | Approve sequence and scope of TASK 14 modules after the above decisions. |
+| A-19 | Approve formal reconciliation of the `API_SPEC.md` permission matrix with current implementation and owner decisions. |
+
+---
+
+## 10. Documentation-only change log
+
+- Added this decision register: `docs/BUSINESS_DECISION_MATRIX.md`.
+- Added cross-reference addendum to `docs/API_INTEGRATION_CONTRACT.md`.
+- Added cross-reference addendum to `docs/INTEGRATION_GAP_ANALYSIS.md`.
+- Added decision-status pointer to `docs/FRONTEND_INTEGRATION_PLAN.md`.
+- Added decision-status pointer to `docs/FRONTEND_INVENTORY.md`.
+- Added test re-verification addendum to `docs/INTEGRATION_TEST_REPORT.md`.
+
+**No source code, database schema, migration, environment file, dependency, Git branch, commit, or service was changed.**

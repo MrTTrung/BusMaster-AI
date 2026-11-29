@@ -1,0 +1,898 @@
+# AI Smart Bus — API Integration Contract
+
+**Date:** 2026-11-05  
+**Branch:** `feature/backend-foundation`  
+**Task:** TASK 13 — read-only frontend/backend integration audit  
+**Evidence:** generated OpenAPI (OpenAPI 3.1, 37 paths, 57 operations: 56 under `/api/v1` plus `GET /health`), endpoint source, Pydantic schemas, service logic, and the current frontend source.
+
+This document describes the **actual implemented contract**, not the aspirational contract in `docs/API_SPEC.md`. Where the two differ, the implementation wins and the difference is called out.
+
+---
+
+## 1. Global contract
+
+### 1.1 Base URL and versioning
+
+| Item | Value |
+| --- | --- |
+| Backend origin (dev) | `http://localhost:8000` |
+| API prefix | `/api/v1` |
+| Root health | `GET /health` (outside the prefix) |
+| API health | `GET /api/v1/health` |
+| Docs | `/api/v1/docs`, `/api/v1/redoc`, `/api/v1/openapi.json`; `/docs` redirects to `/api/v1/docs` |
+| Frontend base URL | `VITE_API_BASE_URL`, default `http://localhost:8000` |
+| Content type | `application/json` |
+| Trailing slashes | Vehicles use `/api/v1/vehicles/`; other collections use no trailing slash. FastAPI redirects the alternate form, which can turn a `POST` into a redirected request. Clients should use the canonical path exactly. |
+
+### 1.2 Authentication
+
+- `POST /api/v1/auth/login` accepts `{ "email": string, "password": string }`.
+- Response: `{ "access_token": string, "token_type": "bearer", "expires_in": int, "user": UserResponse }`.
+- `expires_in` is seconds; the backend default is 30 minutes (`ACCESS_TOKEN_EXPIRE_MINUTES=30`).
+- Protected requests use `Authorization: Bearer <access_token>`.
+- `GET /api/v1/auth/me` returns the current user.
+- The role is always re-read from the `users` table on each request. The token does not carry a trusted role claim.
+- Login accepts **email only**. There is no phone login.
+- Tokens are not refreshable: `REFRESH_TOKEN_DAYS` exists in config but no refresh endpoint exists.
+- No logout endpoint, password reset, registration, or user-management endpoint exists.
+- Inactive users are rejected at login and on authenticated requests.
+
+### 1.3 Roles and authorization
+
+Roles: `ADMIN`, `STAFF`, `DRIVER`, `CUSTOMER`.
+
+| Module | Read | Write |
+| --- | --- | --- |
+| Health | Public | — |
+| Auth login | Public | — |
+| Auth me | Any authenticated role | — |
+| Vehicles | ADMIN, STAFF | ADMIN, STAFF |
+| Vehicle maintenance | ADMIN, STAFF | ADMIN, STAFF |
+| Drivers | ADMIN, STAFF | Update/status: ADMIN, STAFF; Create: ADMIN only |
+| Customers | ADMIN, STAFF | ADMIN, STAFF |
+| Bookings | ADMIN, STAFF, CUSTOMER (own only) | Create: ADMIN, STAFF, CUSTOMER (own/self); Update/status: ADMIN, STAFF |
+| Trips | ADMIN, STAFF, DRIVER (own only) | ADMIN, STAFF |
+| Trip stops | ADMIN, STAFF, DRIVER (own trip only) | No write endpoint |
+| Schedules | ADMIN, STAFF | ADMIN, STAFF |
+| Price rules | ADMIN, STAFF | ADMIN only |
+| Payments | ADMIN, STAFF | ADMIN, STAFF |
+| Refunds | ADMIN, STAFF | ADMIN, STAFF |
+| Incidents | ADMIN, STAFF | Create/update: ADMIN, STAFF; Trip report: DRIVER, ADMIN, STAFF |
+| Reports / dashboard / AI / users | Not implemented | Not implemented |
+
+Scoping rules enforced in services:
+
+- A CUSTOMER can list/get only bookings linked to their own customer profile.
+- A DRIVER can list/get only trips assigned to their own driver profile, and can read stops for those trips.
+- A CUSTOMER cannot set `quoted_price` or `confirmed_price`; values are ignored/restricted server-side.
+- A DRIVER cannot create or update trips, schedules, or bookings.
+
+**Frontend implication:** hiding a button is not authorization. The backend rejects unauthorized calls with `403`; the frontend must handle that state and render a useful error or a role-appropriate shell.
+
+### 1.4 Response envelope and pagination
+
+All list endpoints return:
+
+```json
+{ "items": [], "total": 0, "skip": 0, "limit": 100 }
+```
+
+| Item | Value |
+| --- | --- |
+| Pagination style | Offset pagination |
+| `skip` | Default `0`, minimum `0` |
+| `limit` | Default `100`, minimum `1`, maximum `1000` |
+| Response fields | `items`, `total`, `skip`, `limit` |
+| Page-number pagination | Not supported |
+| Sorting parameters | Not supported |
+| Cursor pagination | Not supported |
+
+All list endpoints accept `skip` and `limit`. Search/filter parameters are per module:
+
+| Module | Search / filter parameters |
+| --- | --- |
+| Vehicles | `search`, `status` |
+| Drivers | `search`, `status` |
+| Customers | `search` |
+| Bookings | `search`, `status` |
+| Trips | `search`, `status`, `booking_id`, `vehicle_id`, `driver_id` |
+| Schedules | `search`, `status`, `vehicle_id`, `driver_id`, `trip_id`, `date` |
+| Price rules | `vehicle_type`, `seat_capacity`, `is_active` (no `search`) |
+| Payments | `search`, `booking_id`, `status` |
+| Refunds | `payment_id`, `booking_id`, `status` (no `search`) |
+| Incidents | `search`, `incident_type`, `category`, `vehicle_id`, `driver_id`, `trip_id`, `schedule_id` |
+| Maintenance (global) | `vehicle_id` (no `search`); per-vehicle list has only `skip`/`limit` |
+
+### 1.5 Default sort order
+
+| List | Order |
+| --- | --- |
+| Bookings | `created_at DESC, id` |
+| Trips | `created_at DESC, id` |
+| Customers | `created_at DESC, id` |
+| Drivers | `created_at DESC, id` |
+| Payments | `payment_date DESC, id` |
+| Refunds | `created_at DESC, id` |
+| Price rules | `created_at DESC, id` |
+| Maintenance | `start_date DESC, id` |
+| Incidents | `occurred_at DESC, id` |
+| Schedules | `start_time ASC, id` |
+| Vehicles | **No explicit `order_by`** — database order is not guaranteed |
+
+The frontend must not assume insertion order except where stated, and should not depend on vehicles being stable without an explicit sort.
+
+### 1.6 Error contract
+
+Errors use FastAPI’s default shape:
+
+```json
+{ "detail": "Human-readable message" }
+```
+
+Validation errors (`422`) use:
+
+```json
+{
+  "detail": [
+    { "loc": ["body", "field"], "msg": "message", "type": "value_error" }
+  ]
+}
+```
+
+| HTTP | Meaning in this backend |
+| --- | --- |
+| `400` | Business/domain validation or duplicate business key (e.g. duplicate plate, invalid vehicle status, empty status) |
+| `401` | Missing/invalid/expired token |
+| `403` | Authenticated but wrong role or wrong owner |
+| `404` | Unknown id |
+| `409` | Conflict, including duplicate unique values and booking assignment conflicts |
+| `422` | Pydantic validation, or specific business validations such as `return_time` earlier than `departure_time` |
+
+There is **no** `code` field, no error envelope, and no machine-readable error identifier. The frontend can branch on HTTP status, but must not depend on `detail` text being stable.
+
+### 1.7 Identifiers
+
+- All primary keys are UUIDs (PostgreSQL `UUID`), serialized as strings.
+- Frontend mock ids such as `BK-202611-01`, `29B-999.45` (as id), and numeric ids are not valid API ids.
+- There is **no booking code** field anywhere in the backend. The UI’s `bookingCode` / "Mã đơn" column has no source.
+- Foreign keys (`customer_id`, `vehicle_id`, `driver_id`, `booking_id`, `trip_id`, `schedule_id`, `user_id`, `payment_id`) are UUIDs and must come from real API responses.
+
+### 1.8 Dates, times, timezone
+
+- Database columns use `DateTime(timezone=True)`.
+- API timestamps are ISO-8601 date-times, normally with `+00:00` / `Z` semantics.
+- Date-only fields: `license_expiry`, `registration_expiry`, `insurance_expiry`, `start_date`, `end_date`, `next_due_date` use ISO `YYYY-MM-DD`.
+- The OpenAPI format is `date-time` or `date`; no custom timezone field exists.
+- The application does **not** define a business timezone. The browser’s local timezone is not transmitted.
+- Schedule `date` filtering is computed as **UTC day boundaries** (`00:00Z` to next `00:00Z`), not Vietnam local day boundaries.
+- `return_time < departure_time` is rejected with `422`, but only when both values have compatible timezone awareness.
+- `timestamp` from the health endpoint is produced with `datetime.utcnow().isoformat() + "Z"`.
+
+**Open decision:** which timezone is authoritative for schedules, display, and day filters. This is not resolved by the code.
+
+### 1.9 Money and decimals
+
+| Field group | JSON type | Notes |
+| --- | --- | --- |
+| Booking `quoted_price`, `confirmed_price` | number or null | Serialized as JSON number |
+| Payment `amount`, `refunded_amount`, `committed_refund_amount`, `remaining_refundable_amount` | string | `Decimal` serialized as string |
+| Refund `amount` | string | `Decimal` serialized as string |
+| Maintenance `odometer`, `cost` | string or null | `Decimal` serialized as string |
+| Vehicle `fuel_consumption`, `current_odometer` | number or null | Endpoint casts to `float` |
+| Driver/trip `distance_km` | number or null | Schema uses `float`/number |
+| Price rule `rule_payload` | arbitrary object | No price formula is defined |
+
+VND has no minor units in this system. The frontend must:
+
+- Accept both number and numeric string.
+- Avoid float arithmetic for totals and refunds.
+- Format for display only after normalising to a decimal-safe representation.
+- Not assume every money field is a `number`.
+
+### 1.10 Enumerations and statuses
+
+Only two database-level enums exist:
+
+- `user_role`: `ADMIN`, `STAFF`, `DRIVER`, `CUSTOMER`.
+- `vehicle_status`: `AVAILABLE`, `RESERVED`, `IN_TRIP`, `MAINTENANCE`, `INACTIVE`.
+
+Vehicle status is validated in the service; any other value returns `400`.
+
+Everything else is a free-form `VARCHAR` with a max length, validated only for shape:
+
+| Entity | Field | Constraint |
+| --- | --- | --- |
+| Booking | `status` | string, max 20; transitions not enforced |
+| Driver | `status` | string, max 20; allowed values not enforced |
+| Trip | `status` | string, max 20; allowed values not enforced |
+| Schedule | `status` | string, max 20; allowed values not enforced |
+| Payment | `status` | string, max 30; transitions not enforced |
+| Refund | `status` | create always `PENDING`; `PATCH` only accepts `APPROVED`, `REJECTED`, `SUCCEEDED`, `FAILED`, with transitions enforced (see §3.11) |
+| Price rule | `is_active` | boolean |
+| Incident | `incident_type` | enum: `VEHICLE`, `DRIVER`, `PASSENGER`, `ROUTE`, `OTHER` |
+| Incident | `category` | enum: `COLLISION`, `BREAKDOWN`, `SEVERE_TRAFFIC`, `CUSTOMER_LATE`, `OTHER` |
+
+The frontend’s status unions (`BookingStatus`, `TripStatus`) are **narrower than the backend**. Rendering code must tolerate unknown status strings and must not crash on a value outside the union.
+
+### 1.11 Validation highlights
+
+| Field | Rule |
+| --- | --- |
+| Phone | Backend normalises and validates against `^0\d{9,10}$` or `^\+84\d{9,10}$` |
+| License plate | Trimmed and uppercased |
+| License number | Trimmed and uppercased |
+| Email (login) | `EmailStr` |
+| Password | 1–128 characters |
+| Vehicle seat capacity | `> 0` |
+| Vehicle manufacture year | 1900–2100 |
+| Vehicle fuel/odometer | `>= 0` |
+| Booking passenger count / requested capacity | Schema integers; business checks in service |
+| Price rule | Exactly one of `vehicle_type` or `seat_capacity`; `rule_payload` and `is_active` required |
+| Payment | `amount`, `payment_method`, `payment_type`, `payment_date`, `status` required |
+| Refund | `payment_id`, `amount` required; amount must not exceed refundable balance |
+| Maintenance | `maintenance_type`, `start_date`, `end_date` required; `end_date >= start_date` implied by service validation |
+| Incident description | max 5000 |
+| Search/filter strings | max 100 where declared |
+
+Validation errors surface as `422` with a `detail` array. Business-rule rejections may be `400`, `409`, or `422` depending on the service.
+
+### 1.12 CORS
+
+Backend allow-list:
+
+- `http://localhost:5173`
+- `http://127.0.0.1:5173`
+
+Frontend Vite dev server: port `3000`.
+
+**Integration blocker:** direct browser calls from the current dev server will fail CORS. Resolve before any live integration testing. This audit does not change either side.
+
+---
+
+## 2. Endpoint catalog (56 operations under `/api/v1`)
+
+Legend: **Public** = no token; **Any** = any authenticated role; roles listed explicitly otherwise. All list endpoints accept `skip`/`limit`.
+
+### 2.1 Health (1)
+
+| # | Method | Path | Purpose | Roles | Params / body | Response |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | GET | `/api/v1/health` | API + DB health | Public | — | `{status, service, timestamp, database}` |
+
+`GET /health` (root, outside `/api/v1`) returns `{status, service}` and is also public.
+
+### 2.2 Auth (2)
+
+| # | Method | Path | Purpose | Roles | Params / body | Response |
+| --- | --- | --- | --- | --- | --- | --- |
+| 2 | POST | `/api/v1/auth/login` | Login | Public | `LoginRequest` | `TokenResponse` |
+| 3 | GET | `/api/v1/auth/me` | Current user | Any | — | `UserResponse` |
+
+`LoginRequest`: `email` (email, required), `password` (1–128, required). Unknown fields are rejected (`extra="forbid"`).  
+`TokenResponse`: `access_token`, `token_type` (default `bearer`), `expires_in`, `user`.
+
+### 2.3 Vehicles (5)
+
+All: ADMIN, STAFF.
+
+| # | Method | Path | Purpose | Body / params | Response |
+| --- | --- | --- | --- | --- | --- |
+| 4 | GET | `/api/v1/vehicles/` | List | `skip`, `limit`, `search`, `status` | `{items,total,skip,limit}` (untyped `dict`; no OpenAPI schema) |
+| 5 | POST | `/api/v1/vehicles/` | Create | `VehicleCreate` | Vehicle object, `201` (untyped) |
+| 6 | GET | `/api/v1/vehicles/{vehicle_id}` | Detail | UUID path | Vehicle object (untyped) |
+| 7 | PUT | `/api/v1/vehicles/{vehicle_id}` | Update | `VehicleUpdate` | Vehicle object (untyped) |
+| 8 | PATCH | `/api/v1/vehicles/{vehicle_id}/status` | Status | `{status}` | Vehicle object (untyped) |
+
+Vehicle object fields: `id`, `license_plate`, `vehicle_type`, `seat_capacity`, `brand`, `model`, `manufacture_year`, `fuel_consumption` (float), `status`, `registration_expiry`, `insurance_expiry`, `current_odometer` (float), `is_active`, `created_at`, `updated_at`.
+
+### 2.4 Drivers (5)
+
+| # | Method | Path | Purpose | Roles | Body / params | Response |
+| --- | --- | --- | --- | --- | --- | --- |
+| 9 | GET | `/api/v1/drivers` | List | ADMIN, STAFF | `skip`, `limit`, `search`, `status` | `DriverListResponse` |
+| 10 | POST | `/api/v1/drivers` | Create | **ADMIN** | `DriverCreate` | `DriverResponse`, `201` |
+| 11 | GET | `/api/v1/drivers/{driver_id}` | Detail | ADMIN, STAFF | UUID | `DriverResponse` |
+| 12 | PUT | `/api/v1/drivers/{driver_id}` | Update | ADMIN, STAFF | `DriverUpdate` | `DriverResponse` |
+| 13 | PATCH | `/api/v1/drivers/{driver_id}/status` | Status | ADMIN, STAFF | `DriverStatusUpdate` | `DriverResponse` |
+
+`DriverCreate` requires `user_id` (existing user), `license_number`, `license_class`, `license_expiry`; optional `status`, `phone`. There is no user-creation endpoint, so creating a driver requires a pre-existing user account.
+
+### 2.5 Customers (4)
+
+All: ADMIN, STAFF.
+
+| # | Method | Path | Purpose | Body / params | Response |
+| --- | --- | --- | --- | --- | --- |
+| 14 | GET | `/api/v1/customers` | List | `skip`, `limit`, `search` | `CustomerListResponse` |
+| 15 | POST | `/api/v1/customers` | Create | `CustomerCreate` | `CustomerResponse`, `201` |
+| 16 | GET | `/api/v1/customers/{customer_id}` | Detail | UUID | `CustomerResponse` |
+| 17 | PUT | `/api/v1/customers/{customer_id}` | Update | `CustomerUpdate` | `CustomerResponse` |
+
+`CustomerCreate` requires `full_name`, `phone`; optional `user_id` links the customer profile to a user account.
+
+### 2.6 Bookings (5)
+
+| # | Method | Path | Purpose | Roles | Body / params | Response |
+| --- | --- | --- | --- | --- | --- | --- |
+| 18 | GET | `/api/v1/bookings` | List | ADMIN, STAFF, CUSTOMER (own) | `skip`, `limit`, `search`, `status` | `BookingListResponse` |
+| 19 | POST | `/api/v1/bookings` | Create | ADMIN, STAFF, CUSTOMER | `BookingCreate` | `BookingResponse`, `201` |
+| 20 | GET | `/api/v1/bookings/{booking_id}` | Detail | ADMIN, STAFF, CUSTOMER (own) | UUID | `BookingResponse` |
+| 21 | PUT | `/api/v1/bookings/{booking_id}` | Update | ADMIN, STAFF | `BookingUpdate` | `BookingResponse` |
+| 22 | PATCH | `/api/v1/bookings/{booking_id}/status` | Status | ADMIN, STAFF | `BookingStatusUpdate` | `BookingResponse` |
+
+**Create rules:**
+
+- ADMIN/STAFF must supply `customer_id`.
+- CUSTOMER may omit `customer_id`; the server resolves the profile linked to the authenticated user.
+- A CUSTOMER without a linked customer profile receives `403`.
+- A CUSTOMER cannot set `quoted_price` / `confirmed_price`.
+- New bookings are always created with `status="PENDING"`; the client cannot choose an initial status.
+- There is no guest path. Anonymous booking creation is not supported.
+- `passenger_count > 0` and `requested_seat_capacity > 0` are required by validation.
+- `return_time` must not be earlier than `departure_time`.
+
+**Response fields:** `id`, `customer_id`, `customer_name`, `customer_phone`, `customer_email`, `pickup_address`, `destination`, `departure_time`, `return_time`, `passenger_count`, `requested_seat_capacity`, `quoted_price`, `confirmed_price`, `status`, `notes`, `created_at`, `updated_at`.
+
+There is **no** booking code, vehicle id, driver id, payment total, or paid amount on this response.
+
+### 2.7 Trips (6)
+
+| # | Method | Path | Purpose | Roles | Body / params | Response |
+| --- | --- | --- | --- | --- | --- | --- |
+| 23 | GET | `/api/v1/trips` | List | ADMIN, STAFF, DRIVER (own) | `skip`, `limit`, `search`, `status`, `booking_id`, `vehicle_id`, `driver_id` | `TripListResponse` |
+| 24 | POST | `/api/v1/trips` | Create | ADMIN, STAFF | `TripCreate` | `TripResponse`, `201` |
+| 25 | GET | `/api/v1/trips/{trip_id}` | Detail | ADMIN, STAFF, DRIVER (own) | UUID | `TripResponse` |
+| 26 | PUT | `/api/v1/trips/{trip_id}` | Update | ADMIN, STAFF | `TripUpdate` | `TripResponse` |
+| 27 | PATCH | `/api/v1/trips/{trip_id}/status` | Status | ADMIN, STAFF | `TripStatusUpdate` | `TripResponse` |
+| 28 | GET | `/api/v1/trips/{trip_id}/stops` | Stops | ADMIN, STAFF, DRIVER (own trip) | UUID | `TripStopResponse[]` |
+
+`TripCreate` requires `booking_id`, `vehicle_id`, `driver_id`, `status`. Optional `actual_start`, `actual_end`, `distance_km`.
+
+There is no conflict detection, capacity check, maintenance check, or licence check in trip creation/update. Trip status is free-form.
+
+### 2.8 Schedules (5)
+
+All: ADMIN, STAFF.
+
+| # | Method | Path | Purpose | Body / params | Response |
+| --- | --- | --- | --- | --- | --- |
+| 29 | GET | `/api/v1/schedules` | List | `skip`, `limit`, `search`, `status`, `vehicle_id`, `driver_id`, `trip_id`, `date` | `ScheduleListResponse` |
+| 30 | POST | `/api/v1/schedules` | Create | `ScheduleCreate` | `ScheduleResponse`, `201` |
+| 31 | GET | `/api/v1/schedules/{schedule_id}` | Detail | UUID | `ScheduleResponse` |
+| 32 | PUT | `/api/v1/schedules/{schedule_id}` | Update | `ScheduleUpdate` | `ScheduleResponse` |
+| 33 | PATCH | `/api/v1/schedules/{schedule_id}/status` | Status | `ScheduleStatusUpdate` | `ScheduleResponse` |
+
+`ScheduleCreate` requires `vehicle_id`, `driver_id`, `start_time`, `end_time`, `status`; optional `trip_id`, `booking_id`, `include_deadhead`.
+
+**No overlap enforcement, no conflict-preview endpoint, no vehicle-suggestion endpoint, no cancel command.** `date` filters a single UTC day.
+
+### 2.9 Price rules (5)
+
+| # | Method | Path | Purpose | Roles | Body / params | Response |
+| --- | --- | --- | --- | --- | --- | --- |
+| 34 | GET | `/api/v1/price-rules` | List | ADMIN, STAFF | `skip`, `limit`, `vehicle_type`, `seat_capacity`, `is_active` | `PriceRuleListResponse` |
+| 35 | POST | `/api/v1/price-rules` | Create | **ADMIN** | `PriceRuleCreate` | `PriceRuleResponse`, `201` |
+| 36 | GET | `/api/v1/price-rules/{price_rule_id}` | Detail | ADMIN, STAFF | UUID | `PriceRuleResponse` |
+| 37 | PUT | `/api/v1/price-rules/{price_rule_id}` | Update | **ADMIN** | `PriceRuleUpdate` | `PriceRuleResponse` |
+| 38 | PATCH | `/api/v1/price-rules/{price_rule_id}/status` | Activate/deactivate | **ADMIN** | `{is_active}` | `PriceRuleResponse` |
+
+`PriceRuleCreate` requires `rule_payload` (object), `is_active` (boolean), and exactly one of `vehicle_type` or `seat_capacity`. Optional `effective_from`, `effective_to` (date-times).
+
+There is no pricing calculation endpoint. The meaning of `rule_payload` is not defined.
+
+### 2.10 Payments (4)
+
+All: ADMIN, STAFF.
+
+| # | Method | Path | Purpose | Body / params | Response |
+| --- | --- | --- | --- | --- | --- |
+| 39 | GET | `/api/v1/payments` | List | `skip`, `limit`, `search`, `booking_id`, `status` | `PaymentListResponse` |
+| 40 | POST | `/api/v1/payments` | Create | `PaymentCreate` | `PaymentResponse`, `201` |
+| 41 | GET | `/api/v1/payments/{payment_id}` | Detail | UUID | `PaymentResponse` |
+| 42 | PATCH | `/api/v1/payments/{payment_id}/status` | Status | `PaymentStatusUpdate` | `PaymentResponse` |
+
+`PaymentCreate` requires `booking_id`, `amount`, `payment_method`, `payment_type`, `payment_date`, `status`.
+
+`PaymentResponse` includes computed refund fields: `refunded_amount`, `committed_refund_amount`, `remaining_refundable_amount`. The internal `totals` aggregate is not exposed as a top-level field.
+
+Payment status transitions are not enforced; values are free-form up to 30 characters.
+
+### 2.11 Refunds (4)
+
+All: ADMIN, STAFF.
+
+| # | Method | Path | Purpose | Body / params | Response |
+| --- | --- | --- | --- | --- | --- |
+| 43 | GET | `/api/v1/refunds` | List | `skip`, `limit`, `payment_id`, `booking_id`, `status` | `RefundListResponse` |
+| 44 | POST | `/api/v1/refunds` | Create | `RefundCreate` | `RefundResponse`, `201` |
+| 45 | GET | `/api/v1/refunds/{refund_id}` | Detail | UUID | `RefundResponse` |
+| 46 | PATCH | `/api/v1/refunds/{refund_id}/status` | Transition | `RefundStatusUpdate` | `RefundResponse` |
+
+`RefundCreate` requires `payment_id`, `amount`. New refunds start `PENDING`.
+
+Allowed transitions:
+
+- `PENDING → APPROVED` or `REJECTED`
+- `APPROVED → SUCCEEDED` or `FAILED`
+
+A successful refund recalculates the payment status to `PARTIALLY_REFUNDED` or `REFUNDED`.
+
+### 2.12 Incidents (5)
+
+| # | Method | Path | Purpose | Roles | Body / params | Response |
+| --- | --- | --- | --- | --- | --- | --- |
+| 47 | GET | `/api/v1/incidents` | List | ADMIN, STAFF | `skip`, `limit`, `search`, `incident_type`, `category`, `vehicle_id`, `driver_id`, `trip_id`, `schedule_id` | `IncidentListResponse` |
+| 48 | POST | `/api/v1/incidents` | Create | ADMIN, STAFF | `IncidentCreate` | `IncidentResponse`, `201` |
+| 49 | GET | `/api/v1/incidents/{incident_id}` | Detail | ADMIN, STAFF | UUID | `IncidentResponse` |
+| 50 | PUT | `/api/v1/incidents/{incident_id}` | Update | ADMIN, STAFF | `IncidentUpdate` | `IncidentResponse` |
+| 51 | POST | `/api/v1/trips/{trip_id}/incidents` | Driver trip report | DRIVER, ADMIN, STAFF | `TripIncidentCreate` | `IncidentResponse`, `201` |
+
+`incident_type` and `category` are the only backend enums besides roles and vehicle status. `TripIncidentCreate` requires only `incident_type`, `category`, `description`, optional `occurred_at`; the trip id comes from the path.
+
+### 2.13 Vehicle maintenance (5)
+
+All: ADMIN, STAFF.
+
+| # | Method | Path | Purpose | Body / params | Response |
+| --- | --- | --- | --- | --- | --- |
+| 52 | GET | `/api/v1/vehicles/{vehicle_id}/maintenance` | Per-vehicle list | `skip`, `limit` | `MaintenanceListResponse` |
+| 53 | POST | `/api/v1/vehicles/{vehicle_id}/maintenance` | Create for vehicle | `MaintenanceCreate` | `MaintenanceResponse`, `201` |
+| 54 | GET | `/api/v1/maintenance` | Global list | `skip`, `limit`, `vehicle_id` | `MaintenanceListResponse` |
+| 55 | GET | `/api/v1/maintenance/{maintenance_id}` | Detail | UUID | `MaintenanceResponse` |
+| 56 | PUT | `/api/v1/maintenance/{maintenance_id}` | Update | `MaintenanceUpdate` | `MaintenanceResponse` |
+
+`MaintenanceCreate` requires `maintenance_type`, `start_date`, `end_date`; optional `odometer`, `cost`, `description`, `next_due_date`. Money fields serialize as strings.
+
+---
+
+## 3. Entity field contracts and frontend mapping
+
+### 3.1 Auth / user
+
+| API field | Type | Frontend need | Mapping note |
+| --- | --- | --- | --- |
+| `access_token` | string | Session token | Store securely; never log |
+| `token_type` | string | Header scheme | Use `Bearer` |
+| `expires_in` | int | Expiry timer | Seconds; derive absolute expiry at login |
+| `user.id` | UUID | `userId` | String |
+| `user.full_name` | string | Display name | Replaces hardcoded "Admin Quản Trị" |
+| `user.email` | string | Account label | — |
+| `user.phone` | string/null | Optional | — |
+| `user.role` | string | Role guard | `ADMIN`/`STAFF`/`DRIVER`/`CUSTOMER` |
+| `user.is_active` | bool | Account state | Reject inactive sessions |
+| `created_at`, `updated_at` | datetime | Audit display | — |
+
+### 3.2 Vehicle
+
+| API field | Type | Frontend field | Mapping note |
+| --- | --- | --- | --- |
+| `id` | UUID | `id` | Direct |
+| `license_plate` | string | `licensePlate` | snake→camel |
+| `vehicle_type` | string | `vehicleType` | snake→camel |
+| `seat_capacity` | int | `seatCapacity` | snake→camel |
+| `brand`, `model` | string/null | `brand`, `model` | Nullable in API; UI currently assumes strings |
+| `manufacture_year` | int/null | `manufactureYear` | Nullable |
+| `fuel_consumption` | number/null | `fuelConsumption` | API number |
+| `status` | enum string | `status` | Only enforced enum |
+| `registration_expiry` | date/null | `registrationExpiry` | Nullable |
+| `insurance_expiry` | date/null | `insuranceExpiry` | Nullable |
+| `current_odometer` | number/null | `currentOdometer` | API number |
+| `is_active` | bool | *(missing)* | Add to UI model |
+| `created_at`, `updated_at` | datetime | *(missing)* | Add if needed |
+
+### 3.3 Driver
+
+| API field | Type | Frontend field | Mapping note |
+| --- | --- | --- | --- |
+| `id` | UUID | `id` | Direct |
+| `user_id` | UUID | `userId` | Required on create |
+| `full_name` | string/null | `fullName` | Joined from user |
+| `phone` | string/null | `phone` | Joined from user |
+| `email` | string/null | *(missing)* | Add if needed |
+| `license_number` | string | `licenseNumber` | Uppercased by backend |
+| `license_class` | string | `licenseClass` | UI narrows to `D`/`E`; API is free string |
+| `license_expiry` | date | `licenseExpiry` | Date only |
+| `status` | string | `status` | Free-form; UI union `ACTIVE/ON_TRIP/OFF_DUTY` is not enforced |
+| `completed_trips_count` | *(absent)* | `completedTripsCount` | **No backend source** |
+| `created_at`, `updated_at` | datetime | *(missing)* | — |
+
+### 3.4 Customer
+
+| API field | Type | Frontend field | Mapping note |
+| --- | --- | --- | --- |
+| `id` | UUID | `id` | Direct |
+| `user_id` | UUID/null | *(missing)* | Links to login account |
+| `full_name` | string | `fullName` / `customer` | — |
+| `phone` | string | `phone` | Normalised/validated by backend |
+| `email` | string/null | `email` | Nullable |
+| `loyalty_class` | string/null | `loyaltyClass` | Free-form |
+| `notes` | string/null | *(missing)* | — |
+| `created_at`, `updated_at` | datetime | *(missing)* | — |
+
+No total spend, debt, trip count, or booking history is returned.
+
+### 3.5 Booking
+
+| API field | Type | Frontend field | Mapping note |
+| --- | --- | --- | --- |
+| `id` | UUID | `id` | UI currently uses a booking code here |
+| `customer_id` | UUID | *(missing)* | Required to join customers |
+| `customer_name` | string/null | `customer` | Denormalised for display |
+| `customer_phone` | string/null | `phone` | — |
+| `customer_email` | string/null | *(missing)* | — |
+| `pickup_address` | string | `pickupAddress` | — |
+| `destination` | string | `destination` | UI displays a combined route |
+| `departure_time` | datetime | `departureTime` | ISO → local display |
+| `return_time` | datetime/null | `returnTime` | Nullable |
+| `passenger_count` | int | `passengerCount` | — |
+| `requested_seat_capacity` | int | `requestedSeatCapacity` | — |
+| `quoted_price` | number/null | `quotedPrice` | JSON number |
+| `confirmed_price` | number/null | `confirmedPrice` | JSON number |
+| `status` | string | `status` | Free-form |
+| `notes` | string/null | `notes` | — |
+| `created_at`, `updated_at` | datetime | `createdAt` | — |
+| *(absent)* | — | `bookingCode` | **No backend field** |
+| *(absent)* | — | `plate`, `driver`, `paidAmount` | **No backend field on booking** |
+
+### 3.6 Trip / trip stop
+
+| API field | Type | Frontend need | Mapping note |
+| --- | --- | --- | --- |
+| `id` | UUID | Trip id | — |
+| `booking_id` | UUID | Booking link | — |
+| `vehicle_id` | UUID | Vehicle link | — |
+| `driver_id` | UUID | Driver link | — |
+| `vehicle_license_plate` | string/null | Display plate | Denormalised |
+| `driver_name` | string/null | Display driver | Denormalised |
+| `actual_start`, `actual_end` | datetime/null | Execution times | — |
+| `distance_km` | number/null | Distance | — |
+| `status` | string | Status | Free-form |
+| `created_at`, `updated_at` | datetime | Audit | — |
+| Stop: `id`, `trip_id` | UUID | — | — |
+| Stop: `stop_order` | int | Sequence | — |
+| Stop: `stop_type` | string | Pickup/dropoff | Not enumerated in schema |
+| Stop: `address` | string | Display | — |
+| Stop: `lat`, `lng` | number/null | Map | Optional |
+| Stop: `planned_time` | datetime/null | Schedule | — |
+
+### 3.7 Schedule
+
+| API field | Type | Frontend need | Mapping note |
+| --- | --- | --- | --- |
+| `id` | UUID | Schedule id | — |
+| `vehicle_id`, `driver_id` | UUID | Lanes/resources | — |
+| `trip_id`, `booking_id` | UUID/null | Links | Optional |
+| `vehicle_license_plate` | string/null | Lane label | — |
+| `driver_name` | string/null | Lane label | — |
+| `start_time`, `end_time` | datetime | Gantt block | ISO → local |
+| `status` | string | Block status | Free-form |
+| `include_deadhead` | bool | Planning hint | — |
+| `created_at`, `updated_at` | datetime | Audit | — |
+
+### 3.8 Price rule
+
+| API field | Type | Frontend need | Mapping note |
+| --- | --- | --- | --- |
+| `id` | UUID | Rule id | — |
+| `vehicle_type` | string/null | Selector | Exactly one of this or seat capacity |
+| `seat_capacity` | int/null | Selector | — |
+| `rule_payload` | object | Rule definition | Schema is free-form; no UI semantics defined |
+| `is_active` | bool | Enabled | — |
+| `effective_from`, `effective_to` | datetime/null | Validity | — |
+| `created_at`, `updated_at` | datetime | Audit | — |
+
+### 3.9 Payment
+
+| API field | Type | Frontend need | Mapping note |
+| --- | --- | --- | --- |
+| `id` | UUID | Payment id | — |
+| `booking_id` | UUID | Booking link | — |
+| `amount` | string | Amount | Parse decimal string |
+| `payment_method`, `payment_type` | string | Labels | Free-form |
+| `payment_date` | datetime | Date | — |
+| `status` | string | Status | Free-form |
+| `refunded_amount` | string | Refunded total | Computed |
+| `committed_refund_amount` | string | Pending refunds | Computed |
+| `remaining_refundable_amount` | string | Refundable balance | Computed |
+| `created_at`, `updated_at` | datetime | Audit | — |
+
+### 3.10 Refund
+
+| API field | Type | Mapping note |
+| --- | --- | --- |
+| `id` | UUID | — |
+| `payment_id` | UUID | Payment link |
+| `booking_id` | UUID | Derived from payment |
+| `amount` | string | Decimal |
+| `status` | string | `PENDING`/`APPROVED`/`REJECTED`/`SUCCEEDED`/`FAILED` |
+| `created_at`, `updated_at` | datetime | — |
+
+### 3.11 Incident
+
+| API field | Type | Mapping note |
+| --- | --- | --- |
+| `id` | UUID | — |
+| `incident_type` | enum string | `VEHICLE`/`DRIVER`/`PASSENGER`/`ROUTE`/`OTHER` |
+| `category` | enum string | `COLLISION`/`BREAKDOWN`/`SEVERE_TRAFFIC`/`CUSTOMER_LATE`/`OTHER` |
+| `description` | string | max 5000 |
+| `occurred_at` | datetime | Defaults server-side if omitted |
+| `vehicle_id`, `driver_id`, `trip_id`, `schedule_id` | UUID/null | Optional links |
+| `created_at`, `updated_at` | datetime | — |
+
+### 3.12 Maintenance
+
+| API field | Type | Mapping note |
+| --- | --- | --- |
+| `id` | UUID | — |
+| `vehicle_id` | UUID | — |
+| `maintenance_type` | string | Free-form |
+| `start_date`, `end_date` | date | Date-only |
+| `odometer` | string/null | Decimal string |
+| `cost` | string/null | Decimal string |
+| `description` | string/null | — |
+| `next_due_date` | date/null | — |
+| `created_at`, `updated_at` | datetime | — |
+
+### 3.13 Cross-cutting mapping rules
+
+| Concern | Rule |
+| --- | --- |
+| Naming | API is `snake_case`; frontend is `camelCase`. Add one mapper layer; do not rename API fields in components. |
+| Nullability | Treat every optional field as nullable. Current UI types assume non-null strings/numbers in many places. |
+| Money | Normalise number and string to a decimal-safe type; format at the edge. |
+| Dates | Parse ISO explicitly. Never rely on `new Date("YYYY-MM-DD HH:mm")` browser-specific parsing. |
+| IDs | UUID strings only. Never confuse plate/booking code with an id. |
+| Enums | Treat unknown statuses as displayable text, not as a crash. |
+| Pagination | Always send `skip`/`limit`; read `total` for counts. Do not assume the first page is all data. |
+| Search | Search is server-side and module-specific; the admin global search cannot be implemented with one endpoint. |
+| Errors | Inspect status first; parse `detail` as string or array. |
+| Auth | Attach bearer token to every private call; on `401` clear the session and redirect to login. |
+
+---
+
+## 4. Feature mapping register (69 rows)
+
+Status definitions:
+
+- **READY** — the endpoint and core contract are usable with routine naming/format adapters.
+- **PARTIAL** — an endpoint exists, but a required sub-operation, field, or rule is missing.
+- **MISSING API** — no backend endpoint exists for the feature.
+- **CONTRACT MISMATCH** — an endpoint exists but the data shape or semantics differ materially.
+- **OPEN** — blocked by an unresolved business decision, not just missing code.
+
+| Frontend Page | Chức năng | Backend API | Method | Auth/Role | Mapping | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| LoginPage | F01 — Đăng nhập bằng email/mật khẩu | `/api/v1/auth/login` | POST | Public | `email`,`password` → `access_token`,`token_type`,`expires_in`,`user`; store token, map `user.role` | READY |
+| LoginPage / AdminLayout | F02 — Lấy phiên hiện tại | `/api/v1/auth/me` | GET | Any | `user.id/full_name/role/is_active` → shell identity and role | READY |
+| LoginPage / api-client | F03 — Hết hạn token / refresh | — | — | — | Only `401` exists; `expires_in` is returned but no refresh endpoint | PARTIAL |
+| AdminLayout | F04 — Đăng xuất | — | — | — | No logout endpoint; client can only discard the token | MISSING API |
+| LoginPage | F05 — Quên mật khẩu | — | — | — | Link is inert; no reset request/confirm endpoint | MISSING API |
+| LoginPage | F06 — Tự đăng ký / đặt lại mật khẩu | — | — | — | Policy and flow are undecided | OPEN |
+| HomePage | F07 — Danh sách đội xe công khai | — | — | — | `/api/v1/vehicles` is ADMIN/STAFF only; no public catalogue endpoint | OPEN |
+| BookingRequestPage | F08 — Gửi yêu cầu đặt xe công khai | `/api/v1/bookings` | POST | ADMIN, STAFF, CUSTOMER | Form has name/phone/email + fixed price; API needs `customer_id` or a linked CUSTOMER profile, ignores name/phone/email, forces `PENDING`, returns UUID not code | PARTIAL |
+| BookingRequestPage | F09 — Báo giá ước tính | — | — | — | Fixed `6,800,000`; no pricing/estimate endpoint and formula is unresolved | OPEN |
+| BookingLookupPage | F10 — Tra cứu đơn cho khách | — | — | — | No guest lookup endpoint and no booking code to look up | OPEN |
+| AdminLayout / routes | F11 — Route guard và shell theo vai trò | `/api/v1/auth/me` | GET | Any | API supplies role; frontend has no guard or role filter yet | PARTIAL |
+| AdminLayout | F12 — Tìm kiếm toàn cục | — | — | — | Search is per-module; no cross-entity search endpoint | MISSING API |
+| AdminLayout | F13 — Thông báo | — | — | — | Bell is decorative; no notification endpoint | MISSING API |
+| DashboardPage | F14 — Kiểm tra sức khoẻ backend | `/api/v1/health` | GET | Public | `status`,`service`,`timestamp`,`database` already consumed by `BackendHealthCheck` | READY |
+| DashboardPage | F15 — Tổng hợp KPI điều hành | — | — | — | No dashboard endpoint; would require client aggregation of vehicles/bookings/payments plus debt/profit data that does not exist | PARTIAL |
+| BookingsPage | F16 — Danh sách/chi tiết đơn | `/api/v1/bookings`, `/api/v1/bookings/{booking_id}` | GET | ADMIN, STAFF, CUSTOMER (own) | `items[]`, `total`; map `customer_name`/`customer_phone`; detail by UUID | READY |
+| BookingsPage | F17 — Tạo đơn nội bộ | `/api/v1/bookings` | POST | ADMIN, STAFF | Requires `customer_id`; server forces `PENDING`; cannot set status | READY |
+| BookingsPage | F18 — Cập nhật đơn | `/api/v1/bookings/{booking_id}` | PUT | ADMIN, STAFF | Accepts partial booking fields incl. prices | READY |
+| BookingsPage | F19 — Báo giá / chốt giá | `/api/v1/bookings/{booking_id}` | PUT | ADMIN, STAFF | Prices are writable, but there is no dedicated quote/lock action or state guard | PARTIAL |
+| BookingsPage | F20 — Hợp đồng dòng đơn (mã đơn, xe, tài xế, đã trả) | `/api/v1/bookings` | GET | ADMIN, STAFF, CUSTOMER (own) | No `bookingCode`, `vehicle`, `driver`, or `paidAmount`; ids are UUID and camelCase mapping is required | CONTRACT MISMATCH |
+| BookingsPage | F21 — Luồng chuyển trạng thái đơn | `/api/v1/bookings/{booking_id}/status` | PATCH | ADMIN, STAFF | Any non-empty ≤20-char status accepted; allowed set/transitions are undecided | OPEN |
+| BookingsPage | F22 — Khách xác nhận báo giá | — | — | — | No customer confirmation endpoint or quote token | MISSING API |
+| BookingsPage | F23 — Phân công xe/tài xế cho đơn | — | — | — | Trip creation links booking→vehicle/driver, but no assignment endpoint and no conflict check | MISSING API |
+| SchedulePage | F24 — Danh sách/chi tiết lịch | `/api/v1/schedules`, `/api/v1/schedules/{schedule_id}` | GET | ADMIN, STAFF | `items[]`, filters `vehicle_id`/`driver_id`/`trip_id`/`date`; detail by UUID | READY |
+| SchedulePage | F25 — Cập nhật trạng thái lịch | `/api/v1/schedules/{schedule_id}/status` | PATCH | ADMIN, STAFF | Free-form status string | READY |
+| SchedulePage | F26 — Tạo/sửa lịch | `/api/v1/schedules`, `/api/v1/schedules/{schedule_id}` | POST/PUT | ADMIN, STAFF | `vehicle_id`,`driver_id`,`start_time`,`end_time`,`status` required; no overlap check | PARTIAL |
+| SchedulePage | F27 — Gantt ngày/tuần/tháng | `/api/v1/schedules` | GET | ADMIN, STAFF | Provides blocks and resource labels; `date` is UTC-day only and there is no range query | PARTIAL |
+| SchedulePage | F28 — Xem trước xung đột | — | — | — | No conflict-preview endpoint or conflict object in responses | MISSING API |
+| SchedulePage | F29 — Gợi ý xe trống | — | — | — | No availability/suggestion endpoint; list has no time-range filter | MISSING API |
+| SchedulePage | F30 — Huỷ lịch | — | — | — | Only generic status PATCH; no cancel command or side effects | MISSING API |
+| SchedulePage | F31 — Chặn xung đột xe/tài xế | — | — | — | Backend does not enforce overlap, rest gap, maintenance, or capacity | OPEN |
+| TripsPage | F32 — Danh sách/chi tiết chuyến | `/api/v1/trips`, `/api/v1/trips/{trip_id}` | GET | ADMIN, STAFF, DRIVER (own) | Filters `booking_id`/`vehicle_id`/`driver_id`/`status`; UUID detail | READY |
+| TripsPage | F33 — Cập nhật trạng thái chuyến | `/api/v1/trips/{trip_id}/status` | PATCH | ADMIN, STAFF | Free-form status | READY |
+| TripsPage | F34 — Đọc điểm dừng | `/api/v1/trips/{trip_id}/stops` | GET | ADMIN, STAFF, DRIVER (own trip) | Returns ordered stop array | READY |
+| TripsPage | F35 — Tạo/sửa chuyến | `/api/v1/trips`, `/api/v1/trips/{trip_id}` | POST/PUT | ADMIN, STAFF | Required `booking_id`,`vehicle_id`,`driver_id`,`status`; no validation of conflicts/capacity | PARTIAL |
+| TripsPage / DriverTripsPage | F36 — Lệnh vòng đời chuyến (start/arrive/complete) | — | — | — | Only generic status PATCH; no commands, side effects, or driver execution endpoint | MISSING API |
+| TripsPage | F37 — Ghi điểm dừng | — | — | — | Stops are read-only; no create/update/delete stop endpoint | MISSING API |
+| VehiclesPage | F38 — Danh sách/chi tiết xe | `/api/v1/vehicles/`, `/api/v1/vehicles/{vehicle_id}` | GET | ADMIN, STAFF | Untyped payload; map fields; no guaranteed order | READY |
+| VehiclesPage | F39 — Thêm xe | `/api/v1/vehicles/` | POST | ADMIN, STAFF | `license_plate`,`vehicle_type`,`seat_capacity` required; plate normalized | READY |
+| VehiclesPage | F40 — Sửa xe | `/api/v1/vehicles/{vehicle_id}` | PUT | ADMIN, STAFF | Partial update incl. `is_active` | READY |
+| VehiclesPage | F41 — Đổi trạng thái xe | `/api/v1/vehicles/{vehicle_id}/status` | PATCH | ADMIN, STAFF | Enforced enum `AVAILABLE/RESERVED/IN_TRIP/MAINTENANCE/INACTIVE` | READY |
+| VehiclesPage | F42 — Xem bảo dưỡng | `/api/v1/vehicles/{vehicle_id}/maintenance`, `/api/v1/maintenance` | GET | ADMIN, STAFF | Per-vehicle and global lists | READY |
+| VehiclesPage | F43 — Ghi bảo dưỡng | `/api/v1/vehicles/{vehicle_id}/maintenance`, `/api/v1/maintenance/{maintenance_id}` | POST/PUT | ADMIN, STAFF | Create requires type/dates; money strings | READY |
+| VehiclesPage | F44 — Ảnh/giấy tờ xe | — | — | — | No upload or document endpoint | MISSING API |
+| VehiclesPage | F45 — Xoá/ngừng sử dụng xe | — | — | — | No delete; `is_active` via PUT only; deletion policy is unresolved | OPEN |
+| DriversPage | F46 — Danh sách/chi tiết tài xế | `/api/v1/drivers`, `/api/v1/drivers/{driver_id}` | GET | ADMIN, STAFF | Joined `full_name`/`phone`/`email`; free-form status | READY |
+| DriversPage | F47 — Sửa tài xế | `/api/v1/drivers/{driver_id}` | PUT | ADMIN, STAFF | Licence fields + status | READY |
+| DriversPage | F48 — Đổi trạng thái tài xế | `/api/v1/drivers/{driver_id}/status` | PATCH | ADMIN, STAFF | Free-form status | READY |
+| DriversPage | F49 — Thêm tài xế | `/api/v1/drivers` | POST | ADMIN | Requires existing `user_id`; no user-creation flow | PARTIAL |
+| DriversPage | F50 — Thống kê tài xế (số chuyến, đánh giá) | — | — | — | `completedTripsCount`/rating have no backend source | MISSING API |
+| CustomersPage | F51 — Danh sách/chi tiết khách | `/api/v1/customers`, `/api/v1/customers/{customer_id}` | GET | ADMIN, STAFF | Search by name/phone/email; UUID detail | READY |
+| CustomersPage | F52 — Thêm khách | `/api/v1/customers` | POST | ADMIN, STAFF | `full_name`,`phone` required; optional `user_id` | READY |
+| CustomersPage | F53 — Sửa khách | `/api/v1/customers/{customer_id}` | PUT | ADMIN, STAFF | Partial update | READY |
+| CustomersPage | F54 — Hồ sơ 360 (chi tiêu, công nợ, hạng) | — | — | — | No aggregates; `loyalty_class` is free text only | MISSING API |
+| CustomersPage | F55 — Lịch sử đơn/chuyến của khách | — | — | — | Booking list has no `customer_id` filter; no customer history endpoint | MISSING API |
+| Public portal / Customer | F56 — Khách tự xem hồ sơ | — | — | — | No customer self-profile endpoint; `me` returns account only | OPEN |
+| FinancePage | F57 — CRUD quy tắc giá | `/api/v1/price-rules`, `/api/v1/price-rules/{price_rule_id}` | GET/POST/PUT/PATCH | Read ADMIN/STAFF; write ADMIN | `rule_payload` is free-form; no calculation semantics | READY |
+| FinancePage | F58 — Sổ thanh toán/hoàn tiền | `/api/v1/payments`, `/api/v1/refunds` (+ detail/status) | GET/POST/PATCH | ADMIN, STAFF | Decimal strings; refund state machine enforced | READY |
+| FinancePage | F59 — Chi phí vận hành | — | — | — | No expense endpoint; only maintenance cost exists | MISSING API |
+| FinancePage | F60 — Công nợ khách hàng | — | — | — | No receivable/debt endpoint or aggregate | MISSING API |
+| AIAssistantPage | F61 — Chat với AI | — | — | — | No AI chat endpoint | MISSING API |
+| AIAssistantPage | F62 — Bóc tách yêu cầu đặt xe | — | — | — | No parse-booking endpoint | MISSING API |
+| AIAssistantPage | F63 — Phê duyệt đề xuất AI | — | — | — | No approval workflow endpoint; human-approval rules unresolved | MISSING API |
+| ReportsPage / DashboardPage | F64 — Doanh thu/lợi nhuận/biểu đồ | — | — | — | No report/aggregation endpoint | MISSING API |
+| ReportsPage | F65 — Xuất Excel | — | — | — | No export endpoint | MISSING API |
+| UsersPage | F66 — Quản lý tài khoản/phân quyền | — | — | — | No user CRUD/role endpoint; admin policy unresolved | OPEN |
+| DriverTripsPage / Incidents | F67 — API sự cố | `/api/v1/incidents`, `/api/v1/trips/{trip_id}/incidents` | GET/POST/PUT | ADMIN, STAFF; trip report DRIVER/ADMIN/STAFF | Typed incident enums; driver can report on own trip | READY |
+| DriverTripsPage | F68 — UI báo sự cố | `/api/v1/trips/{trip_id}/incidents` | POST | DRIVER, ADMIN, STAFF | Button only calls `alert()`; no form, trip id, or wiring | PARTIAL |
+| DriverTripsPage | F69 — Chia sẻ GPS | — | — | — | GPS toggle is local state; no location endpoint | MISSING API |
+
+**Register counts:** 26 READY, 10 PARTIAL, 23 MISSING API, 1 CONTRACT MISMATCH, 9 OPEN = **69**.
+
+### 4.1 Counts by module
+
+| Module | READY | PARTIAL | MISSING API | CONTRACT MISMATCH | OPEN | Total |
+| --- | --- | --- | --- | --- | --- | --- |
+| Auth | 2 | 1 | 2 | 0 | 1 | 6 |
+| Public booking / lookup | 0 | 1 | 0 | 0 | 3 | 4 |
+| Admin shell | 0 | 1 | 2 | 0 | 0 | 3 |
+| Dashboard | 1 | 1 | 0 | 0 | 0 | 2 |
+| Bookings | 3 | 1 | 2 | 1 | 1 | 8 |
+| Schedule | 2 | 2 | 3 | 0 | 1 | 8 |
+| Trips | 3 | 1 | 2 | 0 | 0 | 6 |
+| Vehicles | 6 | 0 | 1 | 0 | 1 | 8 |
+| Drivers | 3 | 1 | 1 | 0 | 0 | 5 |
+| Customers | 3 | 0 | 2 | 0 | 1 | 6 |
+| Finance | 2 | 0 | 2 | 0 | 0 | 4 |
+| AI assistant | 0 | 0 | 3 | 0 | 0 | 3 |
+| Reports | 0 | 0 | 2 | 0 | 0 | 2 |
+| Users | 0 | 0 | 0 | 0 | 1 | 1 |
+| Driver / incidents | 1 | 1 | 1 | 0 | 0 | 3 |
+| **Total** | **26** | **10** | **23** | **1** | **9** | **69** |
+
+Note: module subtotals above group a few features differently from the screen list for readability; the grand total matches the register.
+
+---
+
+## 5. Screen-level contract summary
+
+| Screen | Contract posture | Reason |
+| --- | --- | --- |
+| HomePage | OPEN | Public fleet catalogue endpoint and policy missing |
+| BookingRequestPage | OPEN | Guest booking and pricing unresolved |
+| BookingLookupPage | OPEN | Guest lookup and booking code unresolved |
+| LoginPage | CONTRACT MISMATCH | Email-only API vs "email or phone" UI; no session handling |
+| Admin shell / Dashboard | PARTIAL | Identity and health available; KPIs/reports missing |
+| BookingsPage | CONTRACT MISMATCH | Row model includes fields the API does not return |
+| SchedulePage | OPEN | Conflict prevention is an unresolved business rule |
+| TripsPage | PARTIAL | Core CRUD exists; lifecycle commands and stop writes missing |
+| VehiclesPage | PARTIAL | Core CRUD exists; images and delete policy missing |
+| DriversPage | PARTIAL | Core CRUD exists; create needs a user; aggregates missing |
+| CustomersPage | PARTIAL | Core CRUD exists; 360 metrics/history missing |
+| FinancePage | PARTIAL | Ledger and price rules exist; expenses/debt missing |
+| AIAssistantPage | MISSING API | No AI endpoints |
+| ReportsPage | MISSING API | No reporting/export endpoints |
+| UsersPage | MISSING API | No user-management endpoint |
+| RoutesPage | MISSING API | No maps/route/fuel endpoint |
+| Driver trips | PARTIAL | Trip status/stops/incident exist; commands and GPS missing |
+| Driver schedule | CONTRACT MISMATCH | Route renders the trip screen; no driver schedule view |
+| Driver incident | PARTIAL | Incident API exists; form is an `alert()` |
+| Driver profile | CONTRACT MISMATCH | Route renders the trip screen; no profile data |
+| NotFoundPage | Static | No integration needed |
+
+---
+
+## 6. Contract blockers and decisions
+
+These items prevent a complete integration. They are recorded, **not decided**, by this audit.
+
+| ID | Topic | Why it blocks integration | Impacted screens |
+| --- | --- | --- | --- |
+| B1 | CORS port mismatch | Vite runs on `3000`; backend allows `5173` only | All live calls |
+| B2 | No booking code | UI and lookup are built around a human code; API exposes UUID only | Bookings, Lookup, BookingRequest |
+| B3 | Guest booking/lookup | Public portal cannot authenticate, and bookings require a customer profile | BookingRequest, Lookup |
+| B4 | Customer self-profile | CUSTOMER cannot fetch a customer profile through `/customers` | Customer portal |
+| B5 | Pricing/quote policy | No estimate endpoint; `quoted_price`/`confirmed_price` are free numbers | BookingRequest, Bookings, Finance |
+| B6 | Booking status workflow | Allowed statuses/transitions are not defined | Bookings |
+| B7 | Schedule conflict rules | No overlap, rest-gap, maintenance, or capacity enforcement | Schedule, Trips, Bookings |
+| B8 | Timezone policy | DB is timezone-aware; schedule day filter is UTC; no business timezone | Schedule, Bookings, Trips, Finance |
+| B9 | Driver/user provisioning | Driver create needs an existing `user_id`; no user CRUD | Drivers, Users |
+| B10 | Role policy for user admin | Who may create/disable users and reset passwords is undecided | Users |
+| B11 | AI human-approval contract | No AI endpoints and no approval/audit model | AI Assistant, Schedule |
+| B12 | Public fleet policy | `/vehicles` is internal; no public catalogue contract | Home |
+| B13 | Missing modules | Reports, AI, users, routes/fuel, notifications, expenses, debt, GPS, images, exports | Multiple |
+| B14 | Vehicle response typing | Vehicle endpoints return untyped `dict`, so no generated client types | Vehicles |
+
+---
+
+## 7. Contract verification checklist
+
+Before declaring a module integrated:
+
+- [ ] Call the canonical path (trailing slash for vehicles) with a valid bearer token.
+- [ ] Confirm the role used is the least-privileged role that should access the screen.
+- [ ] Verify `401` (no token), `403` (wrong role/owner), `404` (unknown id), and `422` (invalid body) are rendered distinctly.
+- [ ] Verify list `total`, `skip`, and `limit` drive pagination and counts.
+- [ ] Verify search/filter parameters are sent server-side, not applied only to the current page.
+- [ ] Verify UUIDs are preserved as strings and never replaced with display codes.
+- [ ] Verify snake_case→camelCase mapping is centralised.
+- [ ] Verify nullable API fields do not become `"null"` or `NaN` in the UI.
+- [ ] Verify money renders correctly from both number and string sources.
+- [ ] Verify ISO timestamps display in the agreed business timezone.
+- [ ] Verify unknown status strings render safely.
+- [ ] Verify the UI does not offer an action that the backend will reject.
+- [ ] Verify no token, secret, or full customer PII is logged.
+
+---
+
+## 8. Re-verification addendum — 2026-11-29
+
+**Scope:** read-only. Backend `.py` sources were last modified 2026-11-04, so the implemented 56-operation contract above is unchanged. Seven frontend pages were modified 2026-11-09; the frontend still calls only `GET /api/v1/health`.
+
+### 8.1 Verified environment facts
+
+| Check | Result |
+| --- | --- |
+| PostgreSQL service | `postgresql-x64-18` — Running, Automatic |
+| Alembic state | `a7c4d2f6b8e1 (head)` — verified with read-only `python -m alembic current` |
+| Backend process on port 8000 | Not listening; no live OpenAPI/health inflation performed |
+| Backend dependency file | `backend/requirements.txt` unchanged since 2026-11-02 |
+| Python used by backend venv | `3.11.9` (system `python` is `3.15.2`; use the backend venv) |
+
+### 8.2 CORS correction to §1.12 / blocker B1
+
+`backend/app/core/config.py:21` defines the default allow-list as `http://localhost:5173` and `http://127.0.0.1:5173`. However, `backend/.env.example` (unchanged since 2026-11-02) lists `http://localhost:5173`, `http://localhost:3000`, and `http://127.0.0.1:5173`. The actual runtime allow-list depends on `backend/.env`, which was not read during the original audit. Therefore B1 was **NEEDS INVESTIGATION / environment-dependent**, not a confirmed blocker and not confirmed resolved. Vite remains on port `3000` with no proxy (`vite.config.ts:13-16`). A later read-only inspection during the 2026-11-29 business-decision recording confirmed the effective `.env` origins; see §9. No secret values are reproduced here.
+
+### 8.3 New frontend interactions and their contract status
+
+All new UI interactions map to register rows already in §4; none creates a new backend capability:
+
+| New UI interaction (2026-11-09) | Register row | Status | Contract note |
+| --- | --- | --- | --- |
+| Vehicle add/edit dialog (`VehiclesPage.tsx:331-435`) | F39 / F40 | READY | Form collects `license_plate`, `vehicle_type`, `seat_capacity`, `brand`, `manufacture_year`, fuel/odometer, two expiry dates, `status`. API uses snake_case; expiry dates are `YYYY-MM-DD`; numbers are nullable. |
+| Vehicle local delete (`VehiclesPage.tsx:150-154`) | F45 | OPEN (Q12) | No API. Must be disabled until a delete/deactivate policy is approved. |
+| Booking create/quote/confirm/cancel dialogs (`BookingsPage.tsx:304-369`, `135-166`) | F17 / F19 / F21 | READY / PARTIAL / OPEN | Create requires `customer_id` for ADMIN/STAFF. Backend has no booking code, no dedicated confirm/cancel action and no approved status transitions. |
+| Schedule assignment dialog (`SchedulePage.tsx:255-309`) | F26 / F28 | PARTIAL / MISSING API | `POST /schedules` requires `vehicle_id`, `driver_id`, `start_time`, `end_time`, `status`. The UI's 60-minute overlap buffer is local-only; Q6 is open. |
+| Driver creation with synthetic user id (`DriversPage.tsx:105-129`) | F49 | PARTIAL | `user_id` must be a real existing UUID; no user-provisioning API exists. |
+| Customer add/edit (`CustomersPage.tsx:211-246`) | F52 / F53 | READY | `full_name` + `phone` required; backend normalises/validates phone. |
+| Route price estimator (`RoutesPage.tsx:262-316`) | F09 / routes group | OPEN / MISSING API | No maps/route/fuel or pricing-estimate endpoint. |
+| Trip incident dialog (`TripsPage.tsx:196-216`) | F68 | PARTIAL | `POST /api/v1/trips/{trip_id}/incidents` exists but is not called. |
+
+No field, endpoint, role or business rule in the 69-row register was added, removed or reclassified by this re-verification except the CORS blocker status above.
+
+**No code, configuration, database or environment value was changed by this addendum.**
+
+---
+
+## 9. Business decision status addendum — 2026-11-29
+
+**Scope:** documentation/contract record only. This addendum does **not** authorize TASK 14 or any source/configuration/database change.
+
+The project owner supplied business decisions on 2026-11-29. The canonical matrix is `docs/BUSINESS_DECISION_MATRIX.md`. It classifies every topic as one or more of:
+
+1. `APPROVED`
+2. `PROPOSED – PENDING APPROVAL`
+3. `OPEN – BUSINESS DECISION REQUIRED`
+4. `EXISTING IMPLEMENTATION – VERIFIED`
+
+Contract effects recorded without implementation:
+
+| Topic | Decision status | Contract effect |
+| --- | --- | --- |
+| CORS | `APPROVED` | Both backend environment allowlist and frontend development proxy; JWT Bearer; `allow_credentials=false`; no production wildcard. Current implementation still has `allow_credentials=True`, 5173-only config defaults, no Vite proxy, and a read-only-verified `.env` origin list containing 5173/3000/127.0.0.1:5173. |
+| `SECRET_KEY` | `APPROVED` | Environment-only secret, no insecure production fallback, startup must fail clearly if missing/invalid. Current config still has a hardcoded fallback and no startup guard. |
+| Timezone | `APPROVED` | Store UTC; display/interpret in `Asia/Ho_Chi_Minh`; use IANA database. Current schedule day filter is UTC and health timestamp is naive UTC. |
+| Delete/deactivate | `APPROVED` general principle; `OPEN` details | Prefer deactivation/archive/soft delete; no destructive endpoint is authorized yet. |
+| User/RBAC | `APPROVED` general principle; `OPEN` details | ADMIN provisions staff/driver accounts; backend remains authoritative. No user CRUD endpoint is authorized yet. |
+| AI | `APPROVED` safety principle; `PROPOSED` schema | Suggestions/drafts only; human approval required. No AI table/API is authorized. |
+| Audit logging | `APPROVED` principle; `OPEN` retention/access | Must identify actor/action/target/timestamp and avoid secrets/PII. No audit table/API is authorized. |
+| Guest booking/lookup, booking code, pricing, cardinality, conflicts, statuses, financial rules, public vehicle catalogue | `PROPOSED` or `OPEN` | Must not be inferred into the contract or implemented without explicit approval. |
+
+The 69-row integration register in §4 is unchanged by this addendum. Open decision gates remain open; approved principles only become implementable after explicit TASK 14 authorization.
+
+**No code, configuration, database or environment value was changed by this addendum.**
