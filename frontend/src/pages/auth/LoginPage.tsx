@@ -1,18 +1,44 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Bus, ArrowRight, ShieldCheck } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
+import { useAuth } from '@/context/AuthContext';
+
+const routeForRole = (role: string): string => {
+  const normalized = role.trim().toUpperCase();
+  if (normalized === 'ADMIN' || normalized === 'STAFF') return '/admin/dashboard';
+  if (normalized === 'DRIVER') return '/driver/trips';
+  return '/';
+};
 
 export const LoginPage: React.FC = () => {
-  const [email, setEmail] = useState('admin@aismartbus.vn');
-  const [password, setPassword] = useState('password123');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
   const navigate = useNavigate();
+  const { login, isAuthenticated, user } = useAuth();
 
-  const handleLogin = (e: React.FormEvent) => {
+  useEffect(() => {
+    if (isAuthenticated && user) {
+      navigate(routeForRole(user.role), { replace: true });
+    }
+  }, [isAuthenticated, user, navigate]);
+
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    // Scaffold redirect to Admin Dashboard
-    navigate('/admin/dashboard');
+    setError(null);
+    setSubmitting(true);
+
+    try {
+      const authenticatedUser = await login(email, password);
+      navigate(routeForRole(authenticatedUser.role), { replace: true });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Đăng nhập thất bại');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -51,37 +77,49 @@ export const LoginPage: React.FC = () => {
             </p>
           </div>
 
+          {error && (
+            <div className="rounded-md border border-rose-300 bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:border-rose-900 dark:bg-rose-950/30 dark:text-rose-300">
+              {error}
+            </div>
+          )}
+
           <form onSubmit={handleLogin} className="space-y-4">
             <div className="space-y-1.5">
-              <label className="text-xs font-medium text-foreground">Email hoặc Số điện thoại</label>
+              <label className="text-xs font-medium text-foreground">Email</label>
               <Input
-                type="text"
+                type="email"
                 required
+                autoComplete="username"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="admin@aismartbus.vn"
+                error={Boolean(error)}
               />
             </div>
 
             <div className="space-y-1.5">
               <div className="flex justify-between items-center text-xs">
                 <label className="font-medium text-foreground">Mật khẩu</label>
-                <a href="#forgot" className="text-primary hover:underline text-[11px]">
-                  Quên mật khẩu?
-                </a>
+                <span className="text-[11px] text-muted-foreground">Quên mật khẩu? Liên hệ quản trị viên</span>
               </div>
               <Input
                 type="password"
                 required
+                autoComplete="current-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
+                error={Boolean(error)}
               />
             </div>
 
-            <Button type="submit" className="w-full font-semibold">
-              <span>Đăng nhập vào bảng điều hành</span>
-              <ArrowRight className="w-4 h-4 ml-2" />
+            <Button type="submit" className="w-full font-semibold" isLoading={submitting}>
+              {!submitting && (
+                <>
+                  <span>Đăng nhập vào bảng điều hành</span>
+                  <ArrowRight className="w-4 h-4 ml-2" />
+                </>
+              )}
             </Button>
           </form>
 
