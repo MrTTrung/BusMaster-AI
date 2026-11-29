@@ -8,7 +8,9 @@ python -m venv .venv
 .\.venv\Scripts\activate
 pip install -r requirements.txt
 copy .env.example .env
-# Edit .env with your PostgreSQL credentials
+# Edit .env with your PostgreSQL credentials.
+# SECRET_KEY is required for every runtime: use a local random value of at least
+# 32 characters. Never commit .env or reuse a production secret locally.
 ```
 
 ## Run

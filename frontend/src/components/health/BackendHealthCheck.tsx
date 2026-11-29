@@ -20,7 +20,7 @@ export const BackendHealthCheck: React.FC = () => {
     setLoading(true);
     setError(null);
     try {
-      const data = await apiClient.getApiHealth();
+      const data = await apiClient.getApiHealth<HealthStatus>();
       setHealth(data);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unknown error');

@@ -1,13 +1,32 @@
+import json
 from typing import Any, List, Optional
-from pydantic import field_validator
+
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings
+
+DEFAULT_DEV_CORS_ORIGINS = [
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+]
+
+INSECURE_SECRET_KEY_VALUES = frozenset(
+    {
+        "change-me-in-production",
+        "change-me",
+        "changeme",
+        "changemeplease",
+        "secret",
+        "secret-key",
+        "insecure-secret-key",
+    }
+)
 
 
 class Settings(BaseSettings):
     APP_NAME: str = "AI Smart Bus"
     APP_ENV: str = "development"
     API_V1_STR: str = "/api/v1"
-    SECRET_KEY: str = "change-me-in-production"
+    SECRET_KEY: str
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
 
@@ -18,7 +37,50 @@ class Settings(BaseSettings):
     POSTGRES_PORT: int = 5432
     DATABASE_URL: Optional[str] = None
 
-    BACKEND_CORS_ORIGINS: List[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
+    BACKEND_CORS_ORIGINS: List[str] = DEFAULT_DEV_CORS_ORIGINS
+
+    @field_validator("SECRET_KEY")
+    @classmethod
+    def validate_secret_key(cls, value: str) -> str:
+        normalized = value.strip()
+        if not normalized:
+            raise ValueError("SECRET_KEY must not be empty")
+        if normalized.lower() in INSECURE_SECRET_KEY_VALUES:
+            raise ValueError("SECRET_KEY is a known insecure placeholder")
+        if len(normalized) < 32:
+            raise ValueError("SECRET_KEY must be at least 32 characters")
+        return normalized
+
+    @field_validator("BACKEND_CORS_ORIGINS", mode="before")
+    @classmethod
+    def parse_cors_origins(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            raw = value.strip()
+            if not raw:
+                return []
+            if raw.startswith("["):
+                try:
+                    parsed = json.loads(raw)
+                except json.JSONDecodeError as exc:
+                    raise ValueError("BACKEND_CORS_ORIGINS is not valid JSON") from exc
+                if not isinstance(parsed, list):
+                    raise ValueError("BACKEND_CORS_ORIGINS must be a list")
+                values = parsed
+            else:
+                values = [item.strip() for item in raw.split(",")]
+        elif isinstance(value, (list, tuple, set)):
+            values = list(value)
+        else:
+            return value
+
+        cleaned: List[str] = []
+        for origin in values:
+            if not isinstance(origin, str):
+                raise ValueError("BACKEND_CORS_ORIGINS entries must be strings")
+            normalized = origin.strip().rstrip("/")
+            if normalized and normalized not in cleaned:
+                cleaned.append(normalized)
+        return cleaned
 
     @field_validator("DATABASE_URL", mode="before")
     @classmethod
@@ -30,6 +92,18 @@ class Settings(BaseSettings):
             f"postgresql+psycopg://{values.get('POSTGRES_USER')}:{values.get('POSTGRES_PASSWORD')}"
             f"@{values.get('POSTGRES_SERVER')}:{values.get('POSTGRES_PORT')}/{values.get('POSTGRES_DB')}"
         )
+
+    @model_validator(mode="after")
+    def validate_environment(self) -> "Settings":
+        environment = self.APP_ENV.strip().lower()
+        if environment == "production":
+            if "BACKEND_CORS_ORIGINS" not in self.model_fields_set:
+                raise ValueError(
+                    "BACKEND_CORS_ORIGINS must be explicitly configured in production"
+                )
+            if "*" in self.BACKEND_CORS_ORIGINS:
+                raise ValueError("Wildcard CORS origins are not allowed in production")
+        return self
 
     class Config:
         env_file = ".env"
