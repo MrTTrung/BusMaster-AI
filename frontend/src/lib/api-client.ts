@@ -4,9 +4,14 @@ const configuredBaseUrl = (env.VITE_API_BASE_URL ?? '').trim();
 const API_BASE_URL = configuredBaseUrl.replace(/\/+$/, '');
 
 let currentAccessToken: string | null = null;
+let unauthorizedHandler: (() => void) | null = null;
 
 export const setAccessToken = (token: string | null): void => {
   currentAccessToken = token && token.trim() ? token.trim() : null;
+};
+
+export const setUnauthorizedHandler = (handler: (() => void) | null): void => {
+  unauthorizedHandler = handler;
 };
 
 export const getAccessToken = (): string | null => currentAccessToken;
@@ -76,7 +81,10 @@ export class ApiClient {
     }
 
     if (!response.ok) {
-      if (auth && response.status === 401) setAccessToken(null);
+      if (auth && response.status === 401) {
+      setAccessToken(null);
+      unauthorizedHandler?.();
+    }
 
       const detail =
         payload && typeof payload === 'object' && 'detail' in payload

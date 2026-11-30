@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Bus, ArrowRight, ShieldCheck } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -12,19 +12,32 @@ const routeForRole = (role: string): string => {
   return '/';
 };
 
+const safeDestination = (role: string, redirect: string | null): string => {
+  const home = routeForRole(role);
+  if (!redirect || !redirect.startsWith('/') || redirect.startsWith('//')) return home;
+  const normalized = role.trim().toUpperCase();
+  if ((normalized === 'ADMIN' || normalized === 'STAFF') && redirect.startsWith('/admin')) {
+    return redirect;
+  }
+  if (normalized === 'DRIVER' && redirect.startsWith('/driver')) return redirect;
+  return home;
+};
+
 export const LoginPage: React.FC = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { login, isAuthenticated, user } = useAuth();
+  const redirect = searchParams.get('redirect');
 
   useEffect(() => {
     if (isAuthenticated && user) {
-      navigate(routeForRole(user.role), { replace: true });
+      navigate(safeDestination(user.role, redirect), { replace: true });
     }
-  }, [isAuthenticated, user, navigate]);
+  }, [isAuthenticated, user, navigate, redirect]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -33,7 +46,7 @@ export const LoginPage: React.FC = () => {
 
     try {
       const authenticatedUser = await login(email, password);
-      navigate(routeForRole(authenticatedUser.role), { replace: true });
+      navigate(safeDestination(authenticatedUser.role, redirect), { replace: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Đăng nhập thất bại');
     } finally {

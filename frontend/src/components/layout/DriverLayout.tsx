@@ -1,18 +1,26 @@
 import React from 'react';
-import { Outlet, NavLink, useNavigate } from 'react-router-dom';
-import { Bus, Calendar, AlertOctagon, User, Phone } from 'lucide-react';
+import { Outlet, NavLink } from 'react-router-dom';
+import { Bus, Phone, LogOut } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { Badge } from '@/components/ui/badge';
+import { useAuth } from '@/context/AuthContext';
 
 export const DriverLayout: React.FC = () => {
-  const navigate = useNavigate();
+  const { user, logout } = useAuth();
 
   const driverTabs = [
     { title: 'Chuyến đi', href: '/driver/trips', icon: Bus },
-    { title: 'Lịch chạy', href: '/driver/schedule', icon: Calendar },
-    { title: 'Báo sự cố', href: '/driver/incident', icon: AlertOctagon },
-    { title: 'Cá nhân', href: '/driver/profile', icon: User },
   ];
+
+  const getInitials = () => {
+    if (user?.fullName) {
+      const parts = user.fullName.trim().split(/\s+/);
+      if (parts.length >= 2) {
+        return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+      }
+      return user.fullName.slice(0, 2).toUpperCase();
+    }
+    return 'TX';
+  };
 
   return (
     <div className="min-h-screen bg-slate-900 text-slate-100 flex justify-center antialiased">
@@ -21,35 +29,35 @@ export const DriverLayout: React.FC = () => {
         {/* Driver Top Header */}
         <header className="sticky top-0 z-30 h-14 bg-card border-b px-4 flex items-center justify-between shadow-xs">
           <div className="flex items-center gap-2.5">
-            <div className="h-8 w-8 rounded-lg bg-primary text-primary-foreground flex items-center justify-center font-bold text-xs">
-              TX
+            <div className="h-8 w-8 rounded-lg bg-primary text-primary-foreground flex items-center justify-center font-bold text-xs uppercase">
+              {getInitials()}
             </div>
             <div>
-              <p className="text-xs font-bold leading-tight">Trần Văn Bình</p>
+              <p className="text-xs font-bold leading-tight">{user?.fullName || user?.email || 'Tài xế'}</p>
               <div className="flex items-center gap-1.5">
                 <span className="font-mono text-[10px] bg-muted px-1 rounded text-muted-foreground">
-                  Xe: 29B-123.45
+                  {user?.role || 'DRIVER'}
                 </span>
-                <Badge variant="success" className="text-[9px] px-1 py-0 h-4">
-                  Sẵn sàng
-                </Badge>
               </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            <a
-              href="tel:0912345678"
-              className="h-8 w-8 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 flex items-center justify-center border border-emerald-200"
-              title="Gọi điều hành"
-            >
-              <Phone className="w-3.5 h-3.5" />
-            </a>
+          <div className="flex items-center gap-1.5">
+            {user?.phone ? (
+              <a
+                href={`tel:${user.phone}`}
+                className="h-8 w-8 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 flex items-center justify-center border border-emerald-200"
+                title="Gọi số của tài khoản"
+              >
+                <Phone className="w-3.5 h-3.5" />
+              </a>
+            ) : null}
             <button
-              onClick={() => navigate('/admin/dashboard')}
-              className="text-[10px] text-muted-foreground hover:text-foreground px-2 py-1 rounded bg-muted"
+              onClick={logout}
+              title="Đăng xuất"
+              className="h-8 w-8 rounded-md bg-muted text-muted-foreground hover:text-destructive flex items-center justify-center"
             >
-              Về Admin
+              <LogOut className="w-3.5 h-3.5" />
             </button>
           </div>
         </header>

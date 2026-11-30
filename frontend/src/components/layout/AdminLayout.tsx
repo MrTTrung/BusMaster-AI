@@ -7,11 +7,8 @@ import {
   Users,
   Route,
   Clock,
-  Sparkles,
   CircleDollarSign,
   UserCheck,
-  BarChart3,
-  Shield,
   ChevronLeft,
   ChevronRight,
   Search,
@@ -19,10 +16,11 @@ import {
   Sun,
   Moon,
   Menu,
+  LogOut,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
+import { useAuth } from '@/context/AuthContext';
 
 export const AdminLayout: React.FC = () => {
   const [collapsed, setCollapsed] = useState(false);
@@ -30,6 +28,7 @@ export const AdminLayout: React.FC = () => {
   const [isDarkMode, setIsDarkMode] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
+  const { user, logout } = useAuth();
 
   const toggleDarkMode = () => {
     setIsDarkMode(!isDarkMode);
@@ -38,17 +37,25 @@ export const AdminLayout: React.FC = () => {
 
   const navItems = [
     { title: 'Dashboard', href: '/admin/dashboard', icon: LayoutDashboard },
-    { title: 'Đơn đặt xe', href: '/admin/bookings', icon: Clock, badge: 3 },
+    { title: 'Đơn đặt xe', href: '/admin/bookings', icon: Clock },
     { title: 'Lịch điều hành', href: '/admin/schedule', icon: CalendarDays },
-    { title: 'Chuyến đang chạy', href: '/admin/trips', icon: Route },
+    { title: 'Chuyến đi', href: '/admin/trips', icon: Route },
     { title: 'Quản lý đội xe', href: '/admin/vehicles', icon: Bus },
     { title: 'Đội ngũ tài xế', href: '/admin/drivers', icon: UserCheck },
-    { title: 'Khách hàng CRM', href: '/admin/customers', icon: Users },
-    { title: 'Tài chính & Giá', href: '/admin/finance', icon: CircleDollarSign },
-    { title: 'Trợ lý AI', href: '/admin/ai-assistant', icon: Sparkles, isAi: true },
-    { title: 'Báo cáo & Thống kê', href: '/admin/reports', icon: BarChart3 },
-    { title: 'Tài khoản & Phân quyền', href: '/admin/users', icon: Shield },
+    { title: 'Khách hàng', href: '/admin/customers', icon: Users },
+    { title: 'Thanh toán & giá', href: '/admin/finance', icon: CircleDollarSign },
   ];
+
+  const getInitials = () => {
+    if (user?.fullName) {
+      const parts = user.fullName.trim().split(/\s+/);
+      if (parts.length >= 2) {
+        return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+      }
+      return user.fullName.slice(0, 2).toUpperCase();
+    }
+    return user?.role?.slice(0, 2) || 'AD';
+  };
 
   return (
     <div className="min-h-screen bg-muted/20 flex flex-col antialiased">
@@ -96,43 +103,34 @@ export const AdminLayout: React.FC = () => {
             </kbd>
           </div>
 
-          {/* Quick Conflict status indicator */}
-          <div className="hidden lg:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs font-medium">
-            <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-            <span>Lịch an toàn (Không xung đột)</span>
-          </div>
-
-          {/* Fast AI Intake Button */}
-          <Button
-            size="sm"
-            variant="ai"
-            className="text-xs h-8 gap-1.5 hidden sm:inline-flex"
-            onClick={() => navigate('/admin/ai-assistant')}
-          >
-            <Sparkles className="h-3.5 w-3.5" />
-            <span>Nhập đơn bằng AI</span>
-          </Button>
-
           {/* Dark Mode toggle */}
           <Button variant="ghost" size="icon" onClick={toggleDarkMode} className="h-9 w-9 text-muted-foreground">
             {isDarkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
           </Button>
 
           {/* Notifications */}
-          <Button variant="ghost" size="icon" className="h-9 w-9 text-muted-foreground relative">
+          <Button variant="ghost" size="icon" className="h-9 w-9 text-muted-foreground" title="Thông báo chưa có API" disabled>
             <Bell className="h-4 w-4" />
-            <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-rose-500" />
           </Button>
 
-          {/* Profile / Role badge */}
+          {/* Profile / Role badge & Logout */}
           <div className="flex items-center gap-2 pl-2 border-l">
-            <div className="h-8 w-8 rounded-full bg-primary/10 border border-primary/20 text-primary flex items-center justify-center font-bold text-xs">
-              AD
+            <div className="h-8 w-8 rounded-full bg-primary/10 border border-primary/20 text-primary flex items-center justify-center font-bold text-xs uppercase">
+              {getInitials()}
             </div>
             <div className="hidden xl:block text-left text-xs">
-              <p className="font-semibold leading-tight">Admin Quản Trị</p>
-              <p className="text-[10px] text-muted-foreground">Chủ xe điều hành</p>
+              <p className="font-semibold leading-tight">{user?.fullName || user?.email || 'Quản Trị Viên'}</p>
+              <p className="text-[10px] text-muted-foreground font-mono">{user?.role || 'ADMIN'}</p>
             </div>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10 ml-1"
+              title="Đăng xuất"
+              onClick={logout}
+            >
+              <LogOut className="h-4 w-4" />
+            </Button>
           </div>
         </div>
       </header>
@@ -162,21 +160,13 @@ export const AdminLayout: React.FC = () => {
                     isActive
                       ? 'bg-primary/10 text-primary font-semibold'
                       : 'text-muted-foreground hover:bg-muted hover:text-foreground',
-                    item.isAi && !isActive && 'text-violet-600 dark:text-violet-400 hover:bg-violet-50 dark:hover:bg-violet-950/30'
+                    ''
                   )}
                   title={collapsed ? item.title : undefined}
                 >
-                  <Icon className={cn('h-4 w-4 shrink-0', isActive && 'text-primary', item.isAi && 'text-violet-600')} />
+                  <Icon className={cn('h-4 w-4 shrink-0', isActive && 'text-primary')} />
                   {!collapsed && <span className="truncate">{item.title}</span>}
 
-                  {!collapsed && item.badge && (
-                    <Badge variant="warning" className="ml-auto h-5 px-1.5 text-[10px]">
-                      {item.badge}
-                    </Badge>
-                  )}
-                  {collapsed && item.badge && (
-                    <span className="absolute top-1 right-1 h-2 w-2 rounded-full bg-amber-500" />
-                  )}
                 </NavLink>
               );
             })}
@@ -195,18 +185,6 @@ export const AdminLayout: React.FC = () => {
             >
               <Bus className="h-4 w-4" />
               {!collapsed && <span>Xem Web khách hàng</span>}
-            </NavLink>
-
-            <NavLink
-              to="/driver"
-              className={cn(
-                'flex items-center gap-3 px-3 py-2 rounded-md text-xs text-muted-foreground hover:bg-muted transition-colors',
-                collapsed && 'justify-center'
-              )}
-              title="Giao diện tài xế"
-            >
-              <UserCheck className="h-4 w-4" />
-              {!collapsed && <span>Cổng tài xế (PWA)</span>}
             </NavLink>
 
             {/* Collapse toggle */}

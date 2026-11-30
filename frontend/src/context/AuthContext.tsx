@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { apiClient, setAccessToken } from '@/lib/api-client';
+import { apiClient, setAccessToken, setUnauthorizedHandler } from '@/lib/api-client';
 import { clearSession, readStoredToken, writeSession } from '@/lib/auth-storage';
 import {
   mapAuthUser,
@@ -52,7 +52,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   useEffect(() => {
+    setUnauthorizedHandler(() => {
+      clearSession();
+      setAccessToken(null);
+      setUser(null);
+      setStatus('unauthenticated');
+    });
     void refresh();
+    return () => setUnauthorizedHandler(null);
   }, [refresh]);
 
   const login = useCallback(async (email: string, password: string) => {

@@ -30,6 +30,7 @@ import { DriverTripsPage } from '@/pages/driver/DriverTripsPage';
 // Auth & Fallback
 import { LoginPage } from '@/pages/auth/LoginPage';
 import { NotFoundPage } from '@/pages/NotFoundPage';
+import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
 
 export const router = createBrowserRouter([
   // 1. Public Customer Portal Shell
@@ -43,10 +44,14 @@ export const router = createBrowserRouter([
     ],
   },
 
-  // 2. Admin & Fleet Operations Shell
+  // 2. Admin & Fleet Operations Shell (Protected: ADMIN, STAFF)
   {
     path: '/admin',
-    element: <AdminLayout />,
+    element: (
+      <ProtectedRoute allowedRoles={['ADMIN', 'STAFF']}>
+        <AdminLayout />
+      </ProtectedRoute>
+    ),
     children: [
       { index: true, element: <Navigate to="/admin/dashboard" replace /> },
       { path: 'dashboard', element: <DashboardPage /> },
@@ -64,16 +69,17 @@ export const router = createBrowserRouter([
     ],
   },
 
-  // 3. Driver Mobile Portal Shell (PWA)
+  // 3. Driver Mobile Portal Shell (Protected: DRIVER, ADMIN, STAFF)
   {
     path: '/driver',
-    element: <DriverLayout />,
+    element: (
+      <ProtectedRoute allowedRoles={['DRIVER']}>
+        <DriverLayout />
+      </ProtectedRoute>
+    ),
     children: [
       { index: true, element: <Navigate to="/driver/trips" replace /> },
       { path: 'trips', element: <DriverTripsPage /> },
-      { path: 'schedule', element: <DriverTripsPage /> },
-      { path: 'incident', element: <DriverTripsPage /> },
-      { path: 'profile', element: <DriverTripsPage /> },
     ],
   },
 
