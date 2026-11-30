@@ -9,6 +9,7 @@ import {
   Clock,
   CircleDollarSign,
   UserCheck,
+  Shield,
   ChevronLeft,
   ChevronRight,
   Search,
@@ -44,6 +45,7 @@ export const AdminLayout: React.FC = () => {
     { title: 'Đội ngũ tài xế', href: '/admin/drivers', icon: UserCheck },
     { title: 'Khách hàng', href: '/admin/customers', icon: Users },
     { title: 'Thanh toán & giá', href: '/admin/finance', icon: CircleDollarSign },
+    { title: 'Sự cố & bảo dưỡng', href: '/admin/operations', icon: Shield },
   ];
 
   const getInitials = () => {

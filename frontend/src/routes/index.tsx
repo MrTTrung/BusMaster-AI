@@ -19,6 +19,7 @@ import { SchedulePage } from '@/pages/admin/SchedulePage';
 import { RoutesPage } from '@/pages/admin/RoutesPage';
 import { TripsPage } from '@/pages/admin/TripsPage';
 import { FinancePage } from '@/pages/admin/FinancePage';
+import { OperationsPage } from '@/pages/admin/OperationsPage';
 import { CustomersPage } from '@/pages/admin/CustomersPage';
 import { AIAssistantPage } from '@/pages/admin/AIAssistantPage';
 import { ReportsPage } from '@/pages/admin/ReportsPage';
@@ -62,6 +63,7 @@ export const router = createBrowserRouter([
       { path: 'routes', element: <RoutesPage /> },
       { path: 'trips', element: <TripsPage /> },
       { path: 'finance', element: <FinancePage /> },
+      { path: 'operations', element: <OperationsPage /> },
       { path: 'customers', element: <CustomersPage /> },
       { path: 'ai-assistant', element: <AIAssistantPage /> },
       { path: 'reports', element: <ReportsPage /> },
