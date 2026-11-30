@@ -1,7 +1,7 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import {
   Clock, Plus, Search, Eye, CheckCircle2, XCircle,
-  ArrowRight, Phone
+  ArrowRight, Phone, Loader2, RefreshCw, AlertTriangle
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -11,9 +11,10 @@ import { BookingStatusBadge } from '@/components/domain/booking-status-badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { mockBookings } from '@/lib/mock-data';
 import { formatVND, formatDateTime, cn } from '@/lib/utils';
 import type { Booking, BookingStatus } from '@/types';
+import { bookingService } from '@/services/bookings';
+import { customerService } from '@/services/customers';
 
 type TabKey = 'ALL' | BookingStatus;
 
@@ -44,12 +45,15 @@ const emptyForm: FormState = {
   customerName: '', customerPhone: '', customerEmail: '',
   pickupAddress: '', destination: '',
   departureTime: '', returnTime: '',
-  passengerCount: '', requestedSeatCapacity: '45',
+  passengerCount: '30', requestedSeatCapacity: '35',
   quotedPrice: '', notes: '',
 };
 
 export const BookingsPage: React.FC = () => {
-  const [bookings, setBookings] = useState<Booking[]>(mockBookings);
+  const [bookings, setBookings] = useState<Booking[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
   const [activeTab, setActiveTab] = useState<TabKey>('ALL');
   const [search, setSearch] = useState('');
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -66,6 +70,27 @@ export const BookingsPage: React.FC = () => {
   const [confirmPriceInput, setConfirmPriceInput] = useState('');
   const [cancelReason, setCancelReason] = useState('');
 
+  const loadData = useCallback(async () => {
+    setIsLoading(true);
+    setLoadError(null);
+    try {
+      const response = await bookingService.getBookings({
+        status: activeTab !== 'ALL' ? activeTab : undefined,
+        search: search.trim() ? search.trim() : undefined,
+      });
+      setBookings(response.items);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Không thể tải danh sách đơn đặt xe';
+      setLoadError(msg);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [activeTab, search]);
+
+  useEffect(() => {
+    void loadData();
+  }, [loadData]);
+
   const kpi = useMemo(() => ({
     total: bookings.length,
     pending: bookings.filter(b => b.status === 'PENDING').length,
@@ -73,122 +98,177 @@ export const BookingsPage: React.FC = () => {
     completed: bookings.filter(b => b.status === 'COMPLETED').length,
   }), [bookings]);
 
-  const filtered = useMemo(() => bookings.filter(b => {
-    const q = search.toLowerCase();
-    const matchSearch = !search ||
-      b.customerName.toLowerCase().includes(q) ||
-      b.customerPhone.includes(q) ||
-      b.bookingCode.toLowerCase().includes(q);
-    const matchTab = activeTab === 'ALL' || b.status === activeTab;
-    return matchSearch && matchTab;
-  }), [bookings, search, activeTab]);
-
   const tabCount = (key: TabKey) => key === 'ALL' ? bookings.length : bookings.filter(b => b.status === key).length;
 
   const showAlert = (type: 'success' | 'error', msg: string) => {
     setAlert({ type, msg });
-    setTimeout(() => setAlert(null), 3500);
+    setTimeout(() => setAlert(null), 4000);
   };
 
   const validate = (): boolean => {
     const e: Partial<FormState> = {};
-    if (!form.customerName.trim()) e.customerName = 'Bắt buộc';
-    if (!form.customerPhone.trim()) e.customerPhone = 'Bắt buộc';
-    if (!form.pickupAddress.trim()) e.pickupAddress = 'Bắt buộc';
-    if (!form.destination.trim()) e.destination = 'Bắt buộc';
-    if (!form.departureTime) e.departureTime = 'Bắt buộc';
-    if (!form.passengerCount || isNaN(Number(form.passengerCount))) e.passengerCount = 'Số không hợp lệ';
+    if (!form.customerName.trim()) e.customerName = 'Bắt buộc nhập tên khách hàng';
+    if (!form.customerPhone.trim()) e.customerPhone = 'Bắt buộc nhập số điện thoại';
+    if (!form.pickupAddress.trim()) e.pickupAddress = 'Bắt buộc nhập điểm đón';
+    if (!form.destination.trim()) e.destination = 'Bắt buộc nhập điểm đến';
+    if (!form.departureTime) e.departureTime = 'Bắt buộc chọn ngày giờ khởi hành';
+    const count = Number(form.passengerCount);
+    if (!form.passengerCount || isNaN(count) || count <= 0) e.passengerCount = 'Số khách phải lớn hơn 0';
     setErrors(e);
     return Object.keys(e).length === 0;
   };
 
-  const handleCreate = () => {
+  const handleCreate = async () => {
     if (!validate()) return;
     setIsSaving(true);
-    setTimeout(() => {
-      const code = `BK-${new Date().getFullYear()}${String(new Date().getMonth() + 1).padStart(2, '0')}-${String(bookings.length + 1).padStart(2, '0')}`;
-      const newB: Booking = {
-        id: `bk-${Date.now()}`,
-        bookingCode: code,
+    try {
+      // Find or create customer
+      let customerId: string | undefined;
+      try {
+        const custSearch = await customerService.getCustomers({ search: form.customerPhone });
+        if (custSearch.items.length === 1) {
+          customerId = custSearch.items[0].id;
+        } else if (custSearch.items.length > 1) {
+          throw new Error('Nhiều khách trùng số điện thoại. Hãy nhập số chính xác hơn.');
+        } else {
+          const newCust = await customerService.createCustomer({
+            fullName: form.customerName,
+            phone: form.customerPhone,
+            email: form.customerEmail || undefined,
+          });
+          customerId = newCust.id;
+        }
+      } catch (lookupError: unknown) {
+        if (lookupError instanceof Error && lookupError.message.startsWith('Nhiều khách')) throw lookupError;
+      }
+
+      if (!customerId) {
+        throw new Error('Không xác định được khách hàng cho đơn này.');
+      }
+
+      const newB = await bookingService.createBooking({
+        customerId,
         customerName: form.customerName,
         customerPhone: form.customerPhone,
         customerEmail: form.customerEmail || undefined,
         pickupAddress: form.pickupAddress,
         destination: form.destination,
-        departureTime: form.departureTime,
-        returnTime: form.returnTime || undefined,
+        departureTime: new Date(form.departureTime).toISOString(),
+        returnTime: form.returnTime ? new Date(form.returnTime).toISOString() : undefined,
         passengerCount: Number(form.passengerCount),
         requestedSeatCapacity: Number(form.requestedSeatCapacity),
-        quotedPrice: Number(form.quotedPrice) || 0,
-        confirmedPrice: null,
-        status: 'PENDING',
+        quotedPrice: form.quotedPrice ? Number(form.quotedPrice) : undefined,
         notes: form.notes || undefined,
-        createdAt: new Date().toISOString(),
-      };
+      });
+
       setBookings(bs => [newB, ...bs]);
-      setIsSaving(false);
       setDialogOpen(false);
-      showAlert('success', `Đã tạo đơn ${code}`);
-    }, 800);
+      showAlert('success', `Đã tạo đơn đặt xe ${newB.bookingCode}`);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Lỗi khi tạo đơn đặt xe';
+      showAlert('error', msg);
+    } finally {
+      setIsSaving(false);
+    }
   };
 
-  const handleQuote = () => {
+  const handleQuote = async () => {
     if (!selectedBooking || !quotePriceInput) return;
     setIsSaving(true);
-    setTimeout(() => {
-      setBookings(bs => bs.map(b => b.id === selectedBooking.id
-        ? { ...b, status: 'QUOTED' as BookingStatus, quotedPrice: Number(quotePriceInput) }
-        : b));
-      setIsSaving(false); setQuoteOpen(false);
-      showAlert('success', `Đã báo giá ${formatVND(Number(quotePriceInput))} cho đơn ${selectedBooking.bookingCode}`);
-    }, 600);
+    try {
+      const price = Number(quotePriceInput);
+      const updated = await bookingService.updateBooking(selectedBooking.id, {
+        quotedPrice: price,
+      });
+      setBookings(bs => bs.map(b => b.id === selectedBooking.id ? updated : b));
+      setQuoteOpen(false);
+      showAlert('success', `Đã lưu báo giá ${formatVND(price)}. Trạng thái đơn không đổi.`);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Không thể cập nhật báo giá';
+      showAlert('error', msg);
+    } finally {
+      setIsSaving(false);
+    }
   };
 
-  const handleConfirm = () => {
+  const handleConfirm = async () => {
     if (!selectedBooking) return;
     setIsSaving(true);
-    setTimeout(() => {
-      setBookings(bs => bs.map(b => b.id === selectedBooking.id
-        ? { ...b, status: 'CONFIRMED' as BookingStatus, confirmedPrice: Number(confirmPriceInput) || b.quotedPrice }
-        : b));
-      setIsSaving(false); setConfirmOpen(false);
-      showAlert('success', `Đã chốt giá đơn ${selectedBooking.bookingCode}`);
-    }, 600);
+    try {
+      const price = Number(confirmPriceInput) || selectedBooking.quotedPrice;
+      const updated = await bookingService.updateBooking(selectedBooking.id, {
+        confirmedPrice: price,
+      });
+      setBookings(bs => bs.map(b => b.id === selectedBooking.id ? updated : b));
+      setConfirmOpen(false);
+      showAlert('success', `Đã lưu giá xác nhận ${formatVND(price)}. Trạng thái đơn không đổi.`);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Không thể xác nhận chốt giá';
+      showAlert('error', msg);
+    } finally {
+      setIsSaving(false);
+    }
   };
 
-  const handleCancel = () => {
+  const handleCancel = async () => {
     if (!selectedBooking) return;
-    setBookings(bs => bs.map(b => b.id === selectedBooking.id
-      ? { ...b, status: 'CANCELLED' as BookingStatus, notes: cancelReason || b.notes }
-      : b));
-    setCancelOpen(false);
-    showAlert('success', `Đã hủy đơn ${selectedBooking.bookingCode}`);
+    try {
+      const updated = await bookingService.updateBookingStatus(selectedBooking.id, 'CANCELLED');
+      setBookings(bs => bs.map(b => b.id === selectedBooking.id ? { ...updated, notes: cancelReason || b.notes } : b));
+      setCancelOpen(false);
+      showAlert('success', `Đã chuyển đơn ${selectedBooking.bookingCode} sang trạng thái Hủy`);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Không thể hủy đơn đặt xe';
+      showAlert('error', msg);
+    }
   };
 
   return (
     <div className="space-y-6">
+      {/* Alert Banner */}
       {alert && (
         <div className={cn('flex items-center gap-2 px-4 py-3 rounded-lg border text-sm font-medium',
           alert.type === 'success'
-            ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 text-emerald-800 dark:text-emerald-300'
-            : 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 text-rose-800 dark:text-rose-300')}>
-          {alert.type === 'success' ? <CheckCircle2 className="w-4 h-4" /> : <XCircle className="w-4 h-4" />}
-          {alert.msg}
+            ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300'
+            : 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-300')}>
+          {alert.type === 'success' ? <CheckCircle2 className="w-4 h-4 shrink-0" /> : <XCircle className="w-4 h-4 shrink-0" />}
+          <span>{alert.msg}</span>
         </div>
       )}
 
+      {/* Error Banner */}
+      {loadError && (
+        <div className="flex items-center justify-between p-4 rounded-lg border border-rose-200 bg-rose-50 text-rose-800 dark:bg-rose-950/40 dark:border-rose-800 dark:text-rose-300 text-sm">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            <span>{loadError}</span>
+          </div>
+          <Button size="sm" variant="outline" onClick={() => void loadData()} className="h-7 text-xs gap-1 border-rose-300 hover:bg-rose-100">
+            <RefreshCw className="w-3.5 h-3.5" /> Thử lại
+          </Button>
+        </div>
+      )}
+
+      {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-xl font-bold tracking-tight flex items-center gap-2">
             <Clock className="w-5 h-5 text-primary" /> Đơn đặt xe
           </h1>
-          <p className="text-xs text-muted-foreground mt-0.5">Tiếp nhận, báo giá, xác nhận và theo dõi đơn</p>
+          <p className="text-xs text-muted-foreground mt-0.5">Tiếp nhận, báo giá, chốt đơn — Kết nối API `/api/v1/bookings`</p>
         </div>
-        <Button onClick={() => { setForm(emptyForm); setErrors({}); setDialogOpen(true); }} className="gap-2 shrink-0">
-          <Plus className="w-4 h-4" /> Tạo đơn mới
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" size="sm" onClick={() => void loadData()} disabled={isLoading} className="gap-1.5 h-9 text-xs">
+            <RefreshCw className={cn('w-3.5 h-3.5', isLoading && 'animate-spin')} />
+            Làm mới
+          </Button>
+          <Button onClick={() => { setForm(emptyForm); setErrors({}); setDialogOpen(true); }} className="gap-2 shrink-0 h-9">
+            <Plus className="w-4 h-4" /> Tạo đơn mới
+          </Button>
+        </div>
       </div>
 
+      {/* KPI Ribbon */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard title="Tổng đơn" value={kpi.total} icon={Clock} variant="default" />
         <StatCard title="Chờ xác nhận" value={kpi.pending} icon={Clock} variant="warning" />
@@ -202,7 +282,7 @@ export const BookingsPage: React.FC = () => {
           <button key={t.key} onClick={() => setActiveTab(t.key)}
             className={cn('flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors',
               activeTab === t.key
-                ? 'bg-primary text-primary-foreground'
+                ? 'bg-primary text-primary-foreground font-semibold'
                 : 'bg-muted text-muted-foreground hover:bg-muted/80')}>
             {t.label}
             <span className={cn('px-1.5 py-0.5 rounded-full text-[10px] font-bold',
@@ -219,15 +299,21 @@ export const BookingsPage: React.FC = () => {
         <Input placeholder="Tìm theo tên khách, SĐT, mã đơn..." value={search} onChange={e => setSearch(e.target.value)} className="pl-9" />
       </div>
 
-      {/* Bookings list */}
-      {filtered.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-16 text-center">
+      {/* Loading & Content */}
+      {isLoading ? (
+        <div className="flex flex-col items-center justify-center py-20 text-center space-y-3">
+          <Loader2 className="w-8 h-8 animate-spin text-primary" />
+          <p className="text-sm text-muted-foreground">Đang tải danh sách đơn đặt xe...</p>
+        </div>
+      ) : bookings.length === 0 ? (
+        <div className="flex flex-col items-center justify-center py-16 text-center border rounded-xl bg-card">
           <Clock className="w-12 h-12 text-muted-foreground/40 mb-3" />
-          <p className="font-medium text-muted-foreground">Không có đơn nào</p>
+          <p className="font-medium text-foreground">Không có đơn đặt xe nào</p>
+          <p className="text-xs text-muted-foreground mt-1">Thay đổi tab trạng thái hoặc tạo đơn mới</p>
         </div>
       ) : (
         <div className="space-y-3">
-          {filtered.map(b => (
+          {bookings.map(b => (
             <Card key={b.id} className="hover:shadow-md transition-shadow">
               <CardContent className="p-4">
                 <div className="flex flex-col sm:flex-row sm:items-start gap-3">
@@ -239,37 +325,37 @@ export const BookingsPage: React.FC = () => {
                     </div>
                     <div className="flex flex-col sm:flex-row gap-4">
                       <div className="flex-1">
-                        <p className="font-semibold text-sm">{b.customerName}</p>
+                        <p className="font-semibold text-sm text-foreground">{b.customerName}</p>
                         <p className="text-xs text-muted-foreground flex items-center gap-1">
                           <Phone className="w-3 h-3" /> {b.customerPhone}
                         </p>
                       </div>
                       <div className="flex-1">
                         <p className="text-xs text-muted-foreground">Tuyến đường</p>
-                        <p className="text-sm flex items-center gap-1 font-medium">
-                          {b.pickupAddress.split(',')[0]} <ArrowRight className="w-3 h-3 shrink-0" /> {b.destination.split(',')[0]}
+                        <p className="text-sm flex items-center gap-1 font-medium text-foreground">
+                          {b.pickupAddress.split(',')[0]} <ArrowRight className="w-3 h-3 shrink-0 text-muted-foreground" /> {b.destination.split(',')[0]}
                         </p>
                       </div>
                       <div className="text-right">
                         <p className="text-xs text-muted-foreground">Khởi hành</p>
-                        <p className="text-sm font-medium">{formatDateTime(b.departureTime)}</p>
+                        <p className="text-sm font-medium text-foreground">{formatDateTime(b.departureTime)}</p>
                         <p className="text-xs text-muted-foreground">{b.requestedSeatCapacity} chỗ · {b.passengerCount} khách</p>
                       </div>
                     </div>
                     {b.notes && <p className="text-xs text-muted-foreground italic border-l-2 pl-2 border-muted">{b.notes}</p>}
                   </div>
-                  <div className="flex flex-col items-end gap-2">
+                  <div className="flex flex-col items-end gap-2 shrink-0">
                     <div className="text-right">
                       <p className="text-xs text-muted-foreground">Báo giá</p>
-                      <p className="font-mono font-bold text-sm">{b.quotedPrice ? formatVND(b.quotedPrice) : '—'}</p>
+                      <p className="font-mono font-bold text-sm text-foreground">{b.quotedPrice ? formatVND(b.quotedPrice) : '—'}</p>
                       {b.confirmedPrice && (
                         <>
-                          <p className="text-xs text-muted-foreground">Chốt giá</p>
+                          <p className="text-xs text-muted-foreground mt-0.5">Chốt giá</p>
                           <p className="font-mono font-bold text-sm text-emerald-600">{formatVND(b.confirmedPrice)}</p>
                         </>
                       )}
                     </div>
-                    <div className="flex gap-1">
+                    <div className="flex gap-1 flex-wrap justify-end">
                       <Button size="sm" variant="ghost" className="h-7 text-xs gap-1"
                         onClick={() => { setSelectedBooking(b); setDetailOpen(true); }}>
                         <Eye className="w-3 h-3" /> Chi tiết
@@ -283,7 +369,7 @@ export const BookingsPage: React.FC = () => {
                       {b.status === 'QUOTED' && (
                         <Button size="sm" className="h-7 text-xs"
                           onClick={() => { setSelectedBooking(b); setConfirmPriceInput(String(b.quotedPrice || '')); setConfirmOpen(true); }}>
-                          Xác nhận
+                          Chốt giá
                         </Button>
                       )}
                       {(b.status === 'PENDING' || b.status === 'QUOTED') && (
@@ -313,7 +399,7 @@ export const BookingsPage: React.FC = () => {
             </div>
             <div>
               <label className="block text-xs font-medium mb-1">Số điện thoại *</label>
-              <Input value={form.customerPhone} onChange={e => setForm(f => ({ ...f, customerPhone: e.target.value }))} placeholder="0912 345 678" className={errors.customerPhone ? 'border-rose-500' : ''} />
+              <Input value={form.customerPhone} onChange={e => setForm(f => ({ ...f, customerPhone: e.target.value }))} placeholder="0912345678" className={errors.customerPhone ? 'border-rose-500' : ''} />
               {errors.customerPhone && <p className="text-xs text-rose-600 mt-1">{errors.customerPhone}</p>}
             </div>
             <div className="col-span-2">
@@ -341,7 +427,7 @@ export const BookingsPage: React.FC = () => {
             </div>
             <div>
               <label className="block text-xs font-medium mb-1">Số hành khách *</label>
-              <Input type="number" value={form.passengerCount} onChange={e => setForm(f => ({ ...f, passengerCount: e.target.value }))} placeholder="38" className={errors.passengerCount ? 'border-rose-500' : ''} />
+              <Input type="number" value={form.passengerCount} onChange={e => setForm(f => ({ ...f, passengerCount: e.target.value }))} placeholder="30" className={errors.passengerCount ? 'border-rose-500' : ''} />
               {errors.passengerCount && <p className="text-xs text-rose-600 mt-1">{errors.passengerCount}</p>}
             </div>
             <div>
@@ -363,7 +449,7 @@ export const BookingsPage: React.FC = () => {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setDialogOpen(false)} disabled={isSaving}>Hủy</Button>
-            <Button onClick={handleCreate} isLoading={isSaving}>Tạo đơn</Button>
+            <Button onClick={() => void handleCreate()} isLoading={isSaving}>Tạo đơn</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -412,7 +498,7 @@ export const BookingsPage: React.FC = () => {
       {/* Quote Dialog */}
       <Dialog open={quoteOpen} onOpenChange={setQuoteOpen}>
         <DialogContent className="max-w-sm">
-          <DialogHeader><DialogTitle>Báo giá cho đơn {selectedBooking?.bookingCode}</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle>Báo giá đơn {selectedBooking?.bookingCode}</DialogTitle></DialogHeader>
           <div className="space-y-3 py-2">
             <p className="text-sm text-muted-foreground">
               Khách hàng: <strong>{selectedBooking?.customerName}</strong><br />
@@ -425,7 +511,7 @@ export const BookingsPage: React.FC = () => {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setQuoteOpen(false)} disabled={isSaving}>Hủy</Button>
-            <Button onClick={handleQuote} isLoading={isSaving}>Gửi báo giá</Button>
+            <Button onClick={() => void handleQuote()} isLoading={isSaving}>Gửi báo giá</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -433,7 +519,7 @@ export const BookingsPage: React.FC = () => {
       {/* Confirm Dialog */}
       <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
         <DialogContent className="max-w-sm">
-          <DialogHeader><DialogTitle>Xác nhận giá chốt</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle>Xác nhận chốt giá</DialogTitle></DialogHeader>
           <div className="space-y-3 py-2">
             <p className="text-sm text-muted-foreground">Báo giá trước đó: <strong>{formatVND(selectedBooking?.quotedPrice || 0)}</strong></p>
             <div>
@@ -443,7 +529,7 @@ export const BookingsPage: React.FC = () => {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setConfirmOpen(false)} disabled={isSaving}>Hủy</Button>
-            <Button onClick={handleConfirm} isLoading={isSaving}>Xác nhận & Chốt giá</Button>
+            <Button onClick={() => void handleConfirm()} isLoading={isSaving}>Xác nhận chốt giá</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -458,7 +544,7 @@ export const BookingsPage: React.FC = () => {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setCancelOpen(false)}>Không hủy</Button>
-            <Button variant="destructive" onClick={handleCancel}>Xác nhận hủy đơn</Button>
+            <Button variant="destructive" onClick={() => void handleCancel()}>Xác nhận hủy đơn</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

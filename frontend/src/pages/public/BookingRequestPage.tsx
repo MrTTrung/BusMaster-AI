@@ -1,16 +1,25 @@
 import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
-import { Bus, MapPin, Users, Info, CheckCircle2 } from 'lucide-react';
-import { formatVND } from '@/lib/utils';
+import { Bus, MapPin, Users, Info, CheckCircle2, Phone, LogIn, AlertCircle, Loader2 } from 'lucide-react';
+import { useAuth } from '@/context/AuthContext';
+import { bookingService } from '@/services/bookings';
 
 export const BookingRequestPage: React.FC = () => {
+  const { user, isAuthenticated } = useAuth();
+  const navigate = useNavigate();
+
   const [submitted, setSubmitted] = useState(false);
+  const [createdBookingCode, setCreatedBookingCode] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
   const [formData, setFormData] = useState({
-    fullName: '',
-    phone: '',
-    email: '',
+    fullName: user?.fullName || '',
+    phone: user?.email ? '' : '',
+    email: user?.email || '',
     pickup: '',
     destination: '',
     departure: '',
@@ -21,11 +30,38 @@ export const BookingRequestPage: React.FC = () => {
     notes: '',
   });
 
-  const estimatedPrice = 6800000;
-
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSubmitted(true);
+    setErrorMessage(null);
+
+    if (!isAuthenticated || user?.role?.toUpperCase() !== 'CUSTOMER') {
+      setErrorMessage('Đặt xe khách vãng lai chưa được mở. Tài khoản CUSTOMER có thể gửi yêu cầu; ADMIN và STAFF tạo đơn trong mục Đơn đặt xe.');
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      const departureIso = new Date(formData.departure).toISOString();
+      const returnIso = formData.returnTime ? new Date(formData.returnTime).toISOString() : undefined;
+
+      const created = await bookingService.createBooking({
+        pickupAddress: formData.pickup,
+        destination: formData.destination,
+        departureTime: departureIso,
+        returnTime: returnIso,
+        passengerCount: Number(formData.passengers),
+        requestedSeatCapacity: Number(formData.vehicleType),
+        notes: formData.notes || undefined,
+      });
+
+      setCreatedBookingCode(created.id);
+      setSubmitted(true);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Không thể gửi yêu cầu đặt xe. Vui lòng thử lại hoặc gọi Hotline.';
+      setErrorMessage(msg);
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   if (submitted) {
@@ -37,23 +73,27 @@ export const BookingRequestPage: React.FC = () => {
           </div>
           <CardTitle className="text-2xl font-bold text-foreground">Gửi Yêu Cầu Thành Công!</CardTitle>
           <CardDescription className="text-muted-foreground mt-2">
-            Mã yêu cầu của quý khách: <span className="font-mono font-bold text-primary">#BK-202611-99</span>
+            Mã bản ghi: <span className="font-mono font-bold text-primary">{createdBookingCode}</span>
           </CardDescription>
 
           <div className="my-6 p-4 rounded-lg bg-background border text-left text-xs space-y-2">
             <p><span className="text-muted-foreground">Người liên hệ:</span> <strong className="text-foreground">{formData.fullName} ({formData.phone})</strong></p>
             <p><span className="text-muted-foreground">Tuyến đường:</span> <strong className="text-foreground">{formData.pickup} → {formData.destination}</strong></p>
-            <p><span className="text-muted-foreground">Loại xe yêu cầu:</span> <strong className="text-foreground">Xe {formData.vehicleType} chỗ</strong></p>
-            <p><span className="text-muted-foreground">Báo giá ước tính:</span> <strong className="text-primary font-tabular text-sm">{formatVND(estimatedPrice)}</strong></p>
+            <p><span className="text-muted-foreground">Sức chứa yêu cầu:</span> <strong className="text-foreground">{formData.vehicleType}</strong></p>
           </div>
 
           <p className="text-xs text-muted-foreground mb-6">
-            Nhân viên điều hành sẽ gọi điện cho quý khách trong vòng 15 phút để kiểm tra lịch xe và chốt giá hợp đồng chính thức.
+            Đơn đang chờ nhân viên xử lý. Hệ thống chưa có báo giá tự động và chưa có tra cứu khách vãng lai.
           </p>
 
-          <Button onClick={() => setSubmitted(false)} variant="outline" className="w-full">
-            Gửi thêm yêu cầu khác
-          </Button>
+          <div className="flex flex-col sm:flex-row gap-3">
+            <Button onClick={() => setSubmitted(false)} variant="outline" className="flex-1">
+              Gửi thêm yêu cầu khác
+            </Button>
+            <Button onClick={() => navigate('/')} className="flex-1">
+              Về trang chủ
+            </Button>
+          </div>
         </Card>
       </div>
     );
@@ -64,9 +104,42 @@ export const BookingRequestPage: React.FC = () => {
       <div className="text-center space-y-2">
         <h1 className="text-2xl sm:text-3xl font-extrabold text-foreground">Yêu Cầu Đặt Xe Trực Tuyến</h1>
         <p className="text-sm text-muted-foreground">
-          Quý khách không cần tài khoản. Vui lòng điền thông tin để nhận báo giá ước tính ngay lập tức.
+          Điền thông tin lộ trình và dòng xe để nhận báo giá dự toán ngay lập tức.
         </p>
       </div>
+
+      {/* Decision D-03 Information Banner */}
+      {!isAuthenticated && (
+        <div className="p-4 rounded-xl border border-amber-200 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-800 text-amber-900 dark:text-amber-200 text-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-xs">
+          <div className="flex items-start gap-2.5">
+            <AlertCircle className="w-5 h-5 text-amber-600 mt-0.5 shrink-0" />
+            <div>
+              <p className="font-semibold text-sm">Quý khách chưa đăng nhập tài khoản</p>
+              <p className="text-amber-700 dark:text-amber-300 mt-0.5">
+                Theo quy định bảo mật hệ thống (Quyết định D-03), đặt xe trực tuyến qua API yêu cầu đăng nhập. Quý khách có thể đăng nhập hoặc liên hệ trực tiếp điều hành để được phục vụ ngay.
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto">
+            <Button size="sm" onClick={() => navigate('/login?redirect=/book')} className="text-xs h-8 gap-1.5 w-full sm:w-auto">
+              <LogIn className="w-3.5 h-3.5" /> Đăng nhập
+            </Button>
+            <a
+              href="tel:0912345678"
+              className="inline-flex items-center justify-center gap-1.5 px-3 h-8 rounded-md bg-amber-600 text-white font-medium hover:bg-amber-700 transition-colors text-xs shrink-0"
+            >
+              <Phone className="w-3.5 h-3.5" /> Hotline 24/7
+            </a>
+          </div>
+        </div>
+      )}
+
+      {errorMessage && (
+        <div className="p-4 rounded-lg border border-rose-200 bg-rose-50 text-rose-800 dark:bg-rose-950/40 dark:border-rose-800 dark:text-rose-300 text-xs flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>{errorMessage}</span>
+        </div>
+      )}
 
       <form onSubmit={handleSubmit} className="space-y-6">
         {/* Contact Info */}
@@ -92,7 +165,7 @@ export const BookingRequestPage: React.FC = () => {
               <Input
                 required
                 type="tel"
-                placeholder="0912 345 678"
+                placeholder="0912345678"
                 value={formData.phone}
                 onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
               />
@@ -101,7 +174,7 @@ export const BookingRequestPage: React.FC = () => {
               <label className="text-xs font-medium text-foreground">Email (Không bắt buộc)</label>
               <Input
                 type="email"
-                placeholder="an.nguyen@example.com (để nhận xác nhận đơn)"
+                placeholder="an.nguyen@example.com (để nhận phiếu xác nhận)"
                 value={formData.email}
                 onChange={(e) => setFormData({ ...formData, email: e.target.value })}
               />
@@ -181,7 +254,7 @@ export const BookingRequestPage: React.FC = () => {
                       : 'hover:bg-muted text-muted-foreground'
                   }`}
                 >
-                  <p className="text-base">{seats} Chỗ</p>
+                  <p className="text-base font-bold">{seats} Chỗ</p>
                   <span className="text-[10px] font-normal">Đời mới VIP</span>
                 </div>
               ))}
@@ -199,7 +272,7 @@ export const BookingRequestPage: React.FC = () => {
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-medium text-foreground">Số điểm dừng phát sinh trên tuyến</label>
+                <label className="text-xs font-medium text-foreground">Số điểm đón/trả phát sinh</label>
                 <Input
                   type="number"
                   min="0"
@@ -213,7 +286,7 @@ export const BookingRequestPage: React.FC = () => {
             <div className="space-y-1">
               <label className="text-xs font-medium text-foreground">Ghi chú hoặc yêu cầu đặc biệt</label>
               <Input
-                placeholder="Ví dụ: Xe đón thêm 5 người ở cầu Thăng Long, cần mang theo hành lý cồng kềnh..."
+                placeholder="Ví dụ: Đón thêm 5 người ở cầu Thăng Long, mang theo hành lý cồng kềnh..."
                 value={formData.notes}
                 onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
               />
@@ -226,14 +299,20 @@ export const BookingRequestPage: React.FC = () => {
           <div className="flex items-start gap-2.5">
             <Info className="w-5 h-5 text-primary mt-0.5 shrink-0" />
             <div className="text-xs space-y-0.5">
-              <p className="font-semibold text-foreground">Báo giá ước tính sơ bộ: <span className="text-primary font-tabular text-sm font-bold">{formatVND(estimatedPrice)}</span></p>
+              <p className="font-semibold text-foreground">Chưa có báo giá</p>
               <p className="text-muted-foreground">
-                Giá ước tính tính theo khoảng cách tiêu chuẩn và loại xe {formData.vehicleType} chỗ. Chưa bao gồm thuế VAT (nếu xuất hóa đơn).
+                Công thức giá chưa được chốt. Đơn được gửi không kèm giá.
               </p>
             </div>
           </div>
-          <Button type="submit" size="lg" className="w-full sm:w-auto font-bold shrink-0">
-            Gửi yêu cầu đặt xe
+          <Button type="submit" size="lg" className="w-full sm:w-auto font-bold shrink-0 gap-1.5" disabled={isSubmitting}>
+            {isSubmitting ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin" /> Đang gửi yêu cầu...
+              </>
+            ) : (
+              'Gửi yêu cầu đặt xe'
+            )}
           </Button>
         </div>
       </form>
