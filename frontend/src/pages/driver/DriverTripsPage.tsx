@@ -1,112 +1,154 @@
-import React, { useState } from 'react';
-import { MapPin, Navigation, Phone, CheckCircle2, AlertOctagon } from 'lucide-react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { AlertOctagon, Loader2, MapPin } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import { Textarea } from '@/components/ui/textarea';
+import { Select } from '@/components/ui/select';
+import { tripService, type TripStop } from '@/services/trips';
+import type { Trip } from '@/lib/mock-data';
 
 export const DriverTripsPage: React.FC = () => {
-  const [tripStep, setTripStep] = useState<number>(1);
-  const [gpsActive, setGpsActive] = useState<boolean>(true);
+  const [trips, setTrips] = useState<Trip[]>([]);
+  const [stops, setStops] = useState<TripStop[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [incidentOpen, setIncidentOpen] = useState(false);
+  const [incidentCategory, setIncidentCategory] = useState<'BREAKDOWN' | 'COLLISION' | 'SEVERE_TRAFFIC' | 'CUSTOMER_LATE' | 'OTHER'>('BREAKDOWN');
+  const [incidentType, setIncidentType] = useState<'VEHICLE' | 'DRIVER' | 'PASSENGER' | 'ROUTE' | 'OTHER'>('VEHICLE');
+  const [incidentDesc, setIncidentDesc] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [alert, setAlert] = useState<string | null>(null);
 
-  const steps = [
-    { label: 'Bắt đầu di chuyển đón khách', next: 'Xác nhận: Đã xuất phát từ bãi xe' },
-    { label: 'Đã đến điểm đón (Thái Nguyên)', next: 'Xác nhận: Đã đón đủ khách và khởi hành' },
-    { label: 'Đang trên đường đến Hà Nội', next: 'Xác nhận: Đã trả khách & Hoàn thành chuyến' },
-    { label: 'Chuyến đi đã hoàn tất', next: 'Đã hoàn thành xuất sắc' },
-  ];
+  const loadTrips = useCallback(async () => {
+    setIsLoading(true);
+    setError(null);
+    try {
+      const response = await tripService.getTrips({ limit: 50 });
+      setTrips(response.items);
+      setSelectedId((current) => current ?? response.items[0]?.id ?? null);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Không tải được chuyến đi');
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadTrips();
+  }, [loadTrips]);
+
+  useEffect(() => {
+    if (!selectedId) {
+      setStops([]);
+      return;
+    }
+    let cancelled = false;
+    tripService.getTripStops(selectedId).then((items) => {
+      if (!cancelled) setStops(items);
+    }).catch(() => {
+      if (!cancelled) setStops([]);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedId]);
+
+  const selected = trips.find((trip) => trip.id === selectedId) ?? null;
+
+  const handleReportIncident = async () => {
+    if (!selected || !incidentDesc.trim()) {
+      setAlert('Chọn chuyến và nhập mô tả.');
+      return;
+    }
+    setIsSubmitting(true);
+    try {
+      await tripService.reportIncident(selected.id, {
+        incidentType,
+        category: incidentCategory,
+        description: incidentDesc,
+      });
+      setIncidentOpen(false);
+      setIncidentDesc('');
+      setAlert('Đã gửi báo cáo sự cố. Trạng thái chuyến không tự đổi.');
+    } catch (err: unknown) {
+      setAlert(err instanceof Error ? err.message : 'Không gửi được sự cố');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
 
   return (
     <div className="space-y-4">
-      {/* Active Trip Header */}
-      <div className="p-3 rounded-xl bg-primary text-primary-foreground space-y-1">
-        <div className="flex items-center justify-between text-xs">
-          <span className="font-semibold uppercase tracking-wider opacity-90">Chuyến hiện tại</span>
-          <span className="font-mono bg-white/20 px-2 py-0.5 rounded">#TRIP-202611-01</span>
-        </div>
-        <h2 className="text-base font-bold">Thái Nguyên → Hà Nội</h2>
-        <p className="text-xs opacity-90">Xe 45 chỗ: 29B-999.45 • 42 khách</p>
+      <div className="p-4 rounded-xl bg-primary text-primary-foreground space-y-1">
+        <p className="text-xs uppercase tracking-wider">Chuyến được phép xem</p>
+        <p className="text-xs opacity-90">API chưa lọc theo hồ sơ tài xế của tài khoản đang đăng nhập. Đổi trạng thái chuyến thuộc ADMIN/STAFF.</p>
       </div>
+      {alert && <div className="p-3 rounded-lg border text-xs">{alert}</div>}
+      {error && <div className="p-3 rounded-lg border border-rose-200 text-xs text-rose-700">{error}</div>}
+      {isLoading ? (
+        <div className="flex justify-center py-10"><Loader2 className="w-6 h-6 animate-spin" /></div>
+      ) : trips.length === 0 ? (
+        <Card><CardContent className="p-6 text-sm text-muted-foreground">Không có chuyến.</CardContent></Card>
+      ) : (
+        trips.map((trip) => (
+          <button key={trip.id} type="button" onClick={() => setSelectedId(trip.id)} className="w-full text-left">
+            <Card className={trip.id === selectedId ? 'border-primary' : ''}>
+              <CardContent className="p-3 space-y-1">
+                <p className="text-xs font-semibold">{trip.status} · {trip.vehiclePlate || 'Chưa có biển số'}</p>
+                <p className="text-[11px] text-muted-foreground">Tài xế: {trip.driverName || '—'}</p>
+                <p className="font-mono text-[10px] break-all">Booking {trip.bookingId}</p>
+              </CardContent>
+            </Card>
+          </button>
+        ))
+      )}
 
-      {/* GPS Sharing Toggle */}
-      <div className="p-3 rounded-lg border bg-card flex items-center justify-between text-xs">
-        <div className="flex items-center gap-2">
-          <Navigation className={`w-4 h-4 ${gpsActive ? 'text-emerald-600 animate-pulse' : 'text-muted-foreground'}`} />
-          <div>
-            <p className="font-bold text-foreground">Chia sẻ vị trí xe (GPS)</p>
-            <p className="text-[10px] text-muted-foreground">Chủ xe đang theo dõi lộ trình thời gian thực</p>
+      {selected && (
+        <Card>
+          <CardContent className="p-3 space-y-2">
+            <p className="text-xs font-semibold flex items-center gap-1"><MapPin className="w-3.5 h-3.5" /> Điểm dừng</p>
+            {stops.length === 0 ? (
+              <p className="text-xs text-muted-foreground">Chưa có điểm dừng.</p>
+            ) : (
+              stops.map((stop) => (
+                <p key={stop.id} className="text-xs">{stop.stopOrder}. {stop.stopType} — {stop.address}</p>
+              ))
+            )}
+            <Button size="sm" variant="destructive" className="w-full" onClick={() => setIncidentOpen(true)}>
+              <AlertOctagon className="w-3.5 h-3.5 mr-1" /> Báo sự cố
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+
+      <Dialog open={incidentOpen} onOpenChange={setIncidentOpen}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Báo sự cố</DialogTitle></DialogHeader>
+          <div className="space-y-2">
+            <Select value={incidentType} onChange={(e) => setIncidentType(e.target.value as typeof incidentType)}>
+              <option value="VEHICLE">VEHICLE</option>
+              <option value="DRIVER">DRIVER</option>
+              <option value="PASSENGER">PASSENGER</option>
+              <option value="ROUTE">ROUTE</option>
+              <option value="OTHER">OTHER</option>
+            </Select>
+            <Select value={incidentCategory} onChange={(e) => setIncidentCategory(e.target.value as typeof incidentCategory)}>
+              <option value="BREAKDOWN">BREAKDOWN</option>
+              <option value="COLLISION">COLLISION</option>
+              <option value="SEVERE_TRAFFIC">SEVERE_TRAFFIC</option>
+              <option value="CUSTOMER_LATE">CUSTOMER_LATE</option>
+              <option value="OTHER">OTHER</option>
+            </Select>
+            <Textarea value={incidentDesc} onChange={(e) => setIncidentDesc(e.target.value)} rows={4} placeholder="Mô tả" />
           </div>
-        </div>
-        <Button
-          size="sm"
-          variant={gpsActive ? 'default' : 'outline'}
-          onClick={() => setGpsActive(!gpsActive)}
-          className="text-xs h-7 px-2"
-        >
-          {gpsActive ? 'Đang bật' : 'Đã tắt'}
-        </Button>
-      </div>
-
-      {/* Customer Contact Card */}
-      <Card>
-        <CardContent className="p-4 space-y-3">
-          <div className="flex items-center justify-between">
-            <div>
-              <span className="text-[10px] text-muted-foreground uppercase font-semibold">Trưởng đoàn khách</span>
-              <p className="font-bold text-sm text-foreground">Nguyễn Văn An</p>
-              <p className="text-xs font-mono text-muted-foreground">0912 345 678</p>
-            </div>
-            <a
-              href="tel:0912345678"
-              className="h-10 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-2 shadow-xs"
-            >
-              <Phone className="w-4 h-4" />
-              <span>Gọi ngay</span>
-            </a>
-          </div>
-
-          <div className="p-2.5 rounded bg-muted/60 text-xs space-y-1">
-            <div className="flex items-start gap-1.5">
-              <MapPin className="w-3.5 h-3.5 text-primary mt-0.5 shrink-0" />
-              <p><strong className="text-foreground">Điểm đón:</strong> Cổng chính ĐH Sư Phạm Thái Nguyên (06:00)</p>
-            </div>
-            <div className="flex items-start gap-1.5">
-              <MapPin className="w-3.5 h-3.5 text-rose-500 mt-0.5 shrink-0" />
-              <p><strong className="text-foreground">Điểm trả:</strong> Khách sạn Daewoo, Ba Đình, Hà Nội</p>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Big Touch Action Progression Button */}
-      <div className="pt-2">
-        {tripStep < 4 ? (
-          <Button
-            size="lg"
-            className="w-full h-14 text-sm font-bold bg-primary hover:bg-primary/90 text-primary-foreground shadow-lg flex items-center justify-center gap-2"
-            onClick={() => setTripStep((prev) => Math.min(prev + 1, 4))}
-          >
-            <CheckCircle2 className="w-5 h-5" />
-            <span>{steps[tripStep - 1].next}</span>
-          </Button>
-        ) : (
-          <div className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 text-center text-xs space-y-1">
-            <CheckCircle2 className="w-6 h-6 text-emerald-600 mx-auto" />
-            <p className="font-bold text-emerald-800 dark:text-emerald-300">Chuyến đi đã hoàn tất thành công!</p>
-            <p className="text-muted-foreground">Dữ liệu km và thời gian đã được lưu vào sổ nhật ký điều hành.</p>
-          </div>
-        )}
-      </div>
-
-      {/* Emergency Incident Report Trigger */}
-      <div className="pt-2">
-        <Button
-          variant="outline"
-          className="w-full text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/30 border-rose-200"
-          onClick={() => alert('Mở form báo cáo sự cố khẩn cấp (Hỏng xe, va chạm, tắc đường nặng).')}
-        >
-          <AlertOctagon className="w-4 h-4 mr-1.5" />
-          <span>Báo cáo sự cố trên đường</span>
-        </Button>
-      </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIncidentOpen(false)}>Đóng</Button>
+            <Button variant="destructive" onClick={() => void handleReportIncident()} isLoading={isSubmitting}>Gửi</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };
