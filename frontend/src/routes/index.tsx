@@ -16,14 +16,11 @@ import { VehiclesPage } from '@/pages/admin/VehiclesPage';
 import { DriversPage } from '@/pages/admin/DriversPage';
 import { BookingsPage } from '@/pages/admin/BookingsPage';
 import { SchedulePage } from '@/pages/admin/SchedulePage';
-import { RoutesPage } from '@/pages/admin/RoutesPage';
 import { TripsPage } from '@/pages/admin/TripsPage';
 import { FinancePage } from '@/pages/admin/FinancePage';
 import { OperationsPage } from '@/pages/admin/OperationsPage';
 import { CustomersPage } from '@/pages/admin/CustomersPage';
-import { AIAssistantPage } from '@/pages/admin/AIAssistantPage';
-import { ReportsPage } from '@/pages/admin/ReportsPage';
-import { UsersPage } from '@/pages/admin/UsersPage';
+import { DeferredPage } from '@/pages/admin/DeferredPage';
 
 // Driver Pages
 import { DriverTripsPage } from '@/pages/driver/DriverTripsPage';
@@ -60,18 +57,18 @@ export const router = createBrowserRouter([
       { path: 'drivers', element: <DriversPage /> },
       { path: 'bookings', element: <BookingsPage /> },
       { path: 'schedule', element: <SchedulePage /> },
-      { path: 'routes', element: <RoutesPage /> },
+      { path: 'routes', element: <DeferredPage title="Tuyến đường và nhiên liệu" /> },
       { path: 'trips', element: <TripsPage /> },
       { path: 'finance', element: <FinancePage /> },
       { path: 'operations', element: <OperationsPage /> },
       { path: 'customers', element: <CustomersPage /> },
-      { path: 'ai-assistant', element: <AIAssistantPage /> },
-      { path: 'reports', element: <ReportsPage /> },
-      { path: 'users', element: <UsersPage /> },
+      { path: 'ai-assistant', element: <DeferredPage title="Trợ lý AI" /> },
+      { path: 'reports', element: <DeferredPage title="Báo cáo" /> },
+      { path: 'users', element: <DeferredPage title="Tài khoản và phân quyền" /> },
     ],
   },
 
-  // 3. Driver Mobile Portal Shell (Protected: DRIVER, ADMIN, STAFF)
+  // 3. Driver Mobile Portal Shell (Protected: DRIVER)
   {
     path: '/driver',
     element: (
