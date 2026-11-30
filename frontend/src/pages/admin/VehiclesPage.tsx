@@ -1,7 +1,7 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import {
-  Bus, Plus, Search, Edit2, Trash2, Eye, AlertTriangle,
-  CheckCircle2, Wrench, XCircle, Info
+  Bus, Plus, Search, Edit2, Eye, AlertTriangle,
+  CheckCircle2, Wrench, XCircle, Info, Loader2, PowerOff, RefreshCw
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -12,9 +12,10 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter
 } from '@/components/ui/dialog';
 import { Select } from '@/components/ui/select';
-import { mockVehicles, VEHICLE_STATUS_LABELS } from '@/lib/mock-data';
+import { VEHICLE_STATUS_LABELS } from '@/lib/mock-data';
 import { formatDate, isExpiringSoon, isExpired, cn } from '@/lib/utils';
 import type { Vehicle, VehicleStatus } from '@/types';
+import { vehicleService } from '@/services/vehicles';
 
 type FormState = {
   licensePlate: string;
@@ -34,8 +35,8 @@ const emptyForm: FormState = {
   vehicleType: '',
   seatCapacity: '29',
   brand: '',
-  manufactureYear: '',
-  fuelConsumption: '',
+  manufactureYear: new Date().getFullYear().toString(),
+  fuelConsumption: '12',
   registrationExpiry: '',
   insuranceExpiry: '',
   currentOdometer: '0',
@@ -43,7 +44,10 @@ const emptyForm: FormState = {
 };
 
 export const VehiclesPage: React.FC = () => {
-  const [vehicles, setVehicles] = useState<Vehicle[]>(mockVehicles);
+  const [vehicles, setVehicles] = useState<Vehicle[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [capacityFilter, setCapacityFilter] = useState<string>('ALL');
@@ -55,7 +59,28 @@ export const VehiclesPage: React.FC = () => {
   const [errors, setErrors] = useState<Partial<FormState>>({});
   const [isSaving, setIsSaving] = useState(false);
   const [alert, setAlert] = useState<{ type: 'success' | 'error'; msg: string } | null>(null);
-  const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null);
+  const [deactivateConfirm, setDeactivateConfirm] = useState<Vehicle | null>(null);
+
+  const loadData = useCallback(async () => {
+    setIsLoading(true);
+    setLoadError(null);
+    try {
+      const response = await vehicleService.getVehicles({
+        status: statusFilter !== 'ALL' ? statusFilter : undefined,
+        search: search.trim() ? search.trim() : undefined,
+      });
+      setVehicles(response.items);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Không thể tải danh sách xe từ máy chủ';
+      setLoadError(msg);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [search, statusFilter]);
+
+  useEffect(() => {
+    void loadData();
+  }, [loadData]);
 
   // KPIs
   const kpi = useMemo(() => ({
@@ -65,28 +90,30 @@ export const VehiclesPage: React.FC = () => {
     maintenance: vehicles.filter(v => v.status === 'MAINTENANCE').length,
   }), [vehicles]);
 
-  // Filtered list
+  // Filtered list (capacity filter applied client side)
   const filtered = useMemo(() => {
     return vehicles.filter(v => {
-      const matchSearch = !search ||
-        v.licensePlate.toLowerCase().includes(search.toLowerCase()) ||
-        v.brand.toLowerCase().includes(search.toLowerCase());
-      const matchStatus = statusFilter === 'ALL' || v.status === statusFilter;
       const matchCap = capacityFilter === 'ALL' || String(v.seatCapacity) === capacityFilter;
-      return matchSearch && matchStatus && matchCap;
+      return matchCap;
     });
-  }, [vehicles, search, statusFilter, capacityFilter]);
+  }, [vehicles, capacityFilter]);
 
   const showAlert = (type: 'success' | 'error', msg: string) => {
     setAlert({ type, msg });
-    setTimeout(() => setAlert(null), 3500);
+    setTimeout(() => setAlert(null), 4000);
   };
 
   const validate = (): boolean => {
     const e: Partial<FormState> = {};
     if (!form.licensePlate.trim()) e.licensePlate = 'Vui lòng nhập biển số';
+    if (!form.vehicleType.trim()) e.vehicleType = 'Vui lòng nhập loại xe';
     if (!form.brand.trim()) e.brand = 'Vui lòng nhập hãng xe';
-    if (!form.manufactureYear || isNaN(Number(form.manufactureYear))) e.manufactureYear = 'Năm không hợp lệ';
+    const seats = Number(form.seatCapacity);
+    if (!form.seatCapacity || Number.isNaN(seats) || seats <= 0) e.seatCapacity = 'Sức chứa phải lớn hơn 0';
+    const year = Number(form.manufactureYear);
+    if (!form.manufactureYear || isNaN(year) || year < 1990 || year > 2030) {
+      e.manufactureYear = 'Năm sản xuất từ 1990 đến 2030';
+    }
     if (!form.registrationExpiry) e.registrationExpiry = 'Vui lòng chọn ngày';
     if (!form.insuranceExpiry) e.insuranceExpiry = 'Vui lòng chọn ngày';
     setErrors(e);
@@ -118,44 +145,78 @@ export const VehiclesPage: React.FC = () => {
     setDialogOpen(true);
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!validate()) return;
     setIsSaving(true);
-    setTimeout(() => {
-      const data: Vehicle = {
-        id: editingId || `v-${Date.now()}`,
-        licensePlate: form.licensePlate.toUpperCase().trim(),
-        vehicleType: form.vehicleType || 'Xe khách',
-        seatCapacity: Number(form.seatCapacity) as 29 | 35 | 45,
-        brand: form.brand,
-        manufactureYear: Number(form.manufactureYear),
-        fuelConsumption: Number(form.fuelConsumption) || 12,
-        status: form.status,
-        registrationExpiry: form.registrationExpiry,
-        insuranceExpiry: form.insuranceExpiry,
-        currentOdometer: Number(form.currentOdometer) || 0,
-      };
+    try {
       if (editingId) {
-        setVehicles(vs => vs.map(v => v.id === editingId ? data : v));
-        showAlert('success', `Đã cập nhật xe ${data.licensePlate}`);
+        const updated = await vehicleService.updateVehicle(editingId, {
+          licensePlate: form.licensePlate,
+          vehicleType: form.vehicleType.trim(),
+          seatCapacity: Number(form.seatCapacity),
+          brand: form.brand,
+          manufactureYear: Number(form.manufactureYear),
+          fuelConsumption: form.fuelConsumption.trim() ? Number(form.fuelConsumption) : undefined,
+          status: form.status,
+          registrationExpiry: form.registrationExpiry,
+          insuranceExpiry: form.insuranceExpiry,
+          currentOdometer: Number(form.currentOdometer) || 0,
+        });
+        setVehicles(vs => vs.map(v => v.id === editingId ? updated : v));
+        showAlert('success', `Đã cập nhật xe ${updated.licensePlate}`);
       } else {
-        setVehicles(vs => [data, ...vs]);
-        showAlert('success', `Đã thêm xe ${data.licensePlate}`);
+        const created = await vehicleService.createVehicle({
+          licensePlate: form.licensePlate,
+          vehicleType: form.vehicleType.trim(),
+          seatCapacity: Number(form.seatCapacity),
+          brand: form.brand,
+          manufactureYear: Number(form.manufactureYear),
+          fuelConsumption: form.fuelConsumption.trim() ? Number(form.fuelConsumption) : undefined,
+          status: form.status,
+          registrationExpiry: form.registrationExpiry,
+          insuranceExpiry: form.insuranceExpiry,
+          currentOdometer: Number(form.currentOdometer) || 0,
+        });
+        setVehicles(vs => [created, ...vs]);
+        showAlert('success', `Đã thêm xe mới: ${created.licensePlate}`);
       }
-      setIsSaving(false);
       setDialogOpen(false);
-    }, 800);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Lỗi khi lưu thông tin xe';
+      showAlert('error', msg);
+    } finally {
+      setIsSaving(false);
+    }
   };
 
-  const handleDelete = (id: string) => {
-    setVehicles(vs => vs.filter(v => v.id !== id));
-    setDeleteConfirm(null);
-    showAlert('success', 'Đã xóa xe khỏi hệ thống');
+  const handleStatusChange = async (id: string, status: VehicleStatus) => {
+    try {
+      const updated = await vehicleService.updateVehicleStatus(id, status);
+      setVehicles(vs => vs.map(v => v.id === id ? updated : v));
+      showAlert('success', `Đã cập nhật trạng thái: ${VEHICLE_STATUS_LABELS[status] || status}`);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Không thể cập nhật trạng thái';
+      showAlert('error', msg);
+    }
   };
 
-  const handleStatusChange = (id: string, status: VehicleStatus) => {
-    setVehicles(vs => vs.map(v => v.id === id ? { ...v, status } : v));
-    showAlert('success', `Đã cập nhật trạng thái: ${VEHICLE_STATUS_LABELS[status]}`);
+  const handleDeactivate = async () => {
+    if (!deactivateConfirm) return;
+    try {
+      const targetStatus: VehicleStatus = deactivateConfirm.status === 'INACTIVE' ? 'AVAILABLE' : 'INACTIVE';
+      const updated = await vehicleService.updateVehicleStatus(deactivateConfirm.id, targetStatus);
+      setVehicles(vs => vs.map(v => v.id === deactivateConfirm.id ? updated : v));
+      setDeactivateConfirm(null);
+      showAlert(
+        'success',
+        targetStatus === 'INACTIVE'
+          ? `Đã ngừng hoạt động xe ${updated.licensePlate} (Theo D-12)`
+          : `Đã kích hoạt lại xe ${updated.licensePlate}`
+      );
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Không thể thay đổi trạng thái xe';
+      showAlert('error', msg);
+    }
   };
 
   const expiryClass = (date: string) => {
@@ -172,7 +233,7 @@ export const VehiclesPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      {/* Alert */}
+      {/* Alert Banner */}
       {alert && (
         <div className={cn(
           'flex items-center gap-2 px-4 py-3 rounded-lg border text-sm font-medium',
@@ -180,8 +241,21 @@ export const VehiclesPage: React.FC = () => {
             ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300'
             : 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-300'
         )}>
-          {alert.type === 'success' ? <CheckCircle2 className="w-4 h-4" /> : <XCircle className="w-4 h-4" />}
-          {alert.msg}
+          {alert.type === 'success' ? <CheckCircle2 className="w-4 h-4 shrink-0" /> : <XCircle className="w-4 h-4 shrink-0" />}
+          <span>{alert.msg}</span>
+        </div>
+      )}
+
+      {/* Error Banner when load fails */}
+      {loadError && (
+        <div className="flex items-center justify-between p-4 rounded-lg border border-rose-200 bg-rose-50 text-rose-800 dark:bg-rose-950/40 dark:border-rose-800 dark:text-rose-300 text-sm">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            <span>{loadError}</span>
+          </div>
+          <Button size="sm" variant="outline" onClick={() => void loadData()} className="h-7 text-xs gap-1 border-rose-300 hover:bg-rose-100">
+            <RefreshCw className="w-3.5 h-3.5" /> Thử lại
+          </Button>
         </div>
       )}
 
@@ -192,12 +266,18 @@ export const VehiclesPage: React.FC = () => {
             <Bus className="w-5 h-5 text-primary" /> Quản lý đội xe
           </h1>
           <p className="text-xs text-muted-foreground mt-0.5">
-            Xe 29, 35, 45 chỗ — Đăng kiểm, bảo hiểm và tình trạng hoạt động
+            Xe 29, 35, 45 chỗ — Kết nối API thực `/api/v1/vehicles/`
           </p>
         </div>
-        <Button onClick={openAdd} className="gap-2 shrink-0">
-          <Plus className="w-4 h-4" /> Thêm xe mới
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" size="sm" onClick={() => void loadData()} disabled={isLoading} className="gap-1.5 h-9 text-xs">
+            <RefreshCw className={cn('w-3.5 h-3.5', isLoading && 'animate-spin')} />
+            Làm mới
+          </Button>
+          <Button onClick={openAdd} className="gap-2 shrink-0 h-9">
+            <Plus className="w-4 h-4" /> Thêm xe mới
+          </Button>
+        </div>
       </div>
 
       {/* KPIs */}
@@ -237,12 +317,17 @@ export const VehiclesPage: React.FC = () => {
         </CardContent>
       </Card>
 
-      {/* Vehicle Cards Grid */}
-      {filtered.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-16 text-center">
+      {/* Loading State */}
+      {isLoading ? (
+        <div className="flex flex-col items-center justify-center py-20 text-center space-y-3">
+          <Loader2 className="w-8 h-8 animate-spin text-primary" />
+          <p className="text-sm text-muted-foreground">Đang tải danh sách đội xe từ máy chủ...</p>
+        </div>
+      ) : filtered.length === 0 ? (
+        <div className="flex flex-col items-center justify-center py-16 text-center border rounded-xl bg-card">
           <Bus className="w-12 h-12 text-muted-foreground/40 mb-3" />
-          <p className="font-medium text-muted-foreground">Không tìm thấy xe nào</p>
-          <p className="text-xs text-muted-foreground mt-1">Thay đổi bộ lọc hoặc thêm xe mới</p>
+          <p className="font-medium text-foreground">Không tìm thấy xe nào</p>
+          <p className="text-xs text-muted-foreground mt-1">Thay đổi bộ lọc tìm kiếm hoặc thêm xe mới</p>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
@@ -291,15 +376,15 @@ export const VehiclesPage: React.FC = () => {
                 </div>
 
                 {/* Change status */}
-                <div className="flex items-center gap-1 pt-1 border-t">
+                <div className="flex items-center gap-1 pt-1 border-t flex-wrap">
                   <span className="text-xs text-muted-foreground mr-auto">Đổi trạng thái:</span>
                   {(['AVAILABLE', 'MAINTENANCE', 'INACTIVE'] as VehicleStatus[])
                     .filter(s => s !== v.status)
                     .map(s => (
                       <button
                         key={s}
-                        onClick={() => handleStatusChange(v.id, s)}
-                        className="text-[10px] px-1.5 py-0.5 rounded border hover:bg-muted transition-colors text-muted-foreground"
+                        onClick={() => void handleStatusChange(v.id, s)}
+                        className="text-[10px] px-1.5 py-0.5 rounded border hover:bg-muted transition-colors text-muted-foreground font-medium"
                       >
                         {VEHICLE_STATUS_LABELS[s]}
                       </button>
@@ -314,11 +399,16 @@ export const VehiclesPage: React.FC = () => {
                   </Button>
                   <Button size="sm" variant="outline" className="gap-1 h-8 text-xs"
                     onClick={() => openEdit(v)}>
-                    <Edit2 className="w-3.5 h-3.5" />
+                    <Edit2 className="w-3.5 h-3.5" /> Sửa
                   </Button>
-                  <Button size="sm" variant="destructive" className="gap-1 h-8 text-xs"
-                    onClick={() => setDeleteConfirm(v.id)}>
-                    <Trash2 className="w-3.5 h-3.5" />
+                  <Button
+                    size="sm"
+                    variant={v.status === 'INACTIVE' ? 'outline' : 'destructive'}
+                    className="gap-1 h-8 text-xs"
+                    title={v.status === 'INACTIVE' ? 'Kích hoạt lại' : 'Ngừng hoạt động (D-12)'}
+                    onClick={() => setDeactivateConfirm(v)}
+                  >
+                    <PowerOff className="w-3.5 h-3.5" />
                   </Button>
                 </div>
               </CardContent>
@@ -355,12 +445,14 @@ export const VehiclesPage: React.FC = () => {
               {errors.brand && <p className="text-xs text-rose-600 mt-1">{errors.brand}</p>}
             </div>
             <div>
-              <label className="block text-xs font-medium mb-1">Loại xe</label>
+              <label className="block text-xs font-medium mb-1">Loại xe *</label>
               <Input
-                placeholder="VD: Xe khách VIP"
+                placeholder="VD: Xe khách"
                 value={form.vehicleType}
                 onChange={e => setForm(f => ({ ...f, vehicleType: e.target.value }))}
+                className={errors.vehicleType ? 'border-rose-500' : ''}
               />
+              {errors.vehicleType && <p className="text-xs text-rose-600 mt-1">{errors.vehicleType}</p>}
             </div>
             <div>
               <label className="block text-xs font-medium mb-1">Số chỗ ngồi</label>
@@ -397,7 +489,7 @@ export const VehiclesPage: React.FC = () => {
               />
             </div>
             <div>
-              <label className="block text-xs font-medium mb-1">Trạng thái</label>
+              <label className="block text-xs font-medium mb-1">Trạng thái ban đầu</label>
               <Select value={form.status} onChange={e => setForm(f => ({ ...f, status: e.target.value as VehicleStatus }))}>
                 {Object.entries(VEHICLE_STATUS_LABELS).map(([k, v]) => (
                   <option key={k} value={k}>{v}</option>
@@ -427,7 +519,7 @@ export const VehiclesPage: React.FC = () => {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setDialogOpen(false)} disabled={isSaving}>Hủy</Button>
-            <Button onClick={handleSave} isLoading={isSaving}>
+            <Button onClick={() => void handleSave()} isLoading={isSaving}>
               {editingId ? 'Lưu thay đổi' : 'Thêm xe'}
             </Button>
           </DialogFooter>
@@ -462,9 +554,9 @@ export const VehiclesPage: React.FC = () => {
                 ))}
               </div>
               <div className="flex items-center gap-2 p-3 rounded-lg bg-muted/40">
-                <Info className="w-4 h-4 text-muted-foreground" />
+                <Info className="w-4 h-4 text-muted-foreground shrink-0" />
                 <p className="text-xs text-muted-foreground">
-                  Lịch sử bảo dưỡng sẽ được tích hợp khi kết nối backend API
+                  Trạng thái hiện tại: <span className="font-semibold text-foreground">{VEHICLE_STATUS_LABELS[selectedVehicle.status]}</span>
                 </p>
               </div>
             </div>
@@ -478,21 +570,30 @@ export const VehiclesPage: React.FC = () => {
         </DialogContent>
       </Dialog>
 
-      {/* Delete Confirm Dialog */}
-      <Dialog open={!!deleteConfirm} onOpenChange={() => setDeleteConfirm(null)}>
+      {/* Deactivate Confirm Dialog (Decision D-12: No Hard Delete) */}
+      <Dialog open={!!deactivateConfirm} onOpenChange={() => setDeactivateConfirm(null)}>
         <DialogContent className="max-w-sm">
           <DialogHeader>
-            <DialogTitle className="text-rose-600 flex items-center gap-2">
-              <Trash2 className="w-5 h-5" /> Xác nhận xóa xe
+            <DialogTitle className="flex items-center gap-2 text-amber-600">
+              <PowerOff className="w-5 h-5" />
+              {deactivateConfirm?.status === 'INACTIVE' ? 'Kích hoạt lại xe' : 'Ngừng hoạt động xe'}
             </DialogTitle>
           </DialogHeader>
-          <p className="text-sm text-muted-foreground">
-            Bạn có chắc muốn xóa xe này? Thao tác này không thể hoàn tác.
-          </p>
+          <div className="space-y-2 text-sm text-muted-foreground">
+            <p>
+              Theo quy định hệ thống (Quyết định D-12), xe không được xóa hoàn toàn để bảo toàn dữ liệu chuyến đi và lịch sử vận hành.
+            </p>
+            <p>
+              Bạn có chắc muốn {deactivateConfirm?.status === 'INACTIVE' ? 'kích hoạt lại' : 'chuyển trạng thái xe'} <span className="font-mono font-bold text-foreground">{deactivateConfirm?.licensePlate}</span> sang <span className="font-semibold">{deactivateConfirm?.status === 'INACTIVE' ? 'SẴN SÀNG' : 'NGỪNG HOẠT ĐỘNG'}</span>?
+            </p>
+          </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setDeleteConfirm(null)}>Hủy</Button>
-            <Button variant="destructive" onClick={() => deleteConfirm && handleDelete(deleteConfirm)}>
-              Xóa xe
+            <Button variant="outline" onClick={() => setDeactivateConfirm(null)}>Hủy</Button>
+            <Button
+              variant={deactivateConfirm?.status === 'INACTIVE' ? 'default' : 'destructive'}
+              onClick={() => void handleDeactivate()}
+            >
+              {deactivateConfirm?.status === 'INACTIVE' ? 'Kích hoạt' : 'Xác nhận ngừng'}
             </Button>
           </DialogFooter>
         </DialogContent>
