@@ -145,7 +145,7 @@ export const SchedulePage: React.FC = () => {
                 <p className="text-xs">Trạng thái: {item.status} · Deadhead: {item.includeDeadhead ? 'có' : 'không'}</p>
                 <div className="flex gap-2">
                   <Input
-                    value={statusDraft[item.id] ?? ''}
+                    aria-label="Trạng thái mới cho lịch" value={statusDraft[item.id] ?? ''}
                     onChange={(e) => setStatusDraft((current) => ({ ...current, [item.id]: e.target.value }))}
                     placeholder="Trạng thái mới"
                   />

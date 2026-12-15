@@ -1,0 +1,87 @@
+[
+  {
+    "name": "First Tab stop is the skip link",
+    "pass": true,
+    "detail": "Bỏ qua tới nội dung chính <a>"
+  },
+  {
+    "name": "Enter on skip link focuses main content",
+    "pass": true,
+    "detail": "Bảng điều hànhSố lượng lấy từ danh sách API. Không có chỉ số <main#main-content>"
+  },
+  {
+    "name": "Next 14 Tab stops all have accessible names",
+    "pass": true,
+    "detail": "Mở đơn đặt xe <button> → Kiểm tra lại kết nối backend <button> → Bỏ qua tới nội dung chínhAI SMART BUSHệ điều hành vận tảiQNQ <body> → Bỏ qua tới nội dung chính <a> → AI Smart Bus – về Dashboard <a> → Chế độ tối <button> → Đăng xuất <button> → Dashboard <a> → Đơn đặt xe <a> → Lịch điều hành <a> → Chuyến đi <a> → Quản lý đội xe <a> → Đội ngũ tài xế <a> → Khách hàng <a>"
+  },
+  {
+    "name": "No unnamed controls on /admin/dashboard",
+    "pass": true,
+    "detail": "0"
+  },
+  {
+    "name": "No unnamed controls on /admin/vehicles",
+    "pass": true,
+    "detail": "0"
+  },
+  {
+    "name": "No unnamed controls on /admin/bookings",
+    "pass": true,
+    "detail": "0"
+  },
+  {
+    "name": "No unnamed controls on /admin/trips",
+    "pass": true,
+    "detail": "0"
+  },
+  {
+    "name": "No unnamed controls on /admin/schedule",
+    "pass": true,
+    "detail": "0"
+  },
+  {
+    "name": "No unnamed controls on /admin/drivers",
+    "pass": true,
+    "detail": "0"
+  },
+  {
+    "name": "No unnamed controls on /admin/customers",
+    "pass": true,
+    "detail": "0"
+  },
+  {
+    "name": "No unnamed controls on /admin/finance",
+    "pass": true,
+    "detail": "0"
+  },
+  {
+    "name": "No unnamed controls on /admin/operations",
+    "pass": true,
+    "detail": "0"
+  },
+  {
+    "name": "Mobile menu: Enter opens, Escape closes (aria-expanded)",
+    "pass": true,
+    "detail": "false → true → false"
+  },
+  {
+    "name": "Closed mobile drawer is not focusable (visibility hidden)",
+    "pass": true,
+    "detail": "hidden"
+  },
+  {
+    "name": "prefers-reduced-motion: sidebar transition disabled",
+    "pass": true,
+    "detail": "{\"aside\":\"1e-05s\",\"media\":true}"
+  },
+  {
+    "name": "Failed save shows error toast in assertive live region",
+    "pass": true,
+    "detail": "Not found (TEST)"
+  },
+  {
+    "name": "Dialog: Enter opens, Escape closes, focus returns to trigger",
+    "pass": true,
+    "detail": "true/true → Xem hồ sơ Tài xế Thử Nghiệm A <button>"
+  }
+]

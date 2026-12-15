@@ -1,12 +1,16 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import {
   Users, Plus, Search, Edit2, Eye,
-  Phone, Mail, Star, AlertTriangle, CheckCircle2, XCircle,
-  Loader2, RefreshCw
+  Phone, Mail, Star, AlertTriangle, RefreshCw
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/table';
+import { TableSkeleton } from '@/components/ui/skeleton';
+import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorState } from '@/components/ui/error-state';
+import { useToast } from '@/components/ui/toast';
 import { StatCard } from '@/components/domain/stat-card';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Select } from '@/components/ui/select';
@@ -45,7 +49,7 @@ export const CustomersPage: React.FC = () => {
   const [form, setForm] = useState<FormState>(emptyForm);
   const [errors, setErrors] = useState<Partial<FormState>>({});
   const [isSaving, setIsSaving] = useState(false);
-  const [alert, setAlert] = useState<{ type: 'success' | 'error'; msg: string } | null>(null);
+  const { toast } = useToast();
 
   const loadData = useCallback(async () => {
     setIsLoading(true);
@@ -79,10 +83,8 @@ export const CustomersPage: React.FC = () => {
     return matchTier;
   }), [customers, tierFilter]);
 
-  const showAlert = (type: 'success' | 'error', msg: string) => {
-    setAlert({ type, msg });
-    setTimeout(() => setAlert(null), 4000);
-  };
+  const showAlert = (type: 'success' | 'error', msg: string) => toast(type, msg);
+  const kpiValue = (count: number) => (loadError ? '—' : count);
 
   const validate = (): boolean => {
     const e: Partial<FormState> = {};
@@ -142,30 +144,6 @@ export const CustomersPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      {/* Alert Banner */}
-      {alert && (
-        <div className={cn('flex items-center gap-2 px-4 py-3 rounded-lg border text-sm font-medium',
-          alert.type === 'success'
-            ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300'
-            : 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-300')}>
-          {alert.type === 'success' ? <CheckCircle2 className="w-4 h-4 shrink-0" /> : <XCircle className="w-4 h-4 shrink-0" />}
-          <span>{alert.msg}</span>
-        </div>
-      )}
-
-      {/* Error Banner */}
-      {loadError && (
-        <div className="flex items-center justify-between p-4 rounded-lg border border-rose-200 bg-rose-50 text-rose-800 dark:bg-rose-950/40 dark:border-rose-800 dark:text-rose-300 text-sm">
-          <div className="flex items-center gap-2">
-            <AlertTriangle className="w-4 h-4 shrink-0" />
-            <span>{loadError}</span>
-          </div>
-          <Button size="sm" variant="outline" onClick={() => void loadData()} className="h-7 text-xs gap-1 border-rose-300 hover:bg-rose-100">
-            <RefreshCw className="w-3.5 h-3.5" /> Thử lại
-          </Button>
-        </div>
-      )}
-
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -185,9 +163,9 @@ export const CustomersPage: React.FC = () => {
 
       {/* KPI Ribbon */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard title="Tổng khách hàng" value={kpi.total} icon={Users} variant="primary" />
-        <StatCard title="Khách VIP" value={kpi.vip} icon={Star} variant="warning" />
-        <StatCard title="Thân thiết" value={kpi.regular} icon={Users} variant="default" />
+        <StatCard title="Tổng khách hàng" value={kpiValue(kpi.total)} icon={Users} variant="primary" />
+        <StatCard title="Khách VIP" value={kpiValue(kpi.vip)} icon={Star} variant="warning" />
+        <StatCard title="Thân thiết" value={kpiValue(kpi.regular)} icon={Users} variant="default" />
         <StatCard title="Công nợ" value="Chưa có API" icon={AlertTriangle} variant="default" />
       </div>
 
@@ -197,9 +175,9 @@ export const CustomersPage: React.FC = () => {
           <div className="flex flex-col sm:flex-row gap-3">
             <div className="relative flex-1">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-              <Input placeholder="Tìm theo tên, SĐT, email..." value={search} onChange={e => setSearch(e.target.value)} className="pl-9" />
+              <Input type="search" aria-label="Tìm khách hàng theo tên, số điện thoại hoặc email" placeholder="Tìm theo tên, SĐT, email..." value={search} onChange={e => setSearch(e.target.value)} className="pl-9" />
             </div>
-            <Select value={tierFilter} onChange={e => setTierFilter(e.target.value)} className="sm:w-44">
+            <Select aria-label="Lọc theo phân loại khách hàng" value={tierFilter} onChange={e => setTierFilter(e.target.value)} className="sm:w-44">
               <option value="ALL">Tất cả phân loại</option>
               {Object.entries(LOYALTY_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </Select>
@@ -209,57 +187,57 @@ export const CustomersPage: React.FC = () => {
 
       {/* Loading & Content */}
       {isLoading ? (
-        <div className="flex flex-col items-center justify-center py-20 text-center space-y-3">
-          <Loader2 className="w-8 h-8 animate-spin text-primary" />
-          <p className="text-sm text-muted-foreground">Đang tải dữ liệu khách hàng từ máy chủ...</p>
-        </div>
+        <TableSkeleton columns={5} label="Đang tải dữ liệu khách hàng..." />
+      ) : loadError ? (
+        <ErrorState title="Không tải được danh sách khách hàng" message={loadError} onRetry={() => void loadData()} />
       ) : filtered.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-16 text-center border rounded-xl bg-card">
-          <Users className="w-12 h-12 text-muted-foreground/40 mb-3" />
-          <p className="font-medium text-foreground">Không tìm thấy khách hàng nào</p>
-          <p className="text-xs text-muted-foreground mt-1">Thay đổi bộ lọc tìm kiếm hoặc thêm khách hàng mới</p>
-        </div>
+        <EmptyState
+          icon={Users}
+          title="Không tìm thấy khách hàng nào"
+          description="Thay đổi bộ lọc tìm kiếm hoặc thêm khách hàng mới."
+        />
       ) : (
         <Card>
-          <CardContent className="p-0 overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b bg-muted/30 text-xs uppercase text-muted-foreground">
-                  <th className="px-4 py-3 text-left font-medium">Khách hàng</th>
-                  <th className="px-4 py-3 text-center font-medium">Phân loại</th>
-                  <th className="px-4 py-3 text-center font-medium">Số đơn</th>
-                  <th className="px-4 py-3 text-right font-medium">Tổng chi</th>
-                  <th className="px-4 py-3 text-right font-medium">Công nợ</th>
-                  <th className="px-4 py-3 text-right font-medium">Thao tác</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y">
+          <CardContent className="p-0">
+            <Table>
+              <caption className="sr-only">Danh sách khách hàng ({filtered.length})</caption>
+              <TableHeader>
+                <TableRow className="hover:bg-transparent">
+                  <TableHead>Khách hàng</TableHead>
+                  <TableHead className="text-center">Phân loại</TableHead>
+                  <TableHead className="text-center">Số đơn</TableHead>
+                  <TableHead className="text-right">Tổng chi</TableHead>
+                  <TableHead className="text-right">Công nợ</TableHead>
+                  <TableHead className="text-right">Thao tác</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {filtered.map(c => (
-                  <tr key={c.id} className="hover:bg-muted/30 transition-colors">
-                    <td className="px-4 py-3">
+                  <TableRow key={c.id}>
+                    <TableCell>
                       <p className="font-semibold text-foreground">{c.fullName}</p>
-                      <p className="text-xs text-muted-foreground flex items-center gap-1"><Phone className="w-3 h-3" />{c.phone}</p>
-                      {c.email && <p className="text-xs text-muted-foreground flex items-center gap-1"><Mail className="w-3 h-3" />{c.email}</p>}
-                    </td>
-                    <td className="px-4 py-3 text-center">
+                      <p className="text-xs text-muted-foreground flex items-center gap-1"><Phone className="w-3 h-3" aria-hidden="true" />{c.phone}</p>
+                      {c.email && <p className="text-xs text-muted-foreground flex items-center gap-1"><Mail className="w-3 h-3" aria-hidden="true" />{c.email}</p>}
+                    </TableCell>
+                    <TableCell className="text-center">
                       <span className={cn('inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium border', LOYALTY_COLORS[c.loyaltyTier])}>
-                        {c.loyaltyTier === 'VIP' && <Star className="w-3 h-3 mr-1" />}
+                        {c.loyaltyTier === 'VIP' && <Star className="w-3 h-3 mr-1" aria-hidden="true" />}
                         {LOYALTY_LABELS[c.loyaltyTier]}
                       </span>
-                    </td>
-                    <td className="px-4 py-3 text-center text-muted-foreground">—</td>
-                    <td className="px-4 py-3 text-right text-muted-foreground">—</td>
-                    <td className="px-4 py-3 text-right text-muted-foreground">—</td>
-                    <td className="px-4 py-3">
+                    </TableCell>
+                    <TableCell className="text-center text-muted-foreground"><span aria-label="Chưa có dữ liệu">—</span></TableCell>
+                    <TableCell className="text-right text-muted-foreground"><span aria-label="Chưa có dữ liệu">—</span></TableCell>
+                    <TableCell className="text-right text-muted-foreground"><span aria-label="Chưa có dữ liệu">—</span></TableCell>
+                    <TableCell>
                       <div className="flex items-center justify-end gap-1">
-                        <Button size="sm" variant="ghost" className="h-8 w-8 p-0" title="Chi tiết" onClick={() => { setSelectedCustomer(c); setDetailOpen(true); }}><Eye className="w-3.5 h-3.5" /></Button>
-                        <Button size="sm" variant="ghost" className="h-8 w-8 p-0" title="Chỉnh sửa" onClick={() => openEdit(c)}><Edit2 className="w-3.5 h-3.5" /></Button>
+                        <Button size="sm" variant="ghost" className="h-8 w-8 p-0" title="Chi tiết" aria-label={`Xem hồ sơ ${c.fullName}`} onClick={() => { setSelectedCustomer(c); setDetailOpen(true); }}><Eye className="w-3.5 h-3.5" aria-hidden="true" /></Button>
+                        <Button size="sm" variant="ghost" className="h-8 w-8 p-0" title="Chỉnh sửa" aria-label={`Chỉnh sửa ${c.fullName}`} onClick={() => openEdit(c)}><Edit2 className="w-3.5 h-3.5" aria-hidden="true" /></Button>
                       </div>
-                    </td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
           </CardContent>
         </Card>
       )}
@@ -272,30 +250,30 @@ export const CustomersPage: React.FC = () => {
           </DialogHeader>
           <div className="space-y-3 py-2">
             <div>
-              <label className="block text-xs font-medium mb-1">Họ và tên *</label>
-              <Input placeholder="VD: Nguyễn Văn A hoặc Cty Du Lịch Á Châu" value={form.fullName} onChange={e => setForm(f => ({ ...f, fullName: e.target.value }))} className={errors.fullName ? 'border-rose-500' : ''} />
+              <label htmlFor="f-customers-1" className="block text-xs font-medium mb-1">Họ và tên *</label>
+              <Input id="f-customers-1" placeholder="VD: Nguyễn Văn A hoặc Cty Du Lịch Á Châu" value={form.fullName} onChange={e => setForm(f => ({ ...f, fullName: e.target.value }))} className={errors.fullName ? 'border-rose-500' : ''} />
               {errors.fullName && <p className="text-xs text-rose-600 mt-1">{errors.fullName}</p>}
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-medium mb-1">Số điện thoại *</label>
-                <Input placeholder="0912345678" value={form.phone} onChange={e => setForm(f => ({ ...f, phone: e.target.value }))} className={errors.phone ? 'border-rose-500' : ''} />
+                <label htmlFor="f-customers-2" className="block text-xs font-medium mb-1">Số điện thoại *</label>
+                <Input id="f-customers-2" placeholder="0912345678" value={form.phone} onChange={e => setForm(f => ({ ...f, phone: e.target.value }))} className={errors.phone ? 'border-rose-500' : ''} />
                 {errors.phone && <p className="text-xs text-rose-600 mt-1">{errors.phone}</p>}
               </div>
               <div>
-                <label className="block text-xs font-medium mb-1">Hạng khách hàng</label>
-                <Select value={form.loyaltyTier} onChange={e => setForm(f => ({ ...f, loyaltyTier: e.target.value as LoyaltyTier }))}>
+                <label htmlFor="f-customers-3" className="block text-xs font-medium mb-1">Hạng khách hàng</label>
+                <Select id="f-customers-3" value={form.loyaltyTier} onChange={e => setForm(f => ({ ...f, loyaltyTier: e.target.value as LoyaltyTier }))}>
                   {Object.entries(LOYALTY_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                 </Select>
               </div>
             </div>
             <div>
-              <label className="block text-xs font-medium mb-1">Email</label>
-              <Input type="email" placeholder="email@domain.com" value={form.email} onChange={e => setForm(f => ({ ...f, email: e.target.value }))} />
+              <label htmlFor="f-customers-4" className="block text-xs font-medium mb-1">Email</label>
+              <Input id="f-customers-4" type="email" placeholder="email@domain.com" value={form.email} onChange={e => setForm(f => ({ ...f, email: e.target.value }))} />
             </div>
             <div>
-              <label className="block text-xs font-medium mb-1">Ghi chú</label>
-              <Textarea rows={2} placeholder="Nhu cầu thường đặt xe, lưu ý thanh toán..." value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} />
+              <label htmlFor="f-customers-5" className="block text-xs font-medium mb-1">Ghi chú</label>
+              <Textarea id="f-customers-5" rows={2} placeholder="Nhu cầu thường đặt xe, lưu ý thanh toán..." value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} />
             </div>
           </div>
           <DialogFooter>

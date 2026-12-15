@@ -152,8 +152,8 @@ export const BookingRequestPage: React.FC = () => {
           </CardHeader>
           <CardContent className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-1">
-              <label className="text-xs font-medium text-foreground">Họ và tên *</label>
-              <Input
+              <label htmlFor="f-bookingrequest-1" className="text-xs font-medium text-foreground">Họ và tên *</label>
+              <Input id="f-bookingrequest-1"
                 required
                 placeholder="Nguyễn Văn An"
                 value={formData.fullName}
@@ -161,8 +161,8 @@ export const BookingRequestPage: React.FC = () => {
               />
             </div>
             <div className="space-y-1">
-              <label className="text-xs font-medium text-foreground">Số điện thoại liên hệ *</label>
-              <Input
+              <label htmlFor="f-bookingrequest-2" className="text-xs font-medium text-foreground">Số điện thoại liên hệ *</label>
+              <Input id="f-bookingrequest-2"
                 required
                 type="tel"
                 placeholder="0912345678"
@@ -171,8 +171,8 @@ export const BookingRequestPage: React.FC = () => {
               />
             </div>
             <div className="sm:col-span-2 space-y-1">
-              <label className="text-xs font-medium text-foreground">Email (Không bắt buộc)</label>
-              <Input
+              <label htmlFor="f-bookingrequest-3" className="text-xs font-medium text-foreground">Email (Không bắt buộc)</label>
+              <Input id="f-bookingrequest-3"
                 type="email"
                 placeholder="an.nguyen@example.com (để nhận phiếu xác nhận)"
                 value={formData.email}
@@ -193,8 +193,8 @@ export const BookingRequestPage: React.FC = () => {
           <CardContent className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1">
-                <label className="text-xs font-medium text-foreground">Điểm đón khách *</label>
-                <Input
+                <label htmlFor="f-bookingrequest-4" className="text-xs font-medium text-foreground">Điểm đón khách *</label>
+                <Input id="f-bookingrequest-4"
                   required
                   placeholder="Ví dụ: Bến xe Mỹ Đình, Hà Nội"
                   value={formData.pickup}
@@ -202,8 +202,8 @@ export const BookingRequestPage: React.FC = () => {
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-medium text-foreground">Điểm đến *</label>
-                <Input
+                <label htmlFor="f-bookingrequest-5" className="text-xs font-medium text-foreground">Điểm đến *</label>
+                <Input id="f-bookingrequest-5"
                   required
                   placeholder="Ví dụ: TP. Thái Nguyên hoặc Sầm Sơn, Thanh Hóa"
                   value={formData.destination}
@@ -214,8 +214,8 @@ export const BookingRequestPage: React.FC = () => {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1">
-                <label className="text-xs font-medium text-foreground">Ngày & Giờ khởi hành *</label>
-                <Input
+                <label htmlFor="f-bookingrequest-6" className="text-xs font-medium text-foreground">Ngày & Giờ khởi hành *</label>
+                <Input id="f-bookingrequest-6"
                   required
                   type="datetime-local"
                   value={formData.departure}
@@ -223,8 +223,8 @@ export const BookingRequestPage: React.FC = () => {
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-medium text-foreground">Ngày & Giờ về (Nếu đi khứ hồi)</label>
-                <Input
+                <label htmlFor="f-bookingrequest-7" className="text-xs font-medium text-foreground">Ngày & Giờ về (Nếu đi khứ hồi)</label>
+                <Input id="f-bookingrequest-7"
                   type="datetime-local"
                   value={formData.returnTime}
                   onChange={(e) => setFormData({ ...formData, returnTime: e.target.value })}
@@ -262,8 +262,8 @@ export const BookingRequestPage: React.FC = () => {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1">
-                <label className="text-xs font-medium text-foreground">Số lượng hành khách ước tính</label>
-                <Input
+                <label htmlFor="f-bookingrequest-8" className="text-xs font-medium text-foreground">Số lượng hành khách ước tính</label>
+                <Input id="f-bookingrequest-8"
                   type="number"
                   min="1"
                   max="50"
@@ -272,8 +272,8 @@ export const BookingRequestPage: React.FC = () => {
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-medium text-foreground">Số điểm đón/trả phát sinh</label>
-                <Input
+                <label htmlFor="f-bookingrequest-9" className="text-xs font-medium text-foreground">Số điểm đón/trả phát sinh</label>
+                <Input id="f-bookingrequest-9"
                   type="number"
                   min="0"
                   max="10"
@@ -284,8 +284,8 @@ export const BookingRequestPage: React.FC = () => {
             </div>
 
             <div className="space-y-1">
-              <label className="text-xs font-medium text-foreground">Ghi chú hoặc yêu cầu đặc biệt</label>
-              <Input
+              <label htmlFor="f-bookingrequest-10" className="text-xs font-medium text-foreground">Ghi chú hoặc yêu cầu đặc biệt</label>
+              <Input id="f-bookingrequest-10"
                 placeholder="Ví dụ: Đón thêm 5 người ở cầu Thăng Long, mang theo hành lý cồng kềnh..."
                 value={formData.notes}
                 onChange={(e) => setFormData({ ...formData, notes: e.target.value })}

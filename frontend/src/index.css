@@ -77,6 +77,27 @@
   }
 }
 
+/*
+ * Reduced motion (docs/UI_GUIDELINES.md §8): when the OS asks for less motion,
+ * collapse transitions and animations to an instant change. Loading spinners
+ * keep turning because they communicate status rather than decorate.
+ */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .animate-spin {
+    animation-duration: 1s !important;
+    animation-iteration-count: infinite !important;
+  }
+}
+
 /* Tabular numbers for financial and scheduling data */
 .font-tabular {
   font-feature-settings: 'tnum' 1;

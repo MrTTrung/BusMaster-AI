@@ -2,11 +2,16 @@ import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import {
   UserCheck, Plus, Search, Edit2, Eye,
   CheckCircle2, AlertTriangle, XCircle, Phone,
-  Loader2, RefreshCw, PowerOff
+  RefreshCw, PowerOff
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/table';
+import { TableSkeleton } from '@/components/ui/skeleton';
+import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorState } from '@/components/ui/error-state';
+import { useToast } from '@/components/ui/toast';
 import { StatCard } from '@/components/domain/stat-card';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Select } from '@/components/ui/select';
@@ -68,7 +73,7 @@ export const DriversPage: React.FC = () => {
   const [form, setForm] = useState<FormState>(emptyForm);
   const [errors, setErrors] = useState<Partial<FormState>>({});
   const [isSaving, setIsSaving] = useState(false);
-  const [alert, setAlert] = useState<{ type: 'success' | 'error'; msg: string } | null>(null);
+  const { toast } = useToast();
   const [offDutyConfirm, setOffDutyConfirm] = useState<Driver | null>(null);
 
   const loadData = useCallback(async () => {
@@ -104,10 +109,9 @@ export const DriversPage: React.FC = () => {
     return matchClass;
   }), [drivers, classFilter]);
 
-  const showAlert = (type: 'success' | 'error', msg: string) => {
-    setAlert({ type, msg });
-    setTimeout(() => setAlert(null), 4000);
-  };
+  const showAlert = (type: 'success' | 'error', msg: string) => toast(type, msg);
+  // While the list failed to load, counts are unknown rather than zero.
+  const kpiValue = (count: number) => (loadError ? '—' : `${count} người`);
 
   const validate = (): boolean => {
     const e: Partial<FormState> = {};
@@ -199,37 +203,13 @@ export const DriversPage: React.FC = () => {
   };
 
   const licenseExpiryBadge = (d: Driver) => {
-    if (isExpired(d.licenseExpiry)) return <span className="text-rose-600 font-semibold flex items-center gap-1"><XCircle className="w-3 h-3" />Hết hạn</span>;
-    if (isExpiringSoon(d.licenseExpiry, 60)) return <span className="text-amber-600 font-semibold flex items-center gap-1"><AlertTriangle className="w-3 h-3" />Sắp hết</span>;
-    return <span className="text-emerald-600 flex items-center gap-1"><CheckCircle2 className="w-3 h-3" />Còn hạn</span>;
+    if (isExpired(d.licenseExpiry)) return <span className="text-rose-700 dark:text-rose-400 font-semibold flex items-center gap-1"><XCircle className="w-3 h-3" aria-hidden="true" />Hết hạn</span>;
+    if (isExpiringSoon(d.licenseExpiry, 60)) return <span className="text-amber-700 dark:text-amber-400 font-semibold flex items-center gap-1"><AlertTriangle className="w-3 h-3" aria-hidden="true" />Sắp hết</span>;
+    return <span className="text-emerald-700 dark:text-emerald-400 flex items-center gap-1"><CheckCircle2 className="w-3 h-3" aria-hidden="true" />Còn hạn</span>;
   };
 
   return (
     <div className="space-y-6">
-      {/* Alert Banner */}
-      {alert && (
-        <div className={cn('flex items-center gap-2 px-4 py-3 rounded-lg border text-sm font-medium',
-          alert.type === 'success'
-            ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300'
-            : 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-300')}>
-          {alert.type === 'success' ? <CheckCircle2 className="w-4 h-4 shrink-0" /> : <XCircle className="w-4 h-4 shrink-0" />}
-          <span>{alert.msg}</span>
-        </div>
-      )}
-
-      {/* Error Banner */}
-      {loadError && (
-        <div className="flex items-center justify-between p-4 rounded-lg border border-rose-200 bg-rose-50 text-rose-800 dark:bg-rose-950/40 dark:border-rose-800 dark:text-rose-300 text-sm">
-          <div className="flex items-center gap-2">
-            <AlertTriangle className="w-4 h-4 shrink-0" />
-            <span>{loadError}</span>
-          </div>
-          <Button size="sm" variant="outline" onClick={() => void loadData()} className="h-7 text-xs gap-1 border-rose-300 hover:bg-rose-100">
-            <RefreshCw className="w-3.5 h-3.5" /> Thử lại
-          </Button>
-        </div>
-      )}
-
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -253,10 +233,10 @@ export const DriversPage: React.FC = () => {
 
       {/* KPI Ribbon */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard title="Tổng tài xế" value={`${kpi.total} người`} icon={UserCheck} variant="primary" />
-        <StatCard title="Sẵn sàng" value={`${kpi.active} người`} icon={CheckCircle2} variant="success" />
-        <StatCard title="Đang chạy" value={`${kpi.onTrip} người`} icon={UserCheck} variant="primary" />
-        <StatCard title="Nghỉ phép" value={`${kpi.offDuty} người`} icon={UserCheck} variant="default" />
+        <StatCard title="Tổng tài xế" value={kpiValue(kpi.total)} icon={UserCheck} variant="primary" />
+        <StatCard title="Sẵn sàng" value={kpiValue(kpi.active)} icon={CheckCircle2} variant="success" />
+        <StatCard title="Đang chạy" value={kpiValue(kpi.onTrip)} icon={UserCheck} variant="primary" />
+        <StatCard title="Nghỉ phép" value={kpiValue(kpi.offDuty)} icon={UserCheck} variant="default" />
       </div>
 
       {/* Filters */}
@@ -264,14 +244,14 @@ export const DriversPage: React.FC = () => {
         <CardContent className="p-4">
           <div className="flex flex-col sm:flex-row gap-3">
             <div className="relative flex-1">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-              <Input placeholder="Tìm theo tên, SĐT, số bằng..." value={search} onChange={e => setSearch(e.target.value)} className="pl-9" />
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" aria-hidden="true" />
+              <Input type="search" aria-label="Tìm tài xế theo tên, số điện thoại, số bằng" placeholder="Tìm theo tên, SĐT, số bằng..." value={search} onChange={e => setSearch(e.target.value)} className="pl-9" />
             </div>
-            <Select value={statusFilter} onChange={e => setStatusFilter(e.target.value)} className="sm:w-44">
+            <Select aria-label="Lọc theo trạng thái" value={statusFilter} onChange={e => setStatusFilter(e.target.value)} className="sm:w-44">
               <option value="ALL">Tất cả trạng thái</option>
               {Object.entries(STATUS_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </Select>
-            <Select value={classFilter} onChange={e => setClassFilter(e.target.value)} className="sm:w-36">
+            <Select aria-label="Lọc theo hạng bằng" value={classFilter} onChange={e => setClassFilter(e.target.value)} className="sm:w-40">
               <option value="ALL">Tất cả hạng bằng</option>
               <option value="D">Hạng D</option>
               <option value="E">Hạng E</option>
@@ -282,85 +262,86 @@ export const DriversPage: React.FC = () => {
 
       {/* Loading & Content */}
       {isLoading ? (
-        <div className="flex flex-col items-center justify-center py-20 text-center space-y-3">
-          <Loader2 className="w-8 h-8 animate-spin text-primary" />
-          <p className="text-sm text-muted-foreground">Đang tải danh sách tài xế từ máy chủ...</p>
-        </div>
+        <TableSkeleton columns={5} label="Đang tải danh sách tài xế..." />
+      ) : loadError ? (
+        <ErrorState title="Không tải được danh sách tài xế" message={loadError} onRetry={() => void loadData()} />
       ) : filtered.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-16 text-center border rounded-xl bg-card">
-          <UserCheck className="w-12 h-12 text-muted-foreground/40 mb-3" />
-          <p className="font-medium text-foreground">Không tìm thấy tài xế nào</p>
-          <p className="text-xs text-muted-foreground mt-1">Thay đổi bộ lọc tìm kiếm hoặc thêm tài xế mới</p>
-        </div>
+        <EmptyState
+          icon={UserCheck}
+          title="Không tìm thấy tài xế nào"
+          description="Thay đổi bộ lọc tìm kiếm hoặc thêm tài xế mới."
+        />
       ) : (
         <Card>
-          <CardContent className="p-0 overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b bg-muted/30 text-xs uppercase text-muted-foreground">
-                  <th className="px-4 py-3 text-left font-medium">Tài xế</th>
-                  <th className="px-4 py-3 text-left font-medium">Bằng lái</th>
-                  <th className="px-4 py-3 text-left font-medium">Hạn bằng</th>
-                  <th className="px-4 py-3 text-left font-medium">Trạng thái</th>
-                  <th className="px-4 py-3 text-center font-medium">Chuyến HT</th>
-                  <th className="px-4 py-3 text-right font-medium">Thao tác</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y">
+          <CardContent className="p-0">
+            <Table>
+              <caption className="sr-only">Danh sách tài xế ({filtered.length})</caption>
+              <TableHeader>
+                <TableRow className="hover:bg-transparent">
+                  <TableHead>Tài xế</TableHead>
+                  <TableHead>Bằng lái</TableHead>
+                  <TableHead>Hạn bằng</TableHead>
+                  <TableHead>Trạng thái</TableHead>
+                  <TableHead className="text-center">Chuyến HT</TableHead>
+                  <TableHead className="text-right">Thao tác</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {filtered.map(d => (
-                  <tr key={d.id} className="hover:bg-muted/30 transition-colors">
-                    <td className="px-4 py-3">
+                  <TableRow key={d.id}>
+                    <TableCell>
                       <div className="flex items-center gap-3">
-                        <div className="h-9 w-9 rounded-full bg-primary/10 flex items-center justify-center font-bold text-xs text-primary shrink-0">
+                        <div aria-hidden="true" className="h-9 w-9 rounded-full bg-primary/10 flex items-center justify-center font-bold text-xs text-primary shrink-0">
                           {d.fullName.split(' ').pop()?.charAt(0).toUpperCase()}
                         </div>
-                        <div>
-                          <p className="font-semibold text-foreground">{d.fullName}</p>
+                        <div className="min-w-0">
+                          <p className="font-semibold text-foreground break-words">{d.fullName}</p>
                           <p className="text-xs text-muted-foreground flex items-center gap-1">
-                            <Phone className="w-3 h-3" />{d.phone || 'Chưa cập nhật'}
+                            <Phone className="w-3 h-3" aria-hidden="true" />{d.phone || 'Chưa cập nhật'}
                           </p>
                         </div>
                       </div>
-                    </td>
-                    <td className="px-4 py-3">
+                    </TableCell>
+                    <TableCell>
                       <p className="font-mono text-xs font-semibold">{d.licenseNumber}</p>
                       <span className="text-xs px-1.5 py-0.5 rounded bg-primary/10 text-primary font-semibold">Hạng {d.licenseClass}</span>
-                    </td>
-                    <td className="px-4 py-3 text-xs">
+                    </TableCell>
+                    <TableCell className="text-xs">
                       <p>{formatDate(d.licenseExpiry)}</p>
                       {licenseExpiryBadge(d)}
-                    </td>
-                    <td className="px-4 py-3">
+                    </TableCell>
+                    <TableCell>
                       <span className={cn('inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium border', STATUS_COLORS[d.status as DriverStatus] || STATUS_COLORS.ACTIVE)}>
                         {STATUS_LABELS[d.status as DriverStatus] || d.status}
                       </span>
-                    </td>
-                    <td className="px-4 py-3 text-center">
-                      <span className="text-xs text-muted-foreground">—</span>
-                    </td>
-                    <td className="px-4 py-3">
+                    </TableCell>
+                    <TableCell className="text-center">
+                      <span className="text-xs text-muted-foreground" aria-label="Chưa có dữ liệu">—</span>
+                    </TableCell>
+                    <TableCell>
                       <div className="flex items-center justify-end gap-1">
-                        <Button size="sm" variant="ghost" className="h-8 w-8 p-0" title="Chi tiết" onClick={() => { setSelectedDriver(d); setDetailOpen(true); }}>
-                          <Eye className="w-3.5 h-3.5" />
+                        <Button size="sm" variant="ghost" className="h-8 w-8 p-0" title="Chi tiết" aria-label={`Xem hồ sơ ${d.fullName}`} onClick={() => { setSelectedDriver(d); setDetailOpen(true); }}>
+                          <Eye className="w-3.5 h-3.5" aria-hidden="true" />
                         </Button>
-                        <Button size="sm" variant="ghost" className="h-8 w-8 p-0" title="Chỉnh sửa" onClick={() => openEdit(d)}>
-                          <Edit2 className="w-3.5 h-3.5" />
+                        <Button size="sm" variant="ghost" className="h-8 w-8 p-0" title="Chỉnh sửa" aria-label={`Chỉnh sửa ${d.fullName}`} onClick={() => openEdit(d)}>
+                          <Edit2 className="w-3.5 h-3.5" aria-hidden="true" />
                         </Button>
                         <Button
                           size="sm"
                           variant="ghost"
-                          className="h-8 w-8 p-0 text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/40"
+                          className="h-8 w-8 p-0 text-amber-700 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-950/40"
                           title={d.status === 'OFF_DUTY' ? 'Bật sẵn sàng' : 'Chuyển nghỉ phép'}
+                          aria-label={`${d.status === 'OFF_DUTY' ? 'Bật sẵn sàng' : 'Chuyển nghỉ phép'}: ${d.fullName}`}
                           onClick={() => setOffDutyConfirm(d)}
                         >
-                          <PowerOff className="w-3.5 h-3.5" />
+                          <PowerOff className="w-3.5 h-3.5" aria-hidden="true" />
                         </Button>
                       </div>
-                    </td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
           </CardContent>
         </Card>
       )}
@@ -374,42 +355,42 @@ export const DriversPage: React.FC = () => {
           <div className="grid grid-cols-2 gap-4 py-2">
             {!editingId && (
               <div className="col-span-2">
-                <label className="block text-xs font-medium mb-1">user_id tài khoản đã có *</label>
-                <Input placeholder="UUID của user vai trò DRIVER" value={form.userId || ''} onChange={e => setForm(f => ({ ...f, userId: e.target.value }))} className={errors.userId ? 'border-rose-500' : ''} />
+                <label htmlFor="f-drivers-1" className="block text-xs font-medium mb-1">user_id tài khoản đã có *</label>
+                <Input id="f-drivers-1" placeholder="UUID của user vai trò DRIVER" value={form.userId || ''} onChange={e => setForm(f => ({ ...f, userId: e.target.value }))} className={errors.userId ? 'border-rose-500' : ''} />
                 {errors.userId && <p className="text-xs text-rose-600 mt-1">{errors.userId}</p>}
               </div>
             )}
             {editingId && (
               <div className="col-span-2">
-                <label className="block text-xs font-medium mb-1">Họ tên (từ tài khoản, không sửa tại đây)</label>
-                <Input value={form.fullName} readOnly />
+                <label htmlFor="f-drivers-2" className="block text-xs font-medium mb-1">Họ tên (từ tài khoản, không sửa tại đây)</label>
+                <Input id="f-drivers-2" value={form.fullName} readOnly />
               </div>
             )}
             <div>
-              <label className="block text-xs font-medium mb-1">Số điện thoại *</label>
-              <Input placeholder="0912345678" value={form.phone} onChange={e => setForm(f => ({ ...f, phone: e.target.value }))} className={errors.phone ? 'border-rose-500' : ''} />
+              <label htmlFor="f-drivers-3" className="block text-xs font-medium mb-1">Số điện thoại *</label>
+              <Input id="f-drivers-3" placeholder="0912345678" value={form.phone} onChange={e => setForm(f => ({ ...f, phone: e.target.value }))} className={errors.phone ? 'border-rose-500' : ''} />
               {errors.phone && <p className="text-xs text-rose-600 mt-1">{errors.phone}</p>}
             </div>
             <div>
-              <label className="block text-xs font-medium mb-1">Hạng bằng lái</label>
-              <Select value={form.licenseClass} onChange={e => setForm(f => ({ ...f, licenseClass: e.target.value as 'D' | 'E' }))}>
+              <label htmlFor="f-drivers-4" className="block text-xs font-medium mb-1">Hạng bằng lái</label>
+              <Select id="f-drivers-4" value={form.licenseClass} onChange={e => setForm(f => ({ ...f, licenseClass: e.target.value as 'D' | 'E' }))}>
                 <option value="D">Hạng D</option>
                 <option value="E">Hạng E</option>
               </Select>
             </div>
             <div>
-              <label className="block text-xs font-medium mb-1">Số bằng lái *</label>
-              <Input placeholder="D12345678" value={form.licenseNumber} onChange={e => setForm(f => ({ ...f, licenseNumber: e.target.value }))} className={errors.licenseNumber ? 'border-rose-500' : ''} />
+              <label htmlFor="f-drivers-5" className="block text-xs font-medium mb-1">Số bằng lái *</label>
+              <Input id="f-drivers-5" placeholder="D12345678" value={form.licenseNumber} onChange={e => setForm(f => ({ ...f, licenseNumber: e.target.value }))} className={errors.licenseNumber ? 'border-rose-500' : ''} />
               {errors.licenseNumber && <p className="text-xs text-rose-600 mt-1">{errors.licenseNumber}</p>}
             </div>
             <div>
-              <label className="block text-xs font-medium mb-1">Hạn sử dụng bằng *</label>
-              <Input type="date" value={form.licenseExpiry} onChange={e => setForm(f => ({ ...f, licenseExpiry: e.target.value }))} className={errors.licenseExpiry ? 'border-rose-500' : ''} />
+              <label htmlFor="f-drivers-6" className="block text-xs font-medium mb-1">Hạn sử dụng bằng *</label>
+              <Input id="f-drivers-6" type="date" value={form.licenseExpiry} onChange={e => setForm(f => ({ ...f, licenseExpiry: e.target.value }))} className={errors.licenseExpiry ? 'border-rose-500' : ''} />
               {errors.licenseExpiry && <p className="text-xs text-rose-600 mt-1">{errors.licenseExpiry}</p>}
             </div>
             <div className="col-span-2">
-              <label className="block text-xs font-medium mb-1">Trạng thái làm việc</label>
-              <Select value={form.status} onChange={e => setForm(f => ({ ...f, status: e.target.value as DriverStatus }))}>
+              <label htmlFor="f-drivers-7" className="block text-xs font-medium mb-1">Trạng thái làm việc</label>
+              <Select id="f-drivers-7" value={form.status} onChange={e => setForm(f => ({ ...f, status: e.target.value as DriverStatus }))}>
                 {Object.entries(STATUS_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
               </Select>
             </div>
@@ -467,7 +448,7 @@ export const DriversPage: React.FC = () => {
       <Dialog open={!!offDutyConfirm} onOpenChange={() => setOffDutyConfirm(null)}>
         <DialogContent className="max-w-sm">
           <DialogHeader>
-            <DialogTitle className="text-amber-600 flex items-center gap-2">
+            <DialogTitle className="text-amber-700 dark:text-amber-400 flex items-center gap-2">
               <PowerOff className="w-5 h-5" />
               {offDutyConfirm?.status === 'OFF_DUTY' ? 'Bật trạng thái sẵn sàng' : 'Chuyển sang nghỉ phép'}
             </DialogTitle>

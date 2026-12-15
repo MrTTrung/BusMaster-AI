@@ -46,18 +46,21 @@ export const DriverLayout: React.FC = () => {
             {user?.phone ? (
               <a
                 href={`tel:${user.phone}`}
-                className="h-8 w-8 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 flex items-center justify-center border border-emerald-200"
+                className="h-8 w-8 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 flex items-center justify-center border border-emerald-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 title="Gọi số của tài khoản"
+                aria-label="Gọi số điện thoại của tài khoản"
               >
-                <Phone className="w-3.5 h-3.5" />
+                <Phone className="w-3.5 h-3.5" aria-hidden="true" />
               </a>
             ) : null}
             <button
               onClick={logout}
               title="Đăng xuất"
-              className="h-8 w-8 rounded-md bg-muted text-muted-foreground hover:text-destructive flex items-center justify-center"
+              aria-label="Đăng xuất"
+              type="button"
+              className="h-8 w-8 rounded-md bg-muted text-muted-foreground hover:text-destructive flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <LogOut className="w-3.5 h-3.5" />
+              <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
             </button>
           </div>
         </header>

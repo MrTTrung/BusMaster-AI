@@ -1,11 +1,15 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import {
   Bus, Plus, Search, Edit2, Eye, AlertTriangle,
-  CheckCircle2, Wrench, XCircle, Info, Loader2, PowerOff, RefreshCw
+  CheckCircle2, Wrench, XCircle, Info, PowerOff, RefreshCw
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { CardGridSkeleton } from '@/components/ui/skeleton';
+import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorState } from '@/components/ui/error-state';
+import { useToast } from '@/components/ui/toast';
 import { VehicleStatusBadge } from '@/components/domain/vehicle-status-badge';
 import { StatCard } from '@/components/domain/stat-card';
 import {
@@ -58,7 +62,7 @@ export const VehiclesPage: React.FC = () => {
   const [form, setForm] = useState<FormState>(emptyForm);
   const [errors, setErrors] = useState<Partial<FormState>>({});
   const [isSaving, setIsSaving] = useState(false);
-  const [alert, setAlert] = useState<{ type: 'success' | 'error'; msg: string } | null>(null);
+  const { toast } = useToast();
   const [deactivateConfirm, setDeactivateConfirm] = useState<Vehicle | null>(null);
 
   const loadData = useCallback(async () => {
@@ -98,10 +102,8 @@ export const VehiclesPage: React.FC = () => {
     });
   }, [vehicles, capacityFilter]);
 
-  const showAlert = (type: 'success' | 'error', msg: string) => {
-    setAlert({ type, msg });
-    setTimeout(() => setAlert(null), 4000);
-  };
+  const showAlert = (type: 'success' | 'error', msg: string) => toast(type, msg);
+  const kpiValue = (count: number) => (loadError ? '—' : `${count} xe`);
 
   const validate = (): boolean => {
     const e: Partial<FormState> = {};
@@ -221,44 +223,18 @@ export const VehiclesPage: React.FC = () => {
 
   const expiryClass = (date: string) => {
     if (isExpired(date)) return 'text-rose-600 font-semibold';
-    if (isExpiringSoon(date, 60)) return 'text-amber-600 font-semibold';
+    if (isExpiringSoon(date, 60)) return 'text-amber-700 dark:text-amber-400 font-semibold';
     return 'text-muted-foreground';
   };
 
   const expiryIcon = (date: string) => {
-    if (isExpired(date)) return <XCircle className="w-3 h-3 text-rose-500 inline mr-1" />;
-    if (isExpiringSoon(date, 60)) return <AlertTriangle className="w-3 h-3 text-amber-500 inline mr-1" />;
-    return <CheckCircle2 className="w-3 h-3 text-emerald-500 inline mr-1" />;
+    if (isExpired(date)) return <XCircle aria-hidden="true" className="w-3 h-3 text-rose-600 inline mr-1" />;
+    if (isExpiringSoon(date, 60)) return <AlertTriangle aria-hidden="true" className="w-3 h-3 text-amber-600 inline mr-1" />;
+    return <CheckCircle2 aria-hidden="true" className="w-3 h-3 text-emerald-600 inline mr-1" />;
   };
 
   return (
     <div className="space-y-6">
-      {/* Alert Banner */}
-      {alert && (
-        <div className={cn(
-          'flex items-center gap-2 px-4 py-3 rounded-lg border text-sm font-medium',
-          alert.type === 'success'
-            ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300'
-            : 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-300'
-        )}>
-          {alert.type === 'success' ? <CheckCircle2 className="w-4 h-4 shrink-0" /> : <XCircle className="w-4 h-4 shrink-0" />}
-          <span>{alert.msg}</span>
-        </div>
-      )}
-
-      {/* Error Banner when load fails */}
-      {loadError && (
-        <div className="flex items-center justify-between p-4 rounded-lg border border-rose-200 bg-rose-50 text-rose-800 dark:bg-rose-950/40 dark:border-rose-800 dark:text-rose-300 text-sm">
-          <div className="flex items-center gap-2">
-            <AlertTriangle className="w-4 h-4 shrink-0" />
-            <span>{loadError}</span>
-          </div>
-          <Button size="sm" variant="outline" onClick={() => void loadData()} className="h-7 text-xs gap-1 border-rose-300 hover:bg-rose-100">
-            <RefreshCw className="w-3.5 h-3.5" /> Thử lại
-          </Button>
-        </div>
-      )}
-
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -282,10 +258,10 @@ export const VehiclesPage: React.FC = () => {
 
       {/* KPIs */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard title="Tổng số xe" value={`${kpi.total} xe`} icon={Bus} variant="primary" />
-        <StatCard title="Sẵn sàng" value={`${kpi.available} xe`} icon={CheckCircle2} variant="success" />
-        <StatCard title="Đang chạy" value={`${kpi.inTrip} xe`} icon={Bus} variant="primary" />
-        <StatCard title="Bảo dưỡng" value={`${kpi.maintenance} xe`} icon={Wrench} variant="warning" />
+        <StatCard title="Tổng số xe" value={kpiValue(kpi.total)} icon={Bus} variant="primary" />
+        <StatCard title="Sẵn sàng" value={kpiValue(kpi.available)} icon={CheckCircle2} variant="success" />
+        <StatCard title="Đang chạy" value={kpiValue(kpi.inTrip)} icon={Bus} variant="primary" />
+        <StatCard title="Bảo dưỡng" value={kpiValue(kpi.maintenance)} icon={Wrench} variant="warning" />
       </div>
 
       {/* Filters */}
@@ -295,19 +271,21 @@ export const VehiclesPage: React.FC = () => {
             <div className="relative flex-1">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input
+                type="search"
+                aria-label="Tìm xe theo biển số hoặc hãng xe"
                 placeholder="Tìm biển số, hãng xe..."
                 value={search}
                 onChange={e => setSearch(e.target.value)}
                 className="pl-9"
               />
             </div>
-            <Select value={statusFilter} onChange={e => setStatusFilter(e.target.value)} className="sm:w-48">
+            <Select aria-label="Lọc theo trạng thái xe" value={statusFilter} onChange={e => setStatusFilter(e.target.value)} className="sm:w-48">
               <option value="ALL">Tất cả trạng thái</option>
               {Object.entries(VEHICLE_STATUS_LABELS).map(([k, v]) => (
                 <option key={k} value={k}>{v}</option>
               ))}
             </Select>
-            <Select value={capacityFilter} onChange={e => setCapacityFilter(e.target.value)} className="sm:w-36">
+            <Select aria-label="Lọc theo số chỗ" value={capacityFilter} onChange={e => setCapacityFilter(e.target.value)} className="sm:w-36">
               <option value="ALL">Tất cả loại xe</option>
               <option value="29">29 chỗ</option>
               <option value="35">35 chỗ</option>
@@ -319,16 +297,15 @@ export const VehiclesPage: React.FC = () => {
 
       {/* Loading State */}
       {isLoading ? (
-        <div className="flex flex-col items-center justify-center py-20 text-center space-y-3">
-          <Loader2 className="w-8 h-8 animate-spin text-primary" />
-          <p className="text-sm text-muted-foreground">Đang tải danh sách đội xe từ máy chủ...</p>
-        </div>
+        <CardGridSkeleton label="Đang tải danh sách đội xe..." />
+      ) : loadError ? (
+        <ErrorState title="Không tải được danh sách đội xe" message={loadError} onRetry={() => void loadData()} />
       ) : filtered.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-16 text-center border rounded-xl bg-card">
-          <Bus className="w-12 h-12 text-muted-foreground/40 mb-3" />
-          <p className="font-medium text-foreground">Không tìm thấy xe nào</p>
-          <p className="text-xs text-muted-foreground mt-1">Thay đổi bộ lọc tìm kiếm hoặc thêm xe mới</p>
-        </div>
+        <EmptyState
+          icon={Bus}
+          title="Không tìm thấy xe nào"
+          description="Thay đổi bộ lọc tìm kiếm hoặc thêm xe mới."
+        />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
           {filtered.map(v => (
@@ -383,8 +360,10 @@ export const VehiclesPage: React.FC = () => {
                     .map(s => (
                       <button
                         key={s}
+                        type="button"
+                        aria-label={`Đổi trạng thái xe ${v.licensePlate} sang ${VEHICLE_STATUS_LABELS[s]}`}
                         onClick={() => void handleStatusChange(v.id, s)}
-                        className="text-[10px] px-1.5 py-0.5 rounded border hover:bg-muted transition-colors text-muted-foreground font-medium"
+                        className="text-[10px] px-1.5 py-0.5 rounded border hover:bg-muted transition-colors text-muted-foreground font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       >
                         {VEHICLE_STATUS_LABELS[s]}
                       </button>
@@ -406,9 +385,10 @@ export const VehiclesPage: React.FC = () => {
                     variant={v.status === 'INACTIVE' ? 'outline' : 'destructive'}
                     className="gap-1 h-8 text-xs"
                     title={v.status === 'INACTIVE' ? 'Kích hoạt lại' : 'Ngừng hoạt động (D-12)'}
+                    aria-label={`${v.status === 'INACTIVE' ? 'Kích hoạt lại' : 'Ngừng hoạt động'} xe ${v.licensePlate}`}
                     onClick={() => setDeactivateConfirm(v)}
                   >
-                    <PowerOff className="w-3.5 h-3.5" />
+                    <PowerOff className="w-3.5 h-3.5" aria-hidden="true" />
                   </Button>
                 </div>
               </CardContent>
@@ -425,8 +405,8 @@ export const VehiclesPage: React.FC = () => {
           </DialogHeader>
           <div className="grid grid-cols-2 gap-4 py-2">
             <div className="col-span-2">
-              <label className="block text-xs font-medium mb-1">Biển số xe *</label>
-              <Input
+              <label htmlFor="f-vehicles-1" className="block text-xs font-medium mb-1">Biển số xe *</label>
+              <Input id="f-vehicles-1"
                 placeholder="VD: 29B-123.45"
                 value={form.licensePlate}
                 onChange={e => setForm(f => ({ ...f, licensePlate: e.target.value }))}
@@ -435,8 +415,8 @@ export const VehiclesPage: React.FC = () => {
               {errors.licensePlate && <p className="text-xs text-rose-600 mt-1">{errors.licensePlate}</p>}
             </div>
             <div>
-              <label className="block text-xs font-medium mb-1">Hãng xe *</label>
-              <Input
+              <label htmlFor="f-vehicles-2" className="block text-xs font-medium mb-1">Hãng xe *</label>
+              <Input id="f-vehicles-2"
                 placeholder="VD: Hyundai Universe"
                 value={form.brand}
                 onChange={e => setForm(f => ({ ...f, brand: e.target.value }))}
@@ -445,8 +425,8 @@ export const VehiclesPage: React.FC = () => {
               {errors.brand && <p className="text-xs text-rose-600 mt-1">{errors.brand}</p>}
             </div>
             <div>
-              <label className="block text-xs font-medium mb-1">Loại xe *</label>
-              <Input
+              <label htmlFor="f-vehicles-3" className="block text-xs font-medium mb-1">Loại xe *</label>
+              <Input id="f-vehicles-3"
                 placeholder="VD: Xe khách"
                 value={form.vehicleType}
                 onChange={e => setForm(f => ({ ...f, vehicleType: e.target.value }))}
@@ -455,16 +435,16 @@ export const VehiclesPage: React.FC = () => {
               {errors.vehicleType && <p className="text-xs text-rose-600 mt-1">{errors.vehicleType}</p>}
             </div>
             <div>
-              <label className="block text-xs font-medium mb-1">Số chỗ ngồi</label>
-              <Select value={form.seatCapacity} onChange={e => setForm(f => ({ ...f, seatCapacity: e.target.value }))}>
+              <label htmlFor="f-vehicles-4" className="block text-xs font-medium mb-1">Số chỗ ngồi</label>
+              <Select id="f-vehicles-4" value={form.seatCapacity} onChange={e => setForm(f => ({ ...f, seatCapacity: e.target.value }))}>
                 <option value="29">29 chỗ</option>
                 <option value="35">35 chỗ</option>
                 <option value="45">45 chỗ</option>
               </Select>
             </div>
             <div>
-              <label className="block text-xs font-medium mb-1">Năm sản xuất *</label>
-              <Input
+              <label htmlFor="f-vehicles-5" className="block text-xs font-medium mb-1">Năm sản xuất *</label>
+              <Input id="f-vehicles-5"
                 type="number" placeholder="2022"
                 value={form.manufactureYear}
                 onChange={e => setForm(f => ({ ...f, manufactureYear: e.target.value }))}
@@ -473,32 +453,32 @@ export const VehiclesPage: React.FC = () => {
               {errors.manufactureYear && <p className="text-xs text-rose-600 mt-1">{errors.manufactureYear}</p>}
             </div>
             <div>
-              <label className="block text-xs font-medium mb-1">Tiêu hao nhiên liệu (L/100km)</label>
-              <Input
+              <label htmlFor="f-vehicles-6" className="block text-xs font-medium mb-1">Tiêu hao nhiên liệu (L/100km)</label>
+              <Input id="f-vehicles-6"
                 type="number" step="0.1" placeholder="12.0"
                 value={form.fuelConsumption}
                 onChange={e => setForm(f => ({ ...f, fuelConsumption: e.target.value }))}
               />
             </div>
             <div>
-              <label className="block text-xs font-medium mb-1">Số km hiện tại</label>
-              <Input
+              <label htmlFor="f-vehicles-7" className="block text-xs font-medium mb-1">Số km hiện tại</label>
+              <Input id="f-vehicles-7"
                 type="number" placeholder="0"
                 value={form.currentOdometer}
                 onChange={e => setForm(f => ({ ...f, currentOdometer: e.target.value }))}
               />
             </div>
             <div>
-              <label className="block text-xs font-medium mb-1">Trạng thái ban đầu</label>
-              <Select value={form.status} onChange={e => setForm(f => ({ ...f, status: e.target.value as VehicleStatus }))}>
+              <label htmlFor="f-vehicles-8" className="block text-xs font-medium mb-1">Trạng thái ban đầu</label>
+              <Select id="f-vehicles-8" value={form.status} onChange={e => setForm(f => ({ ...f, status: e.target.value as VehicleStatus }))}>
                 {Object.entries(VEHICLE_STATUS_LABELS).map(([k, v]) => (
                   <option key={k} value={k}>{v}</option>
                 ))}
               </Select>
             </div>
             <div>
-              <label className="block text-xs font-medium mb-1">Hạn đăng kiểm *</label>
-              <Input
+              <label htmlFor="f-vehicles-9" className="block text-xs font-medium mb-1">Hạn đăng kiểm *</label>
+              <Input id="f-vehicles-9"
                 type="date"
                 value={form.registrationExpiry}
                 onChange={e => setForm(f => ({ ...f, registrationExpiry: e.target.value }))}
@@ -507,8 +487,8 @@ export const VehiclesPage: React.FC = () => {
               {errors.registrationExpiry && <p className="text-xs text-rose-600 mt-1">{errors.registrationExpiry}</p>}
             </div>
             <div>
-              <label className="block text-xs font-medium mb-1">Hạn bảo hiểm *</label>
-              <Input
+              <label htmlFor="f-vehicles-10" className="block text-xs font-medium mb-1">Hạn bảo hiểm *</label>
+              <Input id="f-vehicles-10"
                 type="date"
                 value={form.insuranceExpiry}
                 onChange={e => setForm(f => ({ ...f, insuranceExpiry: e.target.value }))}
@@ -574,7 +554,7 @@ export const VehiclesPage: React.FC = () => {
       <Dialog open={!!deactivateConfirm} onOpenChange={() => setDeactivateConfirm(null)}>
         <DialogContent className="max-w-sm">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-amber-600">
+            <DialogTitle className="flex items-center gap-2 text-amber-700 dark:text-amber-400">
               <PowerOff className="w-5 h-5" />
               {deactivateConfirm?.status === 'INACTIVE' ? 'Kích hoạt lại xe' : 'Ngừng hoạt động xe'}
             </DialogTitle>

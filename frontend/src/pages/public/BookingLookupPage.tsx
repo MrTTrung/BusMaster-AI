@@ -28,8 +28,8 @@ export const BookingLookupPage: React.FC = () => {
           <form onSubmit={handleSearch} className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1">
-                <label className="text-xs font-medium text-foreground">Số điện thoại</label>
-                <Input
+                <label htmlFor="f-bookinglookup-1" className="text-xs font-medium text-foreground">Số điện thoại</label>
+                <Input id="f-bookinglookup-1"
                   required
                   placeholder="Số điện thoại"
                   value={phone}
@@ -37,8 +37,8 @@ export const BookingLookupPage: React.FC = () => {
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-medium text-foreground">Mã đơn, nếu đã có</label>
-                <Input
+                <label htmlFor="f-bookinglookup-2" className="text-xs font-medium text-foreground">Mã đơn, nếu đã có</label>
+                <Input id="f-bookinglookup-2"
                   placeholder="Chưa được cấp"
                   value={code}
                   onChange={(e) => setCode(e.target.value)}

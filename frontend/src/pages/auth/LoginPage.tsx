@@ -98,8 +98,8 @@ export const LoginPage: React.FC = () => {
 
           <form onSubmit={handleLogin} className="space-y-4">
             <div className="space-y-1.5">
-              <label className="text-xs font-medium text-foreground">Email</label>
-              <Input
+              <label htmlFor="f-login-1" className="text-xs font-medium text-foreground">Email</label>
+              <Input id="f-login-1"
                 type="email"
                 required
                 autoComplete="username"
@@ -112,10 +112,10 @@ export const LoginPage: React.FC = () => {
 
             <div className="space-y-1.5">
               <div className="flex justify-between items-center text-xs">
-                <label className="font-medium text-foreground">Mật khẩu</label>
+                <label htmlFor="f-login-2" className="font-medium text-foreground">Mật khẩu</label>
                 <span className="text-[11px] text-muted-foreground">Quên mật khẩu? Liên hệ quản trị viên</span>
               </div>
-              <Input
+              <Input id="f-login-2"
                 type="password"
                 required
                 autoComplete="current-password"

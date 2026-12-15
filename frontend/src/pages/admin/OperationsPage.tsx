@@ -98,21 +98,21 @@ export const OperationsPage: React.FC = () => {
         <CardHeader><CardTitle className="text-sm flex items-center gap-2"><AlertTriangle className="w-4 h-4" /> Sự cố</CardTitle></CardHeader>
         <CardContent className="space-y-3">
           <div className="grid gap-2 md:grid-cols-2">
-            <Select value={incidentForm.incidentType} onChange={(e) => setIncidentForm((f) => ({ ...f, incidentType: e.target.value }))}>
+            <Select aria-label="Loại sự cố" value={incidentForm.incidentType} onChange={(e) => setIncidentForm((f) => ({ ...f, incidentType: e.target.value }))}>
               {['VEHICLE', 'DRIVER', 'PASSENGER', 'ROUTE', 'OTHER'].map((value) => <option key={value} value={value}>{value}</option>)}
             </Select>
-            <Select value={incidentForm.category} onChange={(e) => setIncidentForm((f) => ({ ...f, category: e.target.value }))}>
+            <Select aria-label="Nhóm sự cố" value={incidentForm.category} onChange={(e) => setIncidentForm((f) => ({ ...f, category: e.target.value }))}>
               {['COLLISION', 'BREAKDOWN', 'SEVERE_TRAFFIC', 'CUSTOMER_LATE', 'OTHER'].map((value) => <option key={value} value={value}>{value}</option>)}
             </Select>
           </div>
-          <Textarea value={incidentForm.description} onChange={(e) => setIncidentForm((f) => ({ ...f, description: e.target.value }))} placeholder="Mô tả" />
+          <Textarea aria-label="Mô tả sự cố" value={incidentForm.description} onChange={(e) => setIncidentForm((f) => ({ ...f, description: e.target.value }))} placeholder="Mô tả" />
           <Button onClick={() => void createIncident()}>Ghi sự cố</Button>
           {incidents.map((incident) => (
             <div key={incident.id} className="border rounded-md p-3 text-xs space-y-2">
               <p className="font-semibold">{incident.incidentType} / {incident.category}</p>
               <p>{incident.description}</p>
               <p className="text-muted-foreground">{incident.occurredAt}</p>
-              <Textarea value={editDescription[incident.id] ?? incident.description} onChange={(e) => setEditDescription((current) => ({ ...current, [incident.id]: e.target.value }))} />
+              <Textarea aria-label="Sửa mô tả sự cố" value={editDescription[incident.id] ?? incident.description} onChange={(e) => setEditDescription((current) => ({ ...current, [incident.id]: e.target.value }))} />
               <Button size="sm" variant="outline" onClick={() => void saveIncident(incident.id)}>Lưu mô tả</Button>
             </div>
           ))}
@@ -124,12 +124,12 @@ export const OperationsPage: React.FC = () => {
         <CardHeader><CardTitle className="text-sm">Bảo dưỡng</CardTitle></CardHeader>
         <CardContent className="space-y-3">
           <div className="grid gap-2 md:grid-cols-2">
-            <Input placeholder="vehicle_id" value={maintenanceForm.vehicleId} onChange={(e) => setMaintenanceForm((f) => ({ ...f, vehicleId: e.target.value }))} />
-            <Input placeholder="Loại bảo dưỡng" value={maintenanceForm.maintenanceType} onChange={(e) => setMaintenanceForm((f) => ({ ...f, maintenanceType: e.target.value }))} />
-            <Input type="date" value={maintenanceForm.startDate} onChange={(e) => setMaintenanceForm((f) => ({ ...f, startDate: e.target.value }))} />
-            <Input type="date" value={maintenanceForm.endDate} onChange={(e) => setMaintenanceForm((f) => ({ ...f, endDate: e.target.value }))} />
-            <Input placeholder="Chi phí, nếu có" value={maintenanceForm.cost} onChange={(e) => setMaintenanceForm((f) => ({ ...f, cost: e.target.value }))} />
-            <Input placeholder="Mô tả" value={maintenanceForm.description} onChange={(e) => setMaintenanceForm((f) => ({ ...f, description: e.target.value }))} />
+            <Input placeholder="vehicle_id" aria-label="Mã xe (vehicle_id)" value={maintenanceForm.vehicleId} onChange={(e) => setMaintenanceForm((f) => ({ ...f, vehicleId: e.target.value }))} />
+            <Input placeholder="Loại bảo dưỡng" aria-label="Loại bảo dưỡng" value={maintenanceForm.maintenanceType} onChange={(e) => setMaintenanceForm((f) => ({ ...f, maintenanceType: e.target.value }))} />
+            <Input type="date" aria-label="Ngày bắt đầu bảo dưỡng" value={maintenanceForm.startDate} onChange={(e) => setMaintenanceForm((f) => ({ ...f, startDate: e.target.value }))} />
+            <Input type="date" aria-label="Ngày kết thúc bảo dưỡng" value={maintenanceForm.endDate} onChange={(e) => setMaintenanceForm((f) => ({ ...f, endDate: e.target.value }))} />
+            <Input placeholder="Chi phí, nếu có" aria-label="Chi phí bảo dưỡng" value={maintenanceForm.cost} onChange={(e) => setMaintenanceForm((f) => ({ ...f, cost: e.target.value }))} />
+            <Input placeholder="Mô tả" aria-label="Mô tả bảo dưỡng" value={maintenanceForm.description} onChange={(e) => setMaintenanceForm((f) => ({ ...f, description: e.target.value }))} />
           </div>
           <Button onClick={() => void createMaintenance()}>Ghi bảo dưỡng</Button>
           {records.map((record) => (

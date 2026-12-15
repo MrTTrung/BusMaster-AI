@@ -47,9 +47,10 @@ export const BackendHealthCheck: React.FC = () => {
           variant="ghost"
           size="sm"
           onClick={checkHealth}
+          aria-label="Kiểm tra lại kết nối backend"
           disabled={loading}
         >
-          <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+          <RefreshCw aria-hidden="true" className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
         </Button>
       </CardHeader>
       <CardContent>

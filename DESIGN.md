@@ -1,548 +1,353 @@
 ---
 version: alpha
-name: Linear-design-analysis
-description: "A near-black product-focused marketing canvas built around #010102 (the deepest dark surface of any tool in this collection), light gray text (#f7f8f8), and the signature Linear lavender-blue (#5e6ad2) used as the single chromatic accent. The system reads as software-craft documentation: dense, technical, and quietly luxurious. Display type is set in the Linear custom sans (SF Pro Display fallback) at 500–700 with measured negative tracking. Cards live as charcoal panels (#0f1011) with hairline borders. The accent lavender appears on the brand mark, focus rings, and a few intentional CTAs — never decoratively. Page rhythm leans on product UI screenshots framed in dark panels rather than atmospheric color."
+name: AI Smart Bus
+description: "Design system of the AI Smart Bus booking and fleet operations platform. Transportation Blue primary on neutral slate surfaces, Inter for UI text and JetBrains Mono for plates, codes, money and times, semantic status colours for fleet, booking, driver and finance states, and a violet frame reserved for AI suggestions that always need human approval. Converted from docs/DESIGN_SYSTEM.md (authoritative), docs/UI_GUIDELINES.md and docs/COMPONENT_LIBRARY.md; token values match frontend/src/index.css and frontend/tailwind.config.ts."
 
 colors:
-  primary: "#5e6ad2"
-  on-primary: "#ffffff"
-  primary-hover: "#828fff"
-  primary-focus: "#5e69d1"
-  ink: "#f7f8f8"
-  ink-muted: "#d0d6e0"
-  ink-subtle: "#8a8f98"
-  ink-tertiary: "#62666d"
-  canvas: "#010102"
-  surface-1: "#0f1011"
-  surface-2: "#141516"
-  surface-3: "#18191a"
-  surface-4: "#191a1b"
-  hairline: "#23252a"
-  hairline-strong: "#34343a"
-  hairline-tertiary: "#3e3e44"
-  inverse-canvas: "#ffffff"
-  inverse-surface-1: "#f5f6f6"
-  inverse-surface-2: "#f6f7f7"
-  inverse-ink: "#000000"
-  brand-secure: "#7a7fad"
-  semantic-success: "#27a644"
-  semantic-overlay: "#000000"
+  primary: "#1E40AF"
+  on-primary: "#FFFFFF"
+  background: "#FFFFFF"
+  foreground: "#0F172A"
+  card: "#FFFFFF"
+  card-foreground: "#0F172A"
+  popover: "#FFFFFF"
+  popover-foreground: "#0F172A"
+  secondary: "#F1F5F9"
+  secondary-foreground: "#1E293B"
+  muted: "#F8FAFC"
+  muted-foreground: "#64748B"
+  accent: "#EFF6FF"
+  accent-foreground: "#1D4ED8"
+  border: "#E2E8F0"
+  input: "#E2E8F0"
+  ring: "#1E40AF"
+  dark:
+    primary: "#3B82F6"
+    on-primary: "#FFFFFF"
+    background: "#0B0F17"
+    foreground: "#F8FAFC"
+    card: "#111827"
+    card-foreground: "#F8FAFC"
+    secondary: "#1E293B"
+    secondary-foreground: "#F8FAFC"
+    muted: "#1E293B"
+    muted-foreground: "#94A3B8"
+    accent: "#1E293B"
+    accent-foreground: "#60A5FA"
+    border: "#283548"
+    input: "#283548"
+    ring: "#3B82F6"
+  success:
+    icon: "#059669"
+    background: "#ECFDF5"
+    border: "#A7F3D0"
+    text: "#065F46"
+  warning:
+    icon: "#D97706"
+    background: "#FFFBEB"
+    border: "#FDE68A"
+    text: "#92400E"
+  danger:
+    icon: "#E11D48"
+    background: "#FFF1F2"
+    border: "#FECDD3"
+    text: "#9F1239"
+  info:
+    icon: "#2563EB"
+    background: "#EFF6FF"
+    border: "#BFDBFE"
+    text: "#1E40AF"
+  ai:
+    icon: "#7C3AED"
+    background: "#F5F3FF"
+    border: "#DDD6FE"
+    text: "#5B21B6"
+  inactive:
+    icon: "#64748B"
+    background: "#F1F5F9"
+    border: "#E2E8F0"
+    text: "#334155"
 
 typography:
-  display-xl:
-    fontFamily: Linear Display
-    fontSize: 80px
-    fontWeight: 600
-    lineHeight: 1.05
-    letterSpacing: -3.0px
-  display-lg:
-    fontFamily: Linear Display
-    fontSize: 56px
-    fontWeight: 600
-    lineHeight: 1.10
-    letterSpacing: -1.8px
-  display-md:
-    fontFamily: Linear Display
-    fontSize: 40px
-    fontWeight: 600
-    lineHeight: 1.15
-    letterSpacing: -1.0px
-  headline:
-    fontFamily: Linear Display
-    fontSize: 28px
-    fontWeight: 600
-    lineHeight: 1.20
-    letterSpacing: -0.6px
-  card-title:
-    fontFamily: Linear Display
-    fontSize: 22px
-    fontWeight: 500
-    lineHeight: 1.25
-    letterSpacing: -0.4px
-  subhead:
-    fontFamily: Linear Display
-    fontSize: 20px
-    fontWeight: 400
-    lineHeight: 1.40
-    letterSpacing: -0.2px
-  body-lg:
-    fontFamily: Linear Text
-    fontSize: 18px
-    fontWeight: 400
-    lineHeight: 1.50
-    letterSpacing: -0.1px
-  body:
-    fontFamily: Linear Text
-    fontSize: 16px
-    fontWeight: 400
-    lineHeight: 1.50
-    letterSpacing: -0.05px
-  body-sm:
-    fontFamily: Linear Text
-    fontSize: 14px
-    fontWeight: 400
-    lineHeight: 1.50
-    letterSpacing: 0
-  caption:
-    fontFamily: Linear Text
+  text-xs:
+    fontFamily: Inter
     fontSize: 12px
+    lineHeight: 16px
     fontWeight: 400
-    lineHeight: 1.40
-    letterSpacing: 0
-  button:
-    fontFamily: Linear Text
+  text-sm:
+    fontFamily: Inter
     fontSize: 14px
-    fontWeight: 500
-    lineHeight: 1.20
-    letterSpacing: 0
-  eyebrow:
-    fontFamily: Linear Text
-    fontSize: 13px
-    fontWeight: 500
-    lineHeight: 1.30
-    letterSpacing: 0.4px
-  mono:
-    fontFamily: Linear Mono
-    fontSize: 13px
+    lineHeight: 20px
     fontWeight: 400
-    lineHeight: 1.50
-    letterSpacing: 0
+  text-base:
+    fontFamily: Inter
+    fontSize: 16px
+    lineHeight: 24px
+    fontWeight: 400
+  text-lg:
+    fontFamily: Inter
+    fontSize: 18px
+    lineHeight: 28px
+    fontWeight: 600
+  text-xl:
+    fontFamily: Inter
+    fontSize: 20px
+    lineHeight: 28px
+    fontWeight: 600
+  text-2xl:
+    fontFamily: Inter
+    fontSize: 24px
+    lineHeight: 32px
+    fontWeight: 700
+  text-3xl:
+    fontFamily: Inter
+    fontSize: 30px
+    lineHeight: 36px
+    fontWeight: 700
+  text-4xl:
+    fontFamily: Inter
+    fontSize: 36px
+    lineHeight: 40px
+    fontWeight: 800
+  mono-sm:
+    fontFamily: JetBrains Mono
+    fontSize: 14px
+    lineHeight: 20px
+    fontWeight: 500
+    fontFeature: "'tnum' 1"
 
 rounded:
-  xs: 4px
-  sm: 6px
-  md: 8px
-  lg: 12px
-  xl: 16px
-  xxl: 24px
-  pill: 9999px
+  sm: 4px
+  md: 6px
+  lg: 8px
+  xl: 12px
+  2xl: 16px
   full: 9999px
 
 spacing:
-  xxs: 4px
-  xs: 8px
-  sm: 12px
-  md: 16px
-  lg: 24px
-  xl: 32px
-  xxl: 48px
-  section: 96px
+  "1": 4px
+  "2": 8px
+  "3": 12px
+  "4": 16px
+  "5": 20px
+  "6": 24px
+  "8": 32px
+  "12": 48px
+
+motion:
+  input-focus:
+    duration: 150ms
+    timingFunction: ease-in-out
+  accordion:
+    duration: 200ms
+    timingFunction: ease-out
 
 components:
   button-primary:
     backgroundColor: "{colors.primary}"
     textColor: "{colors.on-primary}"
-    typography: "{typography.button}"
     rounded: "{rounded.md}"
-    padding: 8px 14px
-  button-primary-pressed:
-    backgroundColor: "{colors.primary-focus}"
-    textColor: "{colors.on-primary}"
-    typography: "{typography.button}"
-    rounded: "{rounded.md}"
-  button-primary-hover:
-    backgroundColor: "{colors.primary-hover}"
-    textColor: "{colors.on-primary}"
-    typography: "{typography.button}"
-    rounded: "{rounded.md}"
-  button-secondary:
-    backgroundColor: "{colors.surface-1}"
-    textColor: "{colors.ink}"
-    typography: "{typography.button}"
-    rounded: "{rounded.md}"
-    padding: 8px 14px
-  button-tertiary:
-    backgroundColor: "{colors.canvas}"
-    textColor: "{colors.ink}"
-    typography: "{typography.button}"
-    rounded: "{rounded.md}"
-    padding: 8px 14px
-  button-inverse:
-    backgroundColor: "{colors.inverse-canvas}"
-    textColor: "{colors.inverse-ink}"
-    typography: "{typography.button}"
-    rounded: "{rounded.md}"
-    padding: 8px 14px
-  pricing-card:
-    backgroundColor: "{colors.surface-1}"
-    textColor: "{colors.ink}"
-    typography: "{typography.body}"
-    rounded: "{rounded.lg}"
-    padding: 24px
-  pricing-card-featured:
-    backgroundColor: "{colors.surface-2}"
-    textColor: "{colors.ink}"
-    typography: "{typography.body}"
-    rounded: "{rounded.lg}"
-    padding: 24px
-  feature-card:
-    backgroundColor: "{colors.surface-1}"
-    textColor: "{colors.ink}"
-    typography: "{typography.body}"
-    rounded: "{rounded.lg}"
-    padding: 24px
-  product-screenshot-card:
-    backgroundColor: "{colors.surface-1}"
-    textColor: "{colors.ink}"
-    typography: "{typography.body}"
-    rounded: "{rounded.xl}"
-    padding: 24px
-  testimonial-card:
-    backgroundColor: "{colors.surface-1}"
-    textColor: "{colors.ink}"
-    typography: "{typography.body-lg}"
-    rounded: "{rounded.lg}"
-    padding: 32px
-  customer-logo-tile:
-    backgroundColor: "{colors.canvas}"
-    textColor: "{colors.ink-subtle}"
-    typography: "{typography.caption}"
-    rounded: "{rounded.xs}"
+    height: 36px
     padding: 16px
-  text-input:
-    backgroundColor: "{colors.surface-1}"
-    textColor: "{colors.ink}"
-    typography: "{typography.body}"
+  button-destructive:
+    backgroundColor: "{colors.danger.icon}"
+    textColor: "#FFFFFF"
     rounded: "{rounded.md}"
-    padding: 8px 12px
-  text-input-focused:
-    backgroundColor: "{colors.surface-1}"
-    textColor: "{colors.ink}"
-    typography: "{typography.body}"
+    height: 36px
+  button-outline:
+    backgroundColor: "{colors.background}"
+    textColor: "{colors.foreground}"
     rounded: "{rounded.md}"
-    padding: 8px 12px
-  pricing-tab-default:
-    backgroundColor: "{colors.canvas}"
-    textColor: "{colors.ink-subtle}"
-    typography: "{typography.button}"
-    rounded: "{rounded.pill}"
-    padding: 6px 14px
-  pricing-tab-selected:
-    backgroundColor: "{colors.surface-2}"
-    textColor: "{colors.ink}"
-    typography: "{typography.button}"
-    rounded: "{rounded.pill}"
-    padding: 6px 14px
-  cta-banner:
-    backgroundColor: "{colors.surface-1}"
-    textColor: "{colors.ink}"
-    typography: "{typography.headline}"
+    height: 36px
+  input:
+    backgroundColor: "{colors.background}"
+    textColor: "{colors.foreground}"
+    rounded: "{rounded.md}"
+    height: 36px
+  card:
+    backgroundColor: "{colors.card}"
+    textColor: "{colors.card-foreground}"
     rounded: "{rounded.lg}"
-    padding: 48px
-  changelog-row:
-    backgroundColor: "{colors.canvas}"
-    textColor: "{colors.ink}"
-    typography: "{typography.body}"
-    rounded: "{rounded.xs}"
-    padding: 24px 0
-  status-badge:
-    backgroundColor: "{colors.surface-2}"
-    textColor: "{colors.ink-muted}"
-    typography: "{typography.caption}"
-    rounded: "{rounded.pill}"
-    padding: 2px 8px
-  top-nav:
-    backgroundColor: "{colors.canvas}"
-    textColor: "{colors.ink}"
-    typography: "{typography.body-sm}"
-    rounded: "{rounded.xs}"
-    height: 56px
-  footer:
-    backgroundColor: "{colors.canvas}"
-    textColor: "{colors.ink-subtle}"
-    typography: "{typography.caption}"
-    rounded: "{rounded.xs}"
-    padding: 64px 32px
+    padding: 16px
+  badge-success:
+    backgroundColor: "{colors.success.background}"
+    textColor: "{colors.success.text}"
+    rounded: "{rounded.full}"
+  badge-warning:
+    backgroundColor: "{colors.warning.background}"
+    textColor: "{colors.warning.text}"
+    rounded: "{rounded.full}"
+  badge-danger:
+    backgroundColor: "{colors.danger.background}"
+    textColor: "{colors.danger.text}"
+    rounded: "{rounded.full}"
+  badge-ai:
+    backgroundColor: "{colors.ai.background}"
+    textColor: "{colors.ai.text}"
+    rounded: "{rounded.full}"
+  dialog:
+    backgroundColor: "{colors.background}"
+    textColor: "{colors.foreground}"
+    rounded: "{rounded.xl}"
 ---
+
+> **Source of truth.** `docs/DESIGN_SYSTEM.md` is the authoritative AI Smart Bus design
+> system. This file restates it in the DESIGN.md format so design agents read the
+> correct system. If the two ever disagree, `docs/DESIGN_SYSTEM.md` wins and this file
+> must be updated. The previous root `DESIGN.md` was a third-party brand analysis
+> (Linear) and is archived at `docs/design-references/DESIGN.linear-reference.backup.md`
+> for reference only; it is not this product's identity.
 
 ## Overview
 
-Linear's marketing canvas is the deepest dark surface in this collection — `{colors.canvas}` is #010102, essentially pure black with a faint blue tint. On top sits a four-step surface ladder (`{colors.surface-1}` through `{colors.surface-4}`) for cards, panels, and lifted tiles, with hairline borders running from `{colors.hairline}` (#23252a) up through `{colors.hairline-strong}` and `{colors.hairline-tertiary}`. Light gray text (`{colors.ink}` #f7f8f8) carries the body and headlines.
+AI Smart Bus is a mission-critical transportation operating system for bus owners,
+dispatchers, drivers and travelling customers. The interface balances dense, real-time
+operational data with clarity:
 
-The single chromatic accent is **Linear lavender-blue** `{colors.primary}` (#5e6ad2) — used on the brand mark, focus rings, and the primary CTA button. A lighter hover state (`{colors.primary-hover}` #828fff) and a focus-tinted variant (`{colors.primary-focus}` #5e69d1) extend the same hue. Linear avoids saturated greens, oranges, reds, etc. on the marketing canvas — the only semantic color is `{colors.semantic-success}` (#27a644) for status pills and the rare success indicator.
-
-Display type runs Linear's custom sans (with `SF Pro Display` fallback) at weight 500–700 with negative letter-spacing scaling from -3.0px at 80px down to 0 at body. The body family is Linear's text cut, and a Linear Mono is reserved for code snippets in product screenshots.
-
-The page rhythm is **dense product screenshots** — Linear's marketing leads with high-fidelity captures of the product UI (issue list, project view, dashboard) framed in `{colors.surface-1}` panels with `{rounded.xl}` 16px corners. The chrome is intentionally minimal so the app screenshots can do the heavy lifting.
-
-**Key Characteristics:**
-- **Dark-canvas marketing system** — `{colors.canvas}` (#010102) is the deepest dark in this collection.
-- **Lavender-blue brand accent** (`{colors.primary}` #5e6ad2) — used scarcely on brand mark, focus, and the primary CTA.
-- Four-step surface ladder (canvas → surface-1 → surface-2 → surface-3 → surface-4) carries hierarchy without shadow.
-- Display tracking pulls aggressively negative (-3.0px at 80px); body holds at -0.05px.
-- Cards use `{rounded.lg}` 12px corners with 1px hairline borders — never pill, rarely 16px.
-- **Product UI screenshots** dominate the page. The marketing chrome is a dark frame for the app.
-- No second chromatic color. No atmospheric gradients. No spotlight cards.
+1. **High visual hierarchy and fast scanning.** Dispatch boards, calendars and tables
+   highlight urgent conflicts, vehicle statuses and pending requests first.
+2. **Predictable, guarded AI.** AI is an advisor, never an authority. Every AI schedule,
+   price or intake draft is shown as a suggestion that a human must approve.
+3. **Three portals, three densities.**
+   - Admin/Staff operations: high density, keyboard navigable, desktop first (1280px+).
+   - Customer booking: welcoming, mobile optimised, large legible text, prominent
+     hotline and Zalo contact.
+   - Driver PWA: mobile first, touch targets at least 48px, one clear next action.
+4. **Resilient data states.** Every view handles loading, empty, error and validation
+   states explicitly. A failed request is never shown as "no data".
 
 ## Colors
 
-> Source pages: linear.app (home), /intake, /pricing, /contact/sales, /build.
-
-### Brand & Accent
-- **Lavender-Blue** ({colors.primary}): The signature Linear accent — primary CTA, brand mark, link emphasis.
-- **Lavender Hover** ({colors.primary-hover}): Lighter lavender (#828fff) — hovered state of the primary CTA.
-- **Lavender Focus** ({colors.primary-focus}): Focus-ring tint (#5e69d1) — focused inputs, focused buttons.
-- **Brand Secure** ({colors.brand-secure}): Muted lavender-gray (#7a7fad) — used in "Linear Security" surfaces.
-
-### Surface
-- **Canvas** ({colors.canvas}): Default page background — #010102, near-pure black with a faint blue tint.
-- **Surface 1** ({colors.surface-1}): One step above canvas — feature cards, pricing cards, product screenshot panels.
-- **Surface 2** ({colors.surface-2}): Two steps above — featured pricing card, hovered cards.
-- **Surface 3** ({colors.surface-3}): Three steps above — line-tertiary backgrounds, sub-nav.
-- **Surface 4** ({colors.surface-4}): Four steps above — bg-level-3, deepest lifted surface.
-- **Hairline** ({colors.hairline}): 1px borders on cards and dividers.
-- **Hairline Strong** ({colors.hairline-strong}): Stronger 1px borders — input focus rings.
-- **Hairline Tertiary** ({colors.hairline-tertiary}): Tertiary borders for nested surfaces.
-- **Inverse Canvas** ({colors.inverse-canvas}): Pure white — surface of the inverse pill CTA on a small set of section openers.
-- **Inverse Surface 1** ({colors.inverse-surface-1}): One step above inverse canvas.
-- **Inverse Surface 2** ({colors.inverse-surface-2}): Two steps above inverse canvas.
-
-### Text
-- **Ink** ({colors.ink}): All headlines and emphasized body type — light gray #f7f8f8.
-- **Ink Muted** ({colors.ink-muted}): Secondary type at #d0d6e0 — meta info on hero panels.
-- **Ink Subtle** ({colors.ink-subtle}): Tertiary type at #8a8f98 — deselected pricing tabs, footer columns.
-- **Ink Tertiary** ({colors.ink-tertiary}): Quaternary at #62666d — disabled, footnotes.
-
-### Semantic
-- **Success Green** ({colors.semantic-success}): Status pills, success indicators. The only semantic color on marketing.
-- **Overlay** ({colors.semantic-overlay}): Pure black overlay scrim for modals.
+- **Primary – Transportation Blue (#1E40AF; dark #3B82F6):** primary actions, active
+  navigation, focus ring.
+- **Neutral slate surfaces:** background, card, muted (#F8FAFC) and border (#E2E8F0).
+  Muted-foreground (#64748B) is for secondary text, helper text and placeholders.
+- **Semantic states** (light background / border / text / icon):
+  - Success (Emerald): Available, Completed, Paid, Valid.
+  - Warning (Amber): Maintenance due, Expiry near, Unpaid reminder.
+  - Danger / Conflict (Rose): Schedule overlap, Unqualified driver, Cancelled, Overdue.
+  - Info / Scheduled (Blue, Sky): Quoted, Reserved, Upcoming trip.
+  - AI draft (Violet): AI suggested, Unapproved draft.
+  - Inactive (Slate): Inactive vehicle, Off duty.
+- **Domain status matrix:** follow `docs/DESIGN_SYSTEM.md` §2.3 for the badge colour
+  and icon of each vehicle, booking, driver and finance status.
+- **Text on colour:** use the 700/800 shade for text and the 600 shade only for icons
+  and dots. On white, emerald-600 (3.77:1) and amber-600 (3.19:1) fail WCAG AA for
+  normal text; emerald-700 (5.48:1) and amber-700 (5.02:1) pass.
+- Status is never conveyed by colour alone: every badge carries a label or icon.
 
 ## Typography
 
-### Font Family
-
-- **Linear Display** — Linear's custom display sans; fallback `SF Pro Display, -apple-system, system-ui, Segoe UI, Roboto`. Carries display-xl through subhead.
-- **Linear Text** — Linear's custom text sans (a slightly different cut tuned for body sizes); same fallback stack. Carries body sizes, button labels, captions.
-- **Linear Mono** — Linear's custom mono; fallback `ui-monospace, SF Mono, Menlo`. Used for code snippets in product screenshots and for status / ID tokens.
-
-The marketing surface treats Display and Text as one continuous voice; the family change is silent.
-
-### Hierarchy
-
-| Token | Size | Weight | Line Height | Letter Spacing | Use |
-|---|---|---|---|---|---|
-| `{typography.display-xl}` | 80px | 600 | 1.05 | -3.0px | Largest hero headline |
-| `{typography.display-lg}` | 56px | 600 | 1.10 | -1.8px | Section opener headlines |
-| `{typography.display-md}` | 40px | 600 | 1.15 | -1.0px | Sub-section headlines |
-| `{typography.headline}` | 28px | 600 | 1.20 | -0.6px | Pricing tier titles, CTA banner heading |
-| `{typography.card-title}` | 22px | 500 | 1.25 | -0.4px | Feature card title |
-| `{typography.subhead}` | 20px | 400 | 1.40 | -0.2px | Lead body, intro paragraphs |
-| `{typography.body-lg}` | 18px | 400 | 1.50 | -0.1px | Hero subhead, lead paragraphs |
-| `{typography.body}` | 16px | 400 | 1.50 | -0.05px | Default body |
-| `{typography.body-sm}` | 14px | 400 | 1.50 | 0 | Card body, footer columns |
-| `{typography.caption}` | 12px | 400 | 1.40 | 0 | Captions, meta, status |
-| `{typography.button}` | 14px | 500 | 1.20 | 0 | All button labels |
-| `{typography.eyebrow}` | 13px | 500 | 1.30 | 0.4px | Section eyebrow (slight positive tracking) |
-| `{typography.mono}` | 13px | 400 | 1.50 | 0 | Linear Mono for code in product screenshots |
-
-### Principles
-
-- **Aggressive negative tracking on display** (-3.0px at 80px ≈ 4% of size).
-- **Single voice from display to body.** Display-xl at 600 → body at 400 — same family, narrower weights.
-- **Eyebrow uses positive tracking** (+0.4px) — contrast against the negative-tracked display marks the eyebrow as taxonomy.
-- **Mono only in code contexts.** Linear Mono lives inside product screenshots — not on marketing chrome.
-
-### Note on Font Substitutes
-
-Linear's custom typeface isn't publicly distributed; the documented fallback `SF Pro Display, -apple-system, system-ui` is the recommended substitute on macOS. For cross-platform implementation, **Inter** at weight 500 / 600 / 700 is the closest free substitute. **Geist Sans** is also viable. For mono, **JetBrains Mono** or **Geist Mono** at weight 400 closely approximates Linear Mono.
+- **Primary:** Inter, then -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+  sans-serif.
+- **Monospace / numerical:** JetBrains Mono, then ui-monospace, SFMono-Regular, Menlo,
+  monospace. Use it for licence plates, order codes, currency and timestamps.
+- **Scale:** xs 12/16, sm 14/20 (default body, table cells, inputs, buttons),
+  base 16/24, lg 18/28 (card titles), xl 20/28 (modal titles, KPI values),
+  2xl 24/32 (view headings), 3xl 30/36 (dashboard KPI numbers),
+  4xl 36/40 (public hero only).
+- **Numbers:** currency, times and counts use tabular numerals (`.font-tabular`,
+  `font-feature-settings: 'tnum' 1`). VND format is `7.500.000 ₫`.
 
 ## Layout
 
-### Spacing System
+- **Spacing:** 8pt baseline with 4pt micro steps: 4, 8, 12, 16, 20, 24, 32, 48px.
+  Card padding is 16px, page section gap 24px, dashboard grid gap 32px.
+- **Admin shell:** sticky 64px header (`backdrop-blur-md bg-background/80`), sidebar
+  256px expanded or 72px collapsed (icon only, with tooltips), and a main viewport with
+  title, filters and primary action above the content.
+- **Breakpoints:**
 
-- **Base unit**: 4px.
-- **Tokens (front matter)**: `{spacing.xxs}` 4px · `{spacing.xs}` 8px · `{spacing.sm}` 12px · `{spacing.md}` 16px · `{spacing.lg}` 24px · `{spacing.xl}` 32px · `{spacing.xxl}` 48px · `{spacing.section}` 96px.
-- Card interior padding: `{spacing.lg}` 24px on feature/pricing cards; `{spacing.xl}` 32px on testimonial cards; `{spacing.xxl}` 48px on CTA banners.
-- Pill button padding: 8px vertical · 14px horizontal — Linear's compact button spec.
-- Form input padding: 8px vertical · 12px horizontal.
+  | Breakpoint | Behaviour |
+  |---|---|
+  | sm 640 | Forms stack |
+  | md 768 | Sidebar becomes a hamburger slide-out; tables scroll horizontally or become card lists |
+  | lg 1024 | Compact sidebar |
+  | xl 1280 | Full sidebar, multi-column forms |
+  | 2xl 1536 | Container capped at 1440px |
 
-### Grid & Container
-
-- Max content width sits around 1280px.
-- Card grids are 3-up at desktop, 2-up at tablet, 1-up at mobile.
-- Pricing tier grid is 3-up; comparison strip below shows checkmarks per tier.
-- Product screenshot panels span full content width — they're the protagonist.
-
-### Whitespace Philosophy
-
-The dark canvas IS the whitespace. Sections separate by lift onto surface-1 panels, not by gaps in white. Within a panel, generous `{spacing.lg}` 24px gaps between content blocks; `{spacing.section}` 96px between sections.
+- **Public container:** `max-w-7xl mx-auto px-4 sm:px-6 lg:px-8`.
 
 ## Elevation & Depth
 
-| Level | Treatment | Use |
-|---|---|---|
-| 0 (flat) | No shadow, no border | Default for body type, hero text, footer |
-| 1 (charcoal lift) | `{colors.surface-1}` background on canvas, 1px `{colors.hairline}` | Default cards, product panels |
-| 2 (surface-2 lift) | `{colors.surface-2}` background, 1px `{colors.hairline-strong}` | Featured pricing card, hovered cards |
-| 3 (surface-3 lift) | `{colors.surface-3}` background | Sub-nav, dropdown menus |
-| 4 (focus ring) | 2px `{colors.primary-focus}` outline at 50% opacity | Focused input, focused button |
-
-Linear's depth is carried by surface ladder + hairline borders. The brand resists drop shadows on dark almost entirely.
-
-### Decorative Depth
-
-- **Product UI screenshots** dominate as decorative depth.
-- **No atmospheric gradients, no spotlight cards.**
-- **Subtle white edge highlight** on the top edge of lifted panels — gives the dark surface a faint "pixel rendered" feel.
+| Level | Usage |
+|---|---|
+| none | Flat containers, bordered table rows |
+| xs | Buttons, light input focus |
+| sm | Surface cards, stat widgets |
+| md | Dropdowns, popovers, calendar flyouts |
+| lg | Modals, side drawers, command search |
+| xl | AI assistant drawer, floating dock |
 
 ## Shapes
 
-### Border Radius Scale
+| Radius | Usage |
+|---|---|
+| sm 4px | Table cells, nested badges and tags |
+| md 6px | Inputs, buttons, dropdown menus |
+| lg 8px | Cards, table containers, popovers, tabs |
+| xl 12px | Modals, drawers, floating AI widgets |
+| 2xl 16px | Customer landing cards |
+| full | Avatars, pill badges |
 
-| Token | Value | Use |
-|---|---|---|
-| `{rounded.xs}` | 4px | Small chips, status badges |
-| `{rounded.sm}` | 6px | Inline tags |
-| `{rounded.md}` | 8px | All buttons, form inputs |
-| `{rounded.lg}` | 12px | Pricing cards, feature cards, testimonial cards |
-| `{rounded.xl}` | 16px | Product screenshot panels |
-| `{rounded.xxl}` | 24px | Oversized CTA banners (rare) |
-| `{rounded.pill}` | 9999px | Pricing tab toggles, status pills |
-| `{rounded.full}` | 9999px | Avatar circles |
+## Motion & Micro-interactions
 
-### Photography & Illustration Geometry
+- **Input focus:** 2px `--ring` highlight with a 150ms ease-in-out transition.
+- **Accordion / collapse:** 200ms ease-out.
+- **Reduced motion:** honour `@media (prefers-reduced-motion: reduce)`. Disable heavy
+  animations such as route rendering and modal entrances. Loading spinners stay, because
+  they communicate status.
+- Animate only the properties that change (colour, opacity, transform). Never animate
+  layout properties for decoration.
 
-- Product UI screenshots dominate; they sit in `{rounded.xl}` 16px tiles with `{spacing.lg}` 24px outer padding.
-- Customer logo tiles render at small sizes (~24px logo height) on `{colors.canvas}` with no border.
-- Avatar circles in testimonial cards use `{rounded.full}` at 32–40px sizes.
+## Voice & Content Strategy
+
+- **Language:** the UI is in Vietnamese.
+- **AI content:** labelled as a suggestion ("Đề xuất của AI") and always paired with a
+  human action ("Phê duyệt").
+- **Never show success the system did not achieve.** Features without a backend API
+  show an explicit unavailable state instead of simulated results.
 
 ## Components
 
-### Buttons
-
-**`button-primary`** — Lavender CTA. The default primary CTA across all pages.
-- Background `{colors.primary}`, text `{colors.on-primary}`, type `{typography.button}`, padding 8px 14px, rounded `{rounded.md}`.
-- Pressed state lives in `button-primary-pressed` (background shifts to `{colors.primary-focus}`).
-- Hover state lives in `button-primary-hover` (background shifts to `{colors.primary-hover}` lighter lavender).
-
-**`button-secondary`** — Charcoal button. Used for secondary CTAs ("Sign in", "Read changelog").
-- Background `{colors.surface-1}`, text `{colors.ink}`, type `{typography.button}`, padding 8px 14px, rounded `{rounded.md}`. 1px `{colors.hairline}` border.
-
-**`button-tertiary`** — Plain text button.
-- Background `{colors.canvas}`, text `{colors.ink}`, type `{typography.button}`, rounded `{rounded.md}`, padding 8px 14px.
-
-**`button-inverse`** — White-on-dark inverse CTA.
-- Background `{colors.inverse-canvas}`, text `{colors.inverse-ink}`, type `{typography.button}`, rounded `{rounded.md}`, padding 8px 14px.
-
-### Pricing Tabs
-
-**`pricing-tab-default`** + **`pricing-tab-selected`** — Pill-toggle on `/pricing`.
-- Default: `{colors.canvas}` background, `{colors.ink-subtle}` text, rounded `{rounded.pill}`, padding 6px 14px.
-- Selected: `{colors.surface-2}` background, `{colors.ink}` text — selected = surface lift.
-
-### Cards & Containers
-
-**`pricing-card`** — Each tier on `/pricing`.
-- Background `{colors.surface-1}`, text `{colors.ink}`, type `{typography.body}`, rounded `{rounded.lg}`, padding 24px. 1px `{colors.hairline}` border.
-
-**`pricing-card-featured`** — Recommended tier — surface lift to surface-2.
-- Background `{colors.surface-2}`, otherwise identical structure.
-
-**`feature-card`** — Generic feature highlight tile.
-- Background `{colors.surface-1}`, text `{colors.ink}`, type `{typography.body}`, rounded `{rounded.lg}`, padding 24px.
-
-**`product-screenshot-card`** — The dominant card type — frames a high-fidelity Linear app UI screenshot.
-- Background `{colors.surface-1}`, text `{colors.ink}`, type `{typography.body}`, rounded `{rounded.xl}`, padding 24px.
-
-**`testimonial-card`** — Customer quote with avatar + name + role.
-- Background `{colors.surface-1}`, text `{colors.ink}`, type `{typography.body-lg}`, rounded `{rounded.lg}`, padding 32px.
-
-**`customer-logo-tile`** — Small tile in the customer marquee.
-- Background `{colors.canvas}`, text `{colors.ink-subtle}`, type `{typography.caption}`, rounded `{rounded.xs}`, padding 16px.
-
-**`cta-banner`** — Closing CTA panel near page bottom.
-- Background `{colors.surface-1}`, text `{colors.ink}`, type `{typography.headline}`, rounded `{rounded.lg}`, padding 48px.
-
-### Inputs & Forms
-
-**`text-input`** + **`text-input-focused`** — Form fields on `/contact/sales` and signup overlays.
-- Background `{colors.surface-1}`, text `{colors.ink}`, type `{typography.body}`, rounded `{rounded.md}`, padding 8px 12px.
-- Focused state retains the same surface; the focus ring is a 2px `{colors.primary-focus}` outline at 50% opacity.
-
-### Status & Build Page
-
-**`changelog-row`** — Each row in `/build` (changelog page) listing version, date, and changes.
-- Background `{colors.canvas}`, text `{colors.ink}`, type `{typography.body}`, rounded `{rounded.xs}`, padding 24px 0. 1px `{colors.hairline}` bottom rule.
-
-**`status-badge`** — Small status pill.
-- Background `{colors.surface-2}`, text `{colors.ink-muted}`, type `{typography.caption}`, rounded `{rounded.pill}`, padding 2px 8px.
-
-### Navigation
-
-**`top-nav`** — Sticky dark bar with the Linear wordmark left, primary nav links centered, and a `button-secondary` ("Sign in") + `button-primary` ("Get started") pair right.
-- Background `{colors.canvas}`, text `{colors.ink}`, type `{typography.body-sm}`, height 56px.
-
-### Footer
-
-**`footer`** — Dense link grid on `{colors.canvas}` with the Linear wordmark left.
-- Background `{colors.canvas}`, text `{colors.ink-subtle}`, type `{typography.caption}`, padding 64px 32px.
+- **Button** (`components/ui/button.tsx`): variants default, destructive (rose-600),
+  outline, secondary, ghost, link, ai (violet to indigo gradient, AI actions only).
+  Sizes are 36px default, 32px sm, 44px lg and 36px icon. Icon-only buttons require an
+  accessible name.
+- **Badge** (`components/ui/badge.tsx`, `vehicle-status-badge`, `booking-status-badge`):
+  pill badges with a semantic background, border and text.
+- **Form fields:** visible label, error text under the field with an `AlertCircle`
+  icon, rose border on error, 50% opacity when disabled.
+- **Data table** (`components/ui/table.tsx`): the primary working surface. Standard rows
+  use `py-3.5` (about 56px) and compact rows `py-2`. Header cells use `scope="col"`.
+  The header may be sticky (`sticky top-0 z-10 bg-muted/90`). Show the total count
+  ("Hiển thị 1-10 của 48 …").
+- **Feedback states:** `Skeleton` for loading, `EmptyState` for empty results with a
+  next action, `ErrorState` (`role="alert"`) with a retry action, and `Toast`
+  (`aria-live`) for the result of user actions.
+- **Tooltip** (`components/ui/tooltip.tsx`): labels for icon-only controls, such as the
+  collapsed sidebar and header actions.
+- **Domain components:** StatCard, ConflictAlertBanner (`role="alert"`),
+  AIDraftPreviewCard (violet frame plus "AI Suggestion" badge, `role="region"`), and
+  PriceBreakdownCard (`role="group"`). See `docs/COMPONENT_LIBRARY.md`.
 
 ## Do's and Don'ts
 
-### Do
+**Do**
 
-- Reserve `{colors.canvas}` (#010102) as the system's anchor surface — the faint blue tint is intentional.
-- Use `{colors.primary}` lavender ONLY for: brand mark, primary CTA, focus ring, link emphasis.
-- Use the four-step surface ladder for hierarchy. Avoid skipping levels.
-- Pair display weight 600 with body weight 400 — Linear resists 700+ display weights.
-- Apply negative letter-spacing aggressively on display.
-- Use product UI screenshots as the protagonist of every section.
-- Compose CTAs as `{rounded.md}` 8px corners.
+- Use semantic tokens and the status matrix for every state.
+- Give every interactive element a visible focus ring
+  (`ring-2 ring-ring ring-offset-2`).
+- Announce dynamic alerts, conflicts and AI completions with `aria-live="polite"` or
+  `role="alert"`.
+- Keep text at 4.5:1 contrast (3:1 for large bold text) and icons at 3:1.
+- Distinguish quoted price, confirmed price and money actually collected.
 
-### Don't
+**Don't**
 
-- Don't ship a light-mode marketing page.
-- Don't use lavender as a section background or card fill.
-- Don't introduce a second chromatic accent (orange, pink, green for marketing).
-- Don't add atmospheric gradients or spotlight cards.
-- Don't pill-round CTAs.
-- Don't use `#000000` true black as the canvas.
-- Don't combine multiple bright accents in product screenshot mockups.
-
-## Responsive Behavior
-
-### Breakpoints
-
-| Name | Width | Key Changes |
-|---|---|---|
-| Desktop-XL | 1440px | Default desktop layout |
-| Desktop | 1280px | Card grid 3-up maintained |
-| Tablet | 1024px | Card grid 3-up → 2-up |
-| Mobile-Lg | 768px | Pricing comparison becomes accordion; nav hamburger |
-| Mobile | 480px | Single-column; display-xl scales 80px → ~36px |
-
-### Touch Targets
-
-- CTAs hold ≥40px tap height across viewports.
-- Pricing tab pills hold ≥36px tap height; touch viewports grow to ≥44px.
-- Form inputs hold ≥44px tap target on touch.
-
-### Collapsing Strategy
-
-- **Top nav**: links collapse to hamburger below 768px.
-- **Card grids**: 3-up → 2-up at 1024px → 1-up below 768px.
-- **Pricing comparison**: per-tier accordion below 768px.
-- **Display type**: `{typography.display-xl}` 80px scales toward `{typography.display-md}` 40px on mobile.
-
-### Image Behavior
-
-- Product UI screenshots maintain aspect ratio and never crop.
-- Customer logos in the marquee may collapse from 6-up to 3-up below 768px.
-
-## Iteration Guide
-
-1. Focus on ONE component at a time and reference it by its `components:` token name.
-2. When introducing a section, decide first which surface lift it lives on.
-3. Default body to `{typography.body}` at weight 400.
-4. Run `npx @google/design.md lint DESIGN.md` after edits.
-5. Add new variants as separate component entries.
-6. Treat lavender as scarce: brand mark, primary CTA, focus, link emphasis.
-7. Lead every section with a product UI screenshot.
-
-## Known Gaps
-
-- The four-step surface ladder values are extracted directly from Linear's `--color-bg-level-3`, `--color-line-tint`, etc. CSS variables; they are Linear's canonical surface spec.
-- Form-field error and validation styling is not visible on the inspected pages.
-- Light mode is not documented because the marketing site does not ship a light theme.
-- Linear's actual product UI uses a richer color-tag palette (red, orange, yellow, green, blue, purple) for issue priorities and project labels — those colors live in the in-product surfaces shown in mockups.
-- The custom display, text, and mono families are proprietary; an open-source substitute is acceptable.
+- Don't let AI confirm, cancel, change confirmed schedules or record payments. The UI
+  only renders drafts until a human approves.
+- Don't show mock data, simulated success, `alert()` placeholders or decorative
+  controls that do nothing.
+- Don't treat a failed request as an empty list.
+- Don't adopt another brand's visual identity.

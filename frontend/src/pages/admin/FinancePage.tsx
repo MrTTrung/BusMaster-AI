@@ -115,12 +115,12 @@ export const FinancePage: React.FC = () => {
       <Card>
         <CardHeader><CardTitle className="text-sm">Ghi nhận thanh toán</CardTitle></CardHeader>
         <CardContent className="grid gap-2 md:grid-cols-3">
-          <Input placeholder="booking_id" value={paymentForm.bookingId} onChange={(e) => setPaymentForm((f) => ({ ...f, bookingId: e.target.value }))} />
-          <Input placeholder="Số tiền" value={paymentForm.amount} onChange={(e) => setPaymentForm((f) => ({ ...f, amount: e.target.value }))} />
-          <Input placeholder="Phương thức" value={paymentForm.method} onChange={(e) => setPaymentForm((f) => ({ ...f, method: e.target.value }))} />
-          <Input placeholder="Loại thanh toán" value={paymentForm.type} onChange={(e) => setPaymentForm((f) => ({ ...f, type: e.target.value }))} />
-          <Input type="datetime-local" value={paymentForm.date} onChange={(e) => setPaymentForm((f) => ({ ...f, date: e.target.value }))} />
-          <Input placeholder="Trạng thái" value={paymentForm.status} onChange={(e) => setPaymentForm((f) => ({ ...f, status: e.target.value }))} />
+          <Input placeholder="booking_id" aria-label="Mã đơn đặt (booking_id)" value={paymentForm.bookingId} onChange={(e) => setPaymentForm((f) => ({ ...f, bookingId: e.target.value }))} />
+          <Input placeholder="Số tiền" aria-label="Số tiền thanh toán" value={paymentForm.amount} onChange={(e) => setPaymentForm((f) => ({ ...f, amount: e.target.value }))} />
+          <Input placeholder="Phương thức" aria-label="Phương thức thanh toán" value={paymentForm.method} onChange={(e) => setPaymentForm((f) => ({ ...f, method: e.target.value }))} />
+          <Input placeholder="Loại thanh toán" aria-label="Loại thanh toán" value={paymentForm.type} onChange={(e) => setPaymentForm((f) => ({ ...f, type: e.target.value }))} />
+          <Input type="datetime-local" aria-label="Thời điểm thanh toán" value={paymentForm.date} onChange={(e) => setPaymentForm((f) => ({ ...f, date: e.target.value }))} />
+          <Input placeholder="Trạng thái" aria-label="Trạng thái thanh toán" value={paymentForm.status} onChange={(e) => setPaymentForm((f) => ({ ...f, status: e.target.value }))} />
           <Button onClick={() => void createPayment()}>Lưu thanh toán</Button>
         </CardContent>
       </Card>
@@ -142,8 +142,8 @@ export const FinancePage: React.FC = () => {
         <CardHeader><CardTitle className="text-sm">Hoàn tiền</CardTitle></CardHeader>
         <CardContent className="space-y-3">
           <div className="grid gap-2 md:grid-cols-3">
-            <Input placeholder="payment_id" value={refundForm.paymentId} onChange={(e) => setRefundForm((f) => ({ ...f, paymentId: e.target.value }))} />
-            <Input placeholder="Số tiền" value={refundForm.amount} onChange={(e) => setRefundForm((f) => ({ ...f, amount: e.target.value }))} />
+            <Input placeholder="payment_id" aria-label="Mã thanh toán (payment_id)" value={refundForm.paymentId} onChange={(e) => setRefundForm((f) => ({ ...f, paymentId: e.target.value }))} />
+            <Input placeholder="Số tiền" aria-label="Số tiền hoàn" value={refundForm.amount} onChange={(e) => setRefundForm((f) => ({ ...f, amount: e.target.value }))} />
             <Button variant="outline" onClick={() => void createRefund()}>Tạo yêu cầu</Button>
           </div>
           {refunds.map((refund) => (
@@ -182,9 +182,9 @@ export const FinancePage: React.FC = () => {
                 <label><input type="radio" checked={ruleForm.selector === 'seats'} onChange={() => setRuleForm((f) => ({ ...f, selector: 'seats' }))} /> Theo số chỗ</label>
               </div>
               {ruleForm.selector === 'type'
-                ? <Input placeholder="vehicle_type" value={ruleForm.vehicleType} onChange={(e) => setRuleForm((f) => ({ ...f, vehicleType: e.target.value }))} />
-                : <Input placeholder="seat_capacity" value={ruleForm.seats} onChange={(e) => setRuleForm((f) => ({ ...f, seats: e.target.value }))} />}
-              <textarea className="min-h-24 rounded-md border bg-background p-2 text-xs font-mono" value={ruleForm.payload} onChange={(e) => setRuleForm((f) => ({ ...f, payload: e.target.value }))} />
+                ? <Input placeholder="vehicle_type" aria-label="Loại xe áp dụng (vehicle_type)" value={ruleForm.vehicleType} onChange={(e) => setRuleForm((f) => ({ ...f, vehicleType: e.target.value }))} />
+                : <Input placeholder="seat_capacity" aria-label="Số chỗ áp dụng (seat_capacity)" value={ruleForm.seats} onChange={(e) => setRuleForm((f) => ({ ...f, seats: e.target.value }))} />}
+              <textarea className="min-h-24 rounded-md border bg-background p-2 text-xs font-mono" aria-label="Nội dung quy tắc giá (JSON)" value={ruleForm.payload} onChange={(e) => setRuleForm((f) => ({ ...f, payload: e.target.value }))} />
               <label className="text-xs flex items-center gap-2">
                 <input type="checkbox" checked={ruleForm.active} onChange={(e) => setRuleForm((f) => ({ ...f, active: e.target.checked }))} />
                 is_active

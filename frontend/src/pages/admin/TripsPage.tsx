@@ -1,11 +1,15 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import {
-  Navigation, CheckCircle2, XCircle, AlertTriangle, Clock,
+  Navigation, CheckCircle2, AlertTriangle, Clock,
   Bus, UserCheck, Play, Flag, Siren,
-  Loader2, RefreshCw
+  RefreshCw
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { CardGridSkeleton } from '@/components/ui/skeleton';
+import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorState } from '@/components/ui/error-state';
+import { useToast } from '@/components/ui/toast';
 import { StatCard } from '@/components/domain/stat-card';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
@@ -45,7 +49,7 @@ export const TripsPage: React.FC = () => {
   const [selectedTrip, setSelectedTrip] = useState<Trip | null>(null);
   const [incidentDesc, setIncidentDesc] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [alert, setAlert] = useState<{ type: 'success' | 'error'; msg: string } | null>(null);
+  const { toast } = useToast();
   const [createOpen, setCreateOpen] = useState(false);
   const [stops, setStops] = useState<TripStop[]>([]);
   const [options, setOptions] = useState<{ bookings: Array<{ id: string }>; vehicles: Array<{ id: string; label: string }>; drivers: Array<{ id: string; label: string }> }>({ bookings: [], vehicles: [], drivers: [] });
@@ -80,10 +84,8 @@ export const TripsPage: React.FC = () => {
 
   const tabCount = (key: TabKey) => key === 'ALL' ? trips.length : trips.filter(t => t.status === key).length;
 
-  const showAlert = (type: 'success' | 'error', msg: string) => {
-    setAlert({ type, msg });
-    setTimeout(() => setAlert(null), 4000);
-  };
+  const showAlert = (type: 'success' | 'error', msg: string) => toast(type, msg);
+  const kpiValue = (count: number) => (loadError ? '—' : count);
 
   const openCreate = async () => {
     setCreateOpen(true);
@@ -170,30 +172,6 @@ export const TripsPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      {/* Alert Banner */}
-      {alert && (
-        <div className={cn('flex items-center gap-2 px-4 py-3 rounded-lg border text-sm font-medium',
-          alert.type === 'success'
-            ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300'
-            : 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-300')}>
-          {alert.type === 'success' ? <CheckCircle2 className="w-4 h-4 shrink-0" /> : <XCircle className="w-4 h-4 shrink-0" />}
-          <span>{alert.msg}</span>
-        </div>
-      )}
-
-      {/* Error Banner */}
-      {loadError && (
-        <div className="flex items-center justify-between p-4 rounded-lg border border-rose-200 bg-rose-50 text-rose-800 dark:bg-rose-950/40 dark:border-rose-800 dark:text-rose-300 text-sm">
-          <div className="flex items-center gap-2">
-            <AlertTriangle className="w-4 h-4 shrink-0" />
-            <span>{loadError}</span>
-          </div>
-          <Button size="sm" variant="outline" onClick={() => void loadData()} className="h-7 text-xs gap-1 border-rose-300 hover:bg-rose-100">
-            <RefreshCw className="w-3.5 h-3.5" /> Thử lại
-          </Button>
-        </div>
-      )}
-
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -213,17 +191,17 @@ export const TripsPage: React.FC = () => {
 
       {/* KPI Ribbon */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard title="Tổng chuyến" value={kpi.total} icon={Navigation} variant="default" />
-        <StatCard title="Đang chạy" value={kpi.running} icon={Play} variant="primary" />
-        <StatCard title="Đã hoàn thành" value={kpi.completed} icon={CheckCircle2} variant="success" />
-        <StatCard title="Đã lên lịch" value={kpi.planned} icon={Clock} variant="default" />
+        <StatCard title="Tổng chuyến" value={kpiValue(kpi.total)} icon={Navigation} variant="default" />
+        <StatCard title="Đang chạy" value={kpiValue(kpi.running)} icon={Play} variant="primary" />
+        <StatCard title="Đã hoàn thành" value={kpiValue(kpi.completed)} icon={CheckCircle2} variant="success" />
+        <StatCard title="Đã lên lịch" value={kpiValue(kpi.planned)} icon={Clock} variant="default" />
       </div>
 
-      {/* Tabs */}
-      <div className="flex gap-1 overflow-x-auto pb-1">
+      {/* Tabs (status filter) */}
+      <div className="flex gap-1 overflow-x-auto pb-1" role="group" aria-label="Lọc chuyến theo trạng thái">
         {TABS.map(t => (
-          <button key={t.key} onClick={() => setActiveTab(t.key)}
-            className={cn('flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors',
+          <button key={t.key} type="button" aria-pressed={activeTab === t.key} onClick={() => setActiveTab(t.key)}
+            className={cn('flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1',
               activeTab === t.key ? 'bg-primary text-primary-foreground font-semibold' : 'bg-muted text-muted-foreground hover:bg-muted/80')}>
             {t.label}
             <span className={cn('px-1.5 py-0.5 rounded-full text-[10px] font-bold',
@@ -236,20 +214,19 @@ export const TripsPage: React.FC = () => {
 
       {/* Loading & Content */}
       {isLoading ? (
-        <div className="flex flex-col items-center justify-center py-20 text-center space-y-3">
-          <Loader2 className="w-8 h-8 animate-spin text-primary" />
-          <p className="text-sm text-muted-foreground">Đang tải dữ liệu chuyến đi từ máy chủ...</p>
-        </div>
+        <CardGridSkeleton cards={4} className="space-y-3" label="Đang tải dữ liệu chuyến đi..." />
+      ) : loadError ? (
+        <ErrorState title="Không tải được danh sách chuyến" message={loadError} onRetry={() => void loadData()} />
       ) : trips.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-16 text-center border rounded-xl bg-card">
-          <Navigation className="w-12 h-12 text-muted-foreground/40 mb-3" />
-          <p className="font-medium text-foreground">Không có chuyến nào</p>
-          <p className="text-xs text-muted-foreground mt-1">Thay đổi tab trạng thái hoặc phân công chuyến từ lịch điều hành</p>
-        </div>
+        <EmptyState
+          icon={Navigation}
+          title="Không có chuyến nào"
+          description="Thay đổi tab trạng thái hoặc phân công chuyến từ lịch điều hành."
+        />
       ) : (
         <div className="space-y-3">
           {trips.map(t => (
-            <Card key={t.id} className={cn('transition-all', t.status === 'INCIDENT' && 'border-rose-300 dark:border-rose-700')}>
+            <Card key={t.id} className={cn(t.status === 'INCIDENT' && 'border-rose-300 dark:border-rose-700')}>
               <CardContent className="p-4">
                 <div className="flex flex-col sm:flex-row gap-3">
                   {/* Status badge */}
@@ -277,7 +254,7 @@ export const TripsPage: React.FC = () => {
                     </p>
                     <div className="flex flex-wrap gap-4 text-xs text-muted-foreground">
                       <span>Trạng thái API: {t.status}</span>
-                      {t.actualStart && <span className="text-emerald-600 font-medium">Bắt đầu: {formatDateTime(t.actualStart)}</span>}
+                      {t.actualStart && <span className="text-emerald-700 dark:text-emerald-400 font-medium">Bắt đầu: {formatDateTime(t.actualStart)}</span>}
                       {t.actualEnd && <span>Kết thúc: {formatDateTime(t.actualEnd)}</span>}
                       {t.distanceKm > 0 && <span>{t.distanceKm} km</span>}
                     </div>
@@ -296,7 +273,7 @@ export const TripsPage: React.FC = () => {
                         </Button>
                       )}
                       {t.status === 'STARTED' && (
-                        <Button size="sm" className="h-7 text-xs gap-1 bg-emerald-600 hover:bg-emerald-700 text-white" onClick={() => void updateStatus(t.id, 'COMPLETED')}>
+                        <Button size="sm" className="h-7 text-xs gap-1 bg-emerald-700 hover:bg-emerald-800 text-white" onClick={() => void updateStatus(t.id, 'COMPLETED')}>
                           <Flag className="w-3 h-3" /> Hoàn thành
                         </Button>
                       )}
@@ -339,8 +316,8 @@ export const TripsPage: React.FC = () => {
               Chuyến: <strong className="text-foreground">{selectedTrip?.bookingCode}</strong> ({selectedTrip?.vehiclePlate})
             </p>
             <div>
-              <label className="block text-xs font-medium mb-1">Mô tả sự cố chi tiết *</label>
-              <Textarea
+              <label htmlFor="f-trips-1" className="block text-xs font-medium mb-1">Mô tả sự cố chi tiết *</label>
+              <Textarea id="f-trips-1"
                 value={incidentDesc}
                 onChange={e => setIncidentDesc(e.target.value)}
                 placeholder="Mô tả sự cố (hỏng hóc, va chạm, kẹt xe nghiêm trọng)..."

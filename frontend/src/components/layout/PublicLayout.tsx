@@ -1,5 +1,5 @@
 import React from 'react';
-import { Outlet, NavLink, useNavigate } from 'react-router-dom';
+import { Link, Outlet, NavLink, useNavigate } from 'react-router-dom';
 import { Bus, PhoneCall, MessageCircle, Search, ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
@@ -37,7 +37,7 @@ export const PublicLayout: React.FC = () => {
       {/* Main Navbar */}
       <header className="sticky top-0 z-30 border-b bg-background/95 backdrop-blur-md">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-3 cursor-pointer" onClick={() => navigate('/')}>
+          <Link to="/" className="flex items-center gap-3 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
             <div className="h-10 w-10 rounded-xl bg-primary flex items-center justify-center text-primary-foreground shadow-sm">
               <Bus className="h-6 w-6" />
             </div>
@@ -45,7 +45,7 @@ export const PublicLayout: React.FC = () => {
               <span className="font-extrabold text-lg tracking-tight text-foreground">AI SMART BUS</span>
               <span className="block text-[11px] text-muted-foreground font-medium">Đặt xe thông minh & Minh bạch giá</span>
             </div>
-          </div>
+          </Link>
 
           <nav className="hidden md:flex items-center gap-6 text-sm font-medium">
             <NavLink
