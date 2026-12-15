@@ -14,7 +14,10 @@ from app.db.base import Base
 import app.models  # ensure all models are registered
 
 config = context.config
-config.set_main_option("sqlalchemy.url", str(settings.DATABASE_URL))
+# Alembic's Config is a ConfigParser with "%" interpolation. A URL-encoded
+# password contains "%XX" sequences, so escape "%" as "%%"; get_main_option()
+# and get_section() return the original URL unchanged.
+config.set_main_option("sqlalchemy.url", str(settings.DATABASE_URL).replace("%", "%%"))
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
