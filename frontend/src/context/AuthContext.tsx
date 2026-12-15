@@ -1,6 +1,12 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { apiClient, setAccessToken, setUnauthorizedHandler } from '@/lib/api-client';
-import { clearSession, readStoredToken, writeSession } from '@/lib/auth-storage';
+import {
+  clearSession,
+  isStoredSessionExpired,
+  readStoredExpiresAt,
+  readStoredToken,
+  writeSession,
+} from '@/lib/auth-storage';
 import {
   mapAuthUser,
   mapLoginResponse,
@@ -26,13 +32,47 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [status, setStatus] = useState<AuthStatus>('loading');
   const [user, setUser] = useState<AuthUser | null>(null);
+  const expiryTimerRef = useRef<number | null>(null);
+
+  const clearExpiryTimer = useCallback(() => {
+    if (expiryTimerRef.current !== null) {
+      window.clearTimeout(expiryTimerRef.current);
+      expiryTimerRef.current = null;
+    }
+  }, []);
+
+  const expireSession = useCallback(() => {
+    clearExpiryTimer();
+    clearSession();
+    setAccessToken(null);
+    setUser(null);
+    setStatus('unauthenticated');
+  }, [clearExpiryTimer]);
+
+  const scheduleExpiry = useCallback(
+    (expiresAt: number | null) => {
+      clearExpiryTimer();
+      if (!expiresAt) return;
+      const delayMs = expiresAt - Date.now();
+      if (delayMs <= 0) {
+        expireSession();
+        return;
+      }
+      // Cap single setTimeout delay to ~24.8 days to satisfy 32-bit timer limits.
+      const clampedDelay = Math.min(delayMs, 2_147_483_647);
+      expiryTimerRef.current = window.setTimeout(() => {
+        if (isStoredSessionExpired()) {
+          expireSession();
+        }
+      }, clampedDelay);
+    },
+    [clearExpiryTimer, expireSession],
+  );
 
   const refresh = useCallback(async () => {
     const token = readStoredToken();
-    if (!token) {
-      setAccessToken(null);
-      setUser(null);
-      setStatus('unauthenticated');
+    if (!token || isStoredSessionExpired()) {
+      expireSession();
       return;
     }
 
@@ -40,48 +80,48 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const wire = await apiClient.get<AuthUserWire>('/api/v1/auth/me');
       const authenticatedUser = mapAuthUser(wire);
-      writeSession(token, authenticatedUser);
+      const expiresAt = readStoredExpiresAt();
+      writeSession(token, authenticatedUser, expiresAt);
       setUser(authenticatedUser);
       setStatus('authenticated');
+      scheduleExpiry(expiresAt);
     } catch {
-      clearSession();
-      setAccessToken(null);
-      setUser(null);
-      setStatus('unauthenticated');
+      expireSession();
     }
-  }, []);
+  }, [expireSession, scheduleExpiry]);
 
   useEffect(() => {
-    setUnauthorizedHandler(() => {
-      clearSession();
-      setAccessToken(null);
-      setUser(null);
-      setStatus('unauthenticated');
-    });
+    setUnauthorizedHandler(expireSession);
     void refresh();
-    return () => setUnauthorizedHandler(null);
-  }, [refresh]);
+    return () => {
+      clearExpiryTimer();
+      setUnauthorizedHandler(null);
+    };
+  }, [clearExpiryTimer, expireSession, refresh]);
 
-  const login = useCallback(async (email: string, password: string) => {
-    const response = await apiClient.post<LoginResponseWire>(
-      '/api/v1/auth/login',
-      { email, password },
-      { auth: false },
-    );
-    const session = mapLoginResponse(response);
-    setAccessToken(session.accessToken);
-    writeSession(session.accessToken, session.user);
-    setUser(session.user);
-    setStatus('authenticated');
-    return session.user;
-  }, []);
+  const login = useCallback(
+    async (email: string, password: string) => {
+      const response = await apiClient.post<LoginResponseWire>(
+        '/api/v1/auth/login',
+        { email, password },
+        { auth: false },
+      );
+      const session = mapLoginResponse(response);
+      const expiresAt =
+        session.expiresIn > 0 ? Date.now() + session.expiresIn * 1000 : null;
+      setAccessToken(session.accessToken);
+      writeSession(session.accessToken, session.user, expiresAt);
+      setUser(session.user);
+      setStatus('authenticated');
+      scheduleExpiry(expiresAt);
+      return session.user;
+    },
+    [scheduleExpiry],
+  );
 
   const logout = useCallback(() => {
-    clearSession();
-    setAccessToken(null);
-    setUser(null);
-    setStatus('unauthenticated');
-  }, []);
+    expireSession();
+  }, [expireSession]);
 
   const hasRole = useCallback(
     (roles: string[]) => {

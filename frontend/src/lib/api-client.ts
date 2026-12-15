@@ -6,6 +6,37 @@ const API_BASE_URL = configuredBaseUrl.replace(/\/+$/, '');
 let currentAccessToken: string | null = null;
 let unauthorizedHandler: (() => void) | null = null;
 
+export interface ValidationIssue {
+  loc: Array<string | number>;
+  msg: string;
+  type: string;
+}
+
+const SNAKE_TO_CAMEL_FIELD: Record<string, string> = {
+  license_plate: 'licensePlate',
+  vehicle_type: 'vehicleType',
+  seat_capacity: 'seatCapacity',
+  manufacture_year: 'manufactureYear',
+  fuel_consumption: 'fuelConsumption',
+  registration_expiry: 'registrationExpiry',
+  insurance_expiry: 'insuranceExpiry',
+  current_odometer: 'currentOdometer',
+  user_id: 'userId',
+  license_number: 'licenseNumber',
+  license_class: 'licenseClass',
+  license_expiry: 'licenseExpiry',
+  full_name: 'fullName',
+  loyalty_class: 'loyaltyTier',
+  customer_id: 'customerId',
+  pickup_address: 'pickupAddress',
+  departure_time: 'departureTime',
+  return_time: 'returnTime',
+  passenger_count: 'passengerCount',
+  requested_seat_capacity: 'requestedSeatCapacity',
+  quoted_price: 'quotedPrice',
+  confirmed_price: 'confirmedPrice',
+};
+
 export const setAccessToken = (token: string | null): void => {
   currentAccessToken = token && token.trim() ? token.trim() : null;
 };
@@ -16,34 +47,110 @@ export const setUnauthorizedHandler = (handler: (() => void) | null): void => {
 
 export const getAccessToken = (): string | null => currentAccessToken;
 
+const parseValidationIssues = (details: unknown): ValidationIssue[] => {
+  if (!Array.isArray(details)) return [];
+  return details
+    .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+    .map((item) => ({
+      loc: Array.isArray(item.loc)
+        ? item.loc.filter((part): part is string | number => typeof part === 'string' || typeof part === 'number')
+        : [],
+      msg: typeof item.msg === 'string' && item.msg.trim() ? item.msg.trim() : 'Dữ liệu không hợp lệ',
+      type: typeof item.type === 'string' ? item.type : 'validation_error',
+    }));
+};
+
+const toCamelCase = (key: string): string =>
+  SNAKE_TO_CAMEL_FIELD[key] ??
+  key.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase());
+
+const extractFieldErrors = (issues: ValidationIssue[]): Record<string, string> => {
+  const fieldErrors: Record<string, string> = {};
+  for (const issue of issues) {
+    const rawKey = issue.loc
+      .filter((part): part is string => typeof part === 'string' && part !== 'body' && part !== 'query' && part !== 'path')
+      .pop();
+    if (!rawKey) continue;
+    const camelKey = toCamelCase(rawKey);
+    if (!fieldErrors[rawKey]) {
+      fieldErrors[rawKey] = issue.msg;
+    }
+    if (!fieldErrors[camelKey]) {
+      fieldErrors[camelKey] = issue.msg;
+    }
+  }
+  return fieldErrors;
+};
+
 export class ApiError extends Error {
   readonly status: number;
   readonly details: unknown;
+  readonly validationIssues: ValidationIssue[];
+  readonly fieldErrors: Record<string, string>;
 
   constructor(message: string, status: number, details?: unknown) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.details = details;
+    this.validationIssues = parseValidationIssues(details);
+    this.fieldErrors = extractFieldErrors(this.validationIssues);
+  }
+
+  get isUnauthorized(): boolean {
+    return this.status === 401;
+  }
+
+  get isForbidden(): boolean {
+    return this.status === 403;
+  }
+
+  get isConflict(): boolean {
+    return this.status === 409;
+  }
+
+  get isValidationError(): boolean {
+    return this.status === 422;
   }
 }
+
+export const getErrorMessage = (err: unknown, fallback: string): string => {
+  if (err instanceof ApiError) {
+    if (err.isForbidden) {
+      return err.message && !err.message.startsWith('Request failed')
+        ? `Không đủ quyền thực hiện thao tác này (${err.message}).`
+        : 'Bạn không có quyền thực hiện thao tác này (HTTP 403).';
+    }
+    if (err.isConflict) {
+      return err.message && !err.message.startsWith('Request failed')
+        ? `Xung đột dữ liệu: ${err.message}`
+        : 'Dữ liệu đang bị xung đột hoặc đã tồn tại (HTTP 409).';
+    }
+    return err.message;
+  }
+  return err instanceof Error ? err.message : fallback;
+};
 
 interface ApiRequestOptions extends RequestInit {
   auth?: boolean;
 }
 
-const errorMessage = (details: unknown, fallback: string): string => {
-  if (typeof details === 'string' && details.trim()) return details;
-  if (Array.isArray(details)) {
-    const messages = details
-      .map((item) => {
-        if (!item || typeof item !== 'object') return null;
-        const message = (item as { msg?: unknown }).msg;
-        return typeof message === 'string' && message.trim() ? message : null;
+const errorMessage = (details: unknown, status: number, fallback: string): string => {
+  if (typeof details === 'string' && details.trim()) return details.trim();
+  const issues = parseValidationIssues(details);
+  if (issues.length > 0) {
+    return issues
+      .map((issue) => {
+        const field = issue.loc
+          .filter((part): part is string => typeof part === 'string' && part !== 'body')
+          .join('.');
+        return field ? `${field}: ${issue.msg}` : issue.msg;
       })
-      .filter((message): message is string => message !== null);
-    if (messages.length) return messages.join('; ');
+      .join('; ');
   }
+  if (status === 403) return 'Bạn không có quyền thực hiện thao tác này';
+  if (status === 409) return 'Dữ liệu bị xung đột hoặc đã tồn tại';
+  if (status === 422) return 'Dữ liệu đầu vào không hợp lệ';
   return fallback;
 };
 
@@ -81,10 +188,11 @@ export class ApiClient {
     }
 
     if (!response.ok) {
+      // Only HTTP 401 expires the session; 403/409/422 must preserve the active login.
       if (auth && response.status === 401) {
-      setAccessToken(null);
-      unauthorizedHandler?.();
-    }
+        setAccessToken(null);
+        unauthorizedHandler?.();
+      }
 
       const detail =
         payload && typeof payload === 'object' && 'detail' in payload
@@ -92,7 +200,7 @@ export class ApiClient {
           : null;
 
       throw new ApiError(
-        errorMessage(detail, `Request failed with status ${response.status}`),
+        errorMessage(detail, response.status, `Request failed with status ${response.status}`),
         response.status,
         detail,
       );
