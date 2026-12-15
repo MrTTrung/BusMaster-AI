@@ -195,7 +195,7 @@ class World:
             "booking_id": str(booking_id),
             "vehicle_id": str(vehicle_id),
             "driver_id": str(driver_id),
-            "status": f"T{_token()[:8]}",
+            "status": "PLANNED",
         }
         payload.update(overrides)
         return payload

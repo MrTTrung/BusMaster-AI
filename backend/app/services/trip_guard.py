@@ -1,0 +1,143 @@
+"""Shared Trip rules: allowed status values and vehicle/driver overlap guard.
+
+Every write path that creates a Trip or changes the time window, vehicle or
+driver of a Trip goes through this module (POST/PUT /trips, PUT /bookings when
+the booking already has trips, POST /ai/confirm). That makes the conflict rule
+the same everywhere and serialises concurrent writers on the same resource.
+
+Status values: the only documented set is the recommendation in DATABASE.md:502
+(also BUSINESS_DECISION_MATRIX.md §5.2). It is enforced here as the allowed
+value list. Transitions are NOT enforced: the matrix leaves the INCIDENT
+recovery path open, so no workflow is invented.
+
+Overlap rule (same as the TASK 17 availability rule, AGENTS.md §5):
+- A trip occupies its booking's departure_time .. return_time (departure only
+  when there is no return time). A schedule occupies start_time .. end_time.
+- Two windows overlap when a.start <= b.end and a.end >= b.start.
+- Rows whose status is CANCELLED do not occupy (used by schedules).
+- No buffer / rest gap is added: OPEN Q6 is not decided.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Iterable, Optional
+from uuid import UUID
+
+from fastapi import HTTPException, status as http_status
+from sqlalchemy import func, or_, text
+from sqlalchemy.orm import Session
+
+from app.models.booking import Booking
+from app.models.schedule import Schedule
+from app.models.trip import Trip
+from app.models.vehicle import Vehicle
+
+TRIP_STATUSES: tuple[str, ...] = ("PLANNED", "STARTED", "ARRIVED_PICKUP", "COMPLETED", "INCIDENT")
+INITIAL_TRIP_STATUS = "PLANNED"
+NON_OCCUPYING_STATUS = "CANCELLED"
+
+
+def normalize_trip_status(value: object) -> str:
+    """Return the canonical status or raise ValueError (pydantic turns it into 422)."""
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError("Status must not be empty")
+    normalized = value.strip().upper()
+    if normalized not in TRIP_STATUSES:
+        raise ValueError(f"Status must be one of: {', '.join(TRIP_STATUSES)}")
+    return normalized
+
+
+def lock_resources(db: Session, vehicle_ids: Iterable[UUID] = (), driver_ids: Iterable[UUID] = ()) -> None:
+    """Transaction-level advisory locks, released at commit/rollback.
+
+    Keys are sorted so every writer takes them in the same order (no deadlock).
+    """
+    keys = {f"vehicle:{v}" for v in vehicle_ids if v} | {f"driver:{d}" for d in driver_ids if d}
+    for key in sorted(keys):
+        db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": key})
+
+
+def booking_window(departure: datetime, return_time: Optional[datetime]) -> tuple[datetime, datetime]:
+    return departure, (return_time or departure)
+
+
+def find_conflicts(
+    db: Session,
+    *,
+    vehicle_id: Optional[UUID],
+    driver_id: Optional[UUID],
+    start: datetime,
+    end: datetime,
+    exclude_trip_ids: Iterable[UUID] = (),
+) -> list[str]:
+    """Human-readable descriptions of trips/schedules that overlap the window."""
+    exclude = [t for t in exclude_trip_ids if t]
+    resource_filters_trip = []
+    resource_filters_schedule = []
+    if vehicle_id:
+        resource_filters_trip.append(Trip.vehicle_id == vehicle_id)
+        resource_filters_schedule.append(Schedule.vehicle_id == vehicle_id)
+    if driver_id:
+        resource_filters_trip.append(Trip.driver_id == driver_id)
+        resource_filters_schedule.append(Schedule.driver_id == driver_id)
+    if not resource_filters_trip:
+        return []
+
+    trip_end = func.coalesce(Booking.return_time, Booking.departure_time)
+    trip_query = (
+        db.query(Trip.id, Trip.vehicle_id, Trip.driver_id, Booking.departure_time, trip_end, Vehicle.license_plate)
+        .join(Booking, Trip.booking_id == Booking.id)
+        .join(Vehicle, Trip.vehicle_id == Vehicle.id)
+        .filter(or_(*resource_filters_trip))
+        .filter(func.upper(Trip.status) != NON_OCCUPYING_STATUS)
+        .filter(Booking.departure_time <= end, trip_end >= start)
+    )
+    if exclude:
+        trip_query = trip_query.filter(Trip.id.notin_(exclude))
+
+    schedule_query = (
+        db.query(Schedule.id, Schedule.vehicle_id, Schedule.driver_id, Schedule.start_time, Schedule.end_time)
+        .filter(or_(*resource_filters_schedule))
+        .filter(func.upper(Schedule.status) != NON_OCCUPYING_STATUS)
+        .filter(Schedule.start_time <= end, Schedule.end_time >= start)
+    )
+
+    messages: list[str] = []
+    for trip_id, v_id, d_id, t_start, t_end, plate in trip_query.all():
+        who = _who(v_id == vehicle_id, d_id == driver_id, plate)
+        messages.append(f"{who} đã có chuyến {trip_id} từ {_fmt(t_start)} đến {_fmt(t_end)}")
+    for schedule_id, v_id, d_id, s_start, s_end in schedule_query.all():
+        who = _who(v_id == vehicle_id, d_id == driver_id, None)
+        messages.append(f"{who} đã có lịch {schedule_id} từ {_fmt(s_start)} đến {_fmt(s_end)}")
+    return messages
+
+
+def ensure_no_conflict(
+    db: Session,
+    *,
+    vehicle_id: Optional[UUID],
+    driver_id: Optional[UUID],
+    start: datetime,
+    end: datetime,
+    exclude_trip_ids: Iterable[UUID] = (),
+) -> None:
+    conflicts = find_conflicts(
+        db, vehicle_id=vehicle_id, driver_id=driver_id, start=start, end=end, exclude_trip_ids=exclude_trip_ids
+    )
+    if conflicts:
+        raise HTTPException(
+            status_code=http_status.HTTP_409_CONFLICT,
+            detail="Trùng giờ: " + "; ".join(conflicts),
+        )
+
+
+def _who(vehicle_match: bool, driver_match: bool, plate: Optional[str]) -> str:
+    vehicle_label = f"Xe {plate}" if plate else "Xe"
+    if vehicle_match and driver_match:
+        return f"{vehicle_label} và tài xế"
+    return vehicle_label if vehicle_match else "Tài xế"
+
+
+def _fmt(value: datetime) -> str:
+    return value.isoformat() if value else "?"

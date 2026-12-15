@@ -13,7 +13,6 @@ import { useToast } from '@/components/ui/toast';
 import { StatCard } from '@/components/domain/stat-card';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
-import { Input } from '@/components/ui/input';
 import { TRIP_STATUS_LABELS } from '@/lib/mock-data';
 import type { Trip, TripStatusType } from '@/lib/mock-data';
 import { formatDateTime, cn } from '@/lib/utils';
@@ -53,7 +52,7 @@ export const TripsPage: React.FC = () => {
   const [createOpen, setCreateOpen] = useState(false);
   const [stops, setStops] = useState<TripStop[]>([]);
   const [options, setOptions] = useState<{ bookings: Array<{ id: string }>; vehicles: Array<{ id: string; label: string }>; drivers: Array<{ id: string; label: string }> }>({ bookings: [], vehicles: [], drivers: [] });
-  const [createForm, setCreateForm] = useState({ bookingId: '', vehicleId: '', driverId: '', status: '' });
+  const [createForm, setCreateForm] = useState({ bookingId: '', vehicleId: '', driverId: '', status: 'PLANNED' });
 
   const loadData = useCallback(async () => {
     setIsLoading(true);
@@ -350,7 +349,9 @@ export const TripsPage: React.FC = () => {
               <option value="">Tài xế</option>
               {options.drivers.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
             </select>
-            <Input placeholder="Trạng thái do điều hành nhập" value={createForm.status} onChange={(e) => setCreateForm((f) => ({ ...f, status: e.target.value }))} />
+            <select aria-label="Trạng thái chuyến" className="w-full h-9 rounded-md border bg-background px-2 text-sm" value={createForm.status} onChange={(e) => setCreateForm((f) => ({ ...f, status: e.target.value }))}>
+              {Object.keys(TRIP_STATUS_LABELS).map((s) => <option key={s} value={s}>{TRIP_STATUS_LABELS[s]}</option>)}
+            </select>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setCreateOpen(false)}>Đóng</Button>

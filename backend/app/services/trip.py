@@ -9,6 +9,12 @@ from app.models.trip import Trip
 from app.models.user import User
 from app.repositories.trip import trip_repo
 from app.schemas.trip import TripCreate, TripUpdate
+from app.services.trip_guard import (
+    booking_window,
+    ensure_no_conflict,
+    lock_resources,
+    normalize_trip_status,
+)
 
 MANAGEMENT_ROLES = frozenset({"ADMIN", "STAFF"})
 VIEW_ROLES = frozenset({"ADMIN", "STAFF", "DRIVER"})
@@ -100,15 +106,27 @@ class TripService:
             trip_in.driver_id,
         )
 
-        # No conflict / overlap check is performed here. Schedule/occupancy
-        # windows and buffer rules are not implemented (OPEN Q6), so claiming
-        # conflict detection would be unsupported.
+        # Vehicle/driver overlap is checked under advisory locks shared with
+        # every other Trip writer (trip_guard). No buffer: OPEN Q6.
         obj_data = trip_in.model_dump()
-
+        booking = trip_repo.get_booking(db, trip_in.booking_id)
         try:
+            lock_resources(db, [trip_in.vehicle_id], [trip_in.driver_id])
+            start, end = booking_window(booking.departure_time, booking.return_time)
+            ensure_no_conflict(
+                db,
+                vehicle_id=trip_in.vehicle_id,
+                driver_id=trip_in.driver_id,
+                start=start,
+                end=end,
+            )
             return trip_repo.create(db, obj_data)
         except IntegrityError as exc:
+            db.rollback()
             raise self._integrity_error(exc) from exc
+        except Exception:
+            db.rollback()  # releases the advisory locks
+            raise
 
     def update(
         self,
@@ -136,9 +154,29 @@ class TripService:
         self._validate_updated_times(trip, obj_data)
 
         try:
+            if {"booking_id", "vehicle_id", "driver_id"} & obj_data.keys():
+                # The trip moves to another booking window or resource:
+                # re-check overlap for the resulting assignment.
+                vehicle_id = obj_data.get("vehicle_id", trip.vehicle_id)
+                driver_id = obj_data.get("driver_id", trip.driver_id)
+                booking = trip_repo.get_booking(db, obj_data.get("booking_id", trip.booking_id))
+                lock_resources(db, [vehicle_id], [driver_id])
+                start, end = booking_window(booking.departure_time, booking.return_time)
+                ensure_no_conflict(
+                    db,
+                    vehicle_id=vehicle_id,
+                    driver_id=driver_id,
+                    start=start,
+                    end=end,
+                    exclude_trip_ids=[trip.id],
+                )
             return trip_repo.update(db, trip, obj_data)
         except IntegrityError as exc:
+            db.rollback()
             raise self._integrity_error(exc) from exc
+        except Exception:
+            db.rollback()
+            raise
 
     def update_status(
         self,
@@ -156,19 +194,15 @@ class TripService:
                 detail="Trip not found",
             )
 
-        # Trip status values and transitions are not finalized by the
-        # business. Validate shape only; no invented list or workflow.
-        normalized = new_status.strip()
-        if not normalized:
+        # Allowed values are enforced (trip_guard.TRIP_STATUSES). Transitions
+        # are not: the business has not decided them (INCIDENT recovery open).
+        try:
+            normalized = normalize_trip_status(new_status)
+        except ValueError as exc:
             raise HTTPException(
-                status_code=http_status.HTTP_400_BAD_REQUEST,
-                detail="Status must not be empty",
-            )
-        if len(normalized) > 20:
-            raise HTTPException(
-                status_code=http_status.HTTP_400_BAD_REQUEST,
-                detail="Status must be at most 20 characters",
-            )
+                status_code=http_status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=str(exc),
+            ) from exc
 
         try:
             return trip_repo.update(db, trip, {"status": normalized})

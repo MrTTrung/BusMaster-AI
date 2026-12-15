@@ -277,7 +277,7 @@ def _trip_payload(booking, vehicle, driver, **overrides) -> dict:
         "booking_id": str(booking.id),
         "vehicle_id": str(vehicle.id),
         "driver_id": str(driver.id),
-        "status": f"T{_token()[:8]}",
+        "status": "PLANNED",
     }
     values.update(overrides)
     return values
@@ -294,11 +294,11 @@ def _stack(factory):
 
 def test_create_trip_as_staff(factory):
     staff, _, booking, vehicle, driver = _stack(factory)
-    status = f"T{_token()[:8]}"
+    status = "PLANNED"
 
     response = client.post(
         BASE,
-        json=_trip_payload(booking, vehicle, driver, status=status),
+        json=_trip_payload(booking, vehicle, driver, status=" planned "),
         headers=_headers(staff),
     )
     assert response.status_code == 201, response.text
@@ -397,6 +397,13 @@ def test_create_trip_validation(factory):
     assert (
         client.post(
             BASE, json=valid | {"status": "X" * 21}, headers=headers
+        ).status_code
+        == 422
+    )
+    # Only the allowed trip statuses are accepted (trip_guard.TRIP_STATUSES).
+    assert (
+        client.post(
+            BASE, json=valid | {"status": "READY"}, headers=headers
         ).status_code
         == 422
     )
@@ -794,14 +801,23 @@ def test_patch_status(factory):
     trip = factory["make_trip"](booking, vehicle, driver)
     headers = _headers(staff)
 
-    for status in ("READY", "  RUNNING  ", "DONE"):
+    for status in ("STARTED", "  arrived_pickup  ", "COMPLETED"):
         response = client.patch(
             f"{BASE}/{trip.id}/status",
             json={"status": status},
             headers=headers,
         )
         assert response.status_code == 200, response.text
-        assert response.json()["status"] == status.strip()
+        assert response.json()["status"] == status.strip().upper()
+
+    assert (
+        client.patch(
+            f"{BASE}/{trip.id}/status",
+            json={"status": "READY"},
+            headers=headers,
+        ).status_code
+        == 422
+    )
 
     assert (
         client.patch(
@@ -822,7 +838,7 @@ def test_patch_status(factory):
     assert (
         client.patch(
             f"{BASE}/{uuid.uuid4()}/status",
-            json={"status": "READY"},
+            json={"status": "PLANNED"},
             headers=headers,
         ).status_code
         == 404
@@ -830,7 +846,7 @@ def test_patch_status(factory):
     assert (
         client.patch(
             f"{BASE}/{trip.id}/status",
-            json={"status": "READY"},
+            json={"status": "PLANNED"},
             headers=_headers(customer_user),
         ).status_code
         == 403
@@ -838,14 +854,14 @@ def test_patch_status(factory):
     assert (
         client.patch(
             f"{BASE}/{trip.id}/status",
-            json={"status": "READY"},
+            json={"status": "PLANNED"},
             headers=_headers(driver.user),
         ).status_code
         == 403
     )
     assert (
         client.patch(
-            f"{BASE}/{trip.id}/status", json={"status": "READY"}
+            f"{BASE}/{trip.id}/status", json={"status": "PLANNED"}
         ).status_code
         == 401
     )

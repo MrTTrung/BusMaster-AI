@@ -1,0 +1,486 @@
+"""API tests for the TASK 17 AI assistant against the real development database.
+
+MOCK NOTICE: the LLM is replaced by an in-test fake (FakeLLM / failing LLM)
+through FastAPI dependency overrides. These tests check the backend rules
+(validation, availability, guard on model output, permissions, read-only
+parsing, confirmation, anti-duplicate) against the REAL development database.
+They do NOT prove the real Gemini API works; that needs a real AI_API_KEY call.
+/ai/confirm uses no LLM at all, so its tests are not mocked.
+"""
+
+import json
+import uuid
+from datetime import datetime, timedelta
+from decimal import Decimal
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import func
+
+from app.core.config import settings
+from app.core.security import create_access_token, hash_password
+from app.db.session import SessionLocal
+from app.main import app
+from app.models.booking import Booking
+from app.models.customer import Customer
+from app.models.driver import Driver
+from app.models.schedule import Schedule
+from app.models.trip import Trip
+from app.models.user import User
+from app.models.vehicle import Vehicle
+from app.services.ai.availability import VN_TZ
+from app.services.ai.llm import AIProviderError, LLMResult, get_llm_client
+
+client = TestClient(app)
+BASE = "/api/v1/ai"
+PLATE_PREFIX = "PYTAI"
+
+
+def _token() -> str:
+    return uuid.uuid4().hex[:8].upper()
+
+
+def _phone() -> str:
+    return f"09{uuid.uuid4().int % 100_000_000:08d}"
+
+
+def _headers(user: User) -> dict:
+    return {"Authorization": f"Bearer {create_access_token(user.id, user.role)}"}
+
+
+class FakeLLM:
+    """Plays both LLM roles. Picks the first test vehicle/driver it is offered."""
+
+    model = "fake-llm"
+
+    def __init__(self, extraction: dict):
+        self.extraction = extraction
+        self.calls: list[str] = []
+
+    def generate_json(self, system, prompt, schema):
+        if "vehicle_id" in schema["properties"]:
+            self.calls.append("recommend")
+            offered = json.loads(prompt)
+            vehicle = next((v for v in offered["xe_hop_le"] if v["bien_so"].startswith(PLATE_PREFIX)), None)
+            driver = next((d for d in offered["tai_xe_hop_le"] if d["ten"].startswith("Pytest AI")), None)
+            # Never stand in a pre-existing dev-DB vehicle/driver for a test-created one.
+            # A test that reaches this point without its own candidates is set up wrongly:
+            # fail loudly instead of leaking StopIteration through the endpoint.
+            assert vehicle is not None, "FakeLLM: no test-created (PYTAI) vehicle among the offered candidates"
+            assert driver is not None, "FakeLLM: no test-created (Pytest AI) driver among the offered candidates"
+            return LLMResult({"vehicle_id": vehicle["id"], "driver_id": driver["id"], "reasoning": "Xe vừa đủ chỗ."}, self.model)
+        self.calls.append("extract")
+        return LLMResult(self.extraction, self.model)
+
+
+@pytest.fixture
+def env():
+    db = SessionLocal()
+    created: dict[str, list] = {k: [] for k in ("users", "customers", "vehicles", "drivers", "bookings", "trips", "schedules")}
+    departure = (datetime.now(VN_TZ) + timedelta(days=30)).replace(hour=7, minute=0, second=0, microsecond=0)
+
+    def add(kind, obj):
+        db.add(obj)
+        db.commit()
+        db.refresh(obj)
+        created[kind].append(obj.id)
+        return obj
+
+    def user(role="STAFF", name=None):
+        t = _token()
+        return add("users", User(id=uuid.uuid4(), full_name=name or f"Pytest AI {role} {t}", email=f"pytest.ai.{t.lower()}@example.com",
+                                 phone=_phone(), password_hash=hash_password("Pytest-Passw0rd-123", rounds=4), role=role, is_active=True))
+
+    def vehicle(seats=29, status="AVAILABLE", **kw):
+        return add("vehicles", Vehicle(id=uuid.uuid4(), license_plate=f"{PLATE_PREFIX}{_token()}", vehicle_type="Coach", seat_capacity=seats,
+                                       brand="Pytest", model=None, manufacture_year=2024, fuel_consumption=Decimal("20"), status=status,
+                                       registration_expiry=kw.get("registration_expiry"), insurance_expiry=None,
+                                       current_odometer=Decimal("1"), is_active=True))
+
+    def driver(status="ACTIVE", license_days=365):
+        u = user("DRIVER", name=f"Pytest AI Driver {_token()}")
+        return add("drivers", Driver(id=uuid.uuid4(), user_id=u.id, license_number=f"PYTAI-{_token()}", license_class="E",
+                                     license_expiry=(departure + timedelta(days=license_days)).date(), status=status))
+
+    def customer(phone=None):
+        return add("customers", Customer(id=uuid.uuid4(), user_id=None, full_name=f"Pytest AI Customer {_token()}", phone=phone or _phone(),
+                                         email=None, loyalty_class=None, notes=None))
+
+    def trip(v, d, start, end, status="PLANNED"):
+        b = add("bookings", Booking(id=uuid.uuid4(), customer_id=customer().id, pickup_address="A", destination="B", departure_time=start,
+                                    return_time=end, passenger_count=10, requested_seat_capacity=29, status="PENDING"))
+        return add("trips", Trip(id=uuid.uuid4(), booking_id=b.id, vehicle_id=v.id, driver_id=d.id, status=status))
+
+    def schedule(v, d, start, end, status="DRAFT"):
+        return add("schedules", Schedule(id=uuid.uuid4(), vehicle_id=v.id, driver_id=d.id, start_time=start, end_time=end,
+                                         status=status, include_deadhead=False))
+
+    yield {"db": db, "departure": departure, "user": user, "vehicle": vehicle, "driver": driver,
+           "customer": customer, "trip": trip, "schedule": schedule}
+
+    app.dependency_overrides.pop(get_llm_client, None)
+    db.rollback()
+    # Rows written by /ai/confirm are found through the test vehicles/customers.
+    if created["vehicles"]:
+        db.query(Trip).filter(Trip.vehicle_id.in_(created["vehicles"])).delete(synchronize_session=False)
+    if created["customers"]:
+        booking_ids = [b for (b,) in db.query(Booking.id).filter(Booking.customer_id.in_(created["customers"]))]
+        if booking_ids:
+            db.query(Trip).filter(Trip.booking_id.in_(booking_ids)).delete(synchronize_session=False)
+            db.query(Booking).filter(Booking.id.in_(booking_ids)).delete(synchronize_session=False)
+    for model, key in ((Schedule, "schedules"), (Trip, "trips"), (Booking, "bookings"), (Customer, "customers"),
+                       (Driver, "drivers"), (Vehicle, "vehicles"), (User, "users")):
+        if created[key]:
+            db.query(model).filter(model.id.in_(created[key])).delete(synchronize_session=False)
+    db.commit()
+    db.close()
+
+
+def _extraction(departure: datetime, **overrides) -> dict:
+    """What the extraction model returns (Phase 2 format, Asia/Ho_Chi_Minh)."""
+    ret = departure + timedelta(hours=10)
+    data = {
+        "is_booking_request": True,
+        "clarification": None,
+        "clarification_questions": [],
+        "origin": "Thái Nguyên",
+        "destination": "Hà Nội",
+        "departure_date": departure.date().isoformat(),
+        "departure_time": departure.strftime("%H:%M"),
+        "return_date": ret.date().isoformat(),
+        "return_time": ret.strftime("%H:%M"),
+        "passenger_count": 25,
+        "vehicle_capacity": None,
+        "vehicle_class": None,
+        "customer_name": None,
+        "customer_phone": None,
+        "notes": None,
+    }
+    data.update(overrides)
+    return data
+
+
+def _ids(items):
+    return {str(i["id"]) for i in items}
+
+
+def test_parse_booking_applies_real_availability_and_writes_nothing(env):
+    dep = env["departure"]
+    staff = env["user"]("STAFF")
+    free = env["vehicle"](seats=29)
+    busy_trip = env["vehicle"](seats=45)
+    busy_schedule = env["vehicle"](seats=35)
+    small = env["vehicle"](seats=16)
+    maintenance = env["vehicle"](seats=45, status="MAINTENANCE")
+    cancelled_only = env["vehicle"](seats=45)
+    ok_driver = env["driver"]()
+    busy_driver = env["driver"]()
+    expired_driver = env["driver"](license_days=-1)
+    off_driver = env["driver"](status="OFF_DUTY")
+    other_driver = env["driver"]()
+    env["trip"](busy_trip, busy_driver, dep + timedelta(hours=2), dep + timedelta(hours=4))
+    env["schedule"](busy_schedule, other_driver, dep - timedelta(hours=1), dep + timedelta(hours=1))
+    env["trip"](cancelled_only, other_driver, dep, dep + timedelta(hours=3), status="CANCELLED")
+    known = env["customer"](phone="0987654321")
+
+    fake = FakeLLM(_extraction(dep, customer_phone="0987 654 321"))
+    app.dependency_overrides[get_llm_client] = lambda: fake
+    db = env["db"]
+    before = (db.query(func.count(Booking.id)).scalar(), db.query(func.count(Trip.id)).scalar(), db.query(func.count(Schedule.id)).scalar())
+
+    response = client.post(f"{BASE}/parse-booking", json={"text": "Tạo chuyến Thái Nguyên đi Hà Nội, 25 khách"}, headers=_headers(staff))
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["requires_confirmation"] is True
+    assert body["extracted"]["passenger_count"] == 25
+    assert body["extracted"]["origin"] == body["extracted"]["pickup_address"] == "Thái Nguyên"
+    assert body["extracted"]["departure_clock"] == "07:00"
+    assert datetime.fromisoformat(body["extracted"]["departure_time"]) == dep
+    assert body["extracted"]["customer_phone"] == "0987654321"
+    avail = body["availability"]
+    vehicle_ok = _ids(avail["vehicle_candidates"])
+    excluded_v = {e["id"]: e["reasons"] for e in avail["excluded_vehicles"]}
+    assert str(free.id) in vehicle_ok
+    assert str(cancelled_only.id) in vehicle_ok  # CANCELLED trips do not occupy
+    assert any("trùng giờ" in r for r in excluded_v[str(busy_trip.id)])
+    assert any("trùng giờ" in r for r in excluded_v[str(busy_schedule.id)])
+    assert any("16 chỗ" in r for r in excluded_v[str(small.id)])
+    assert any("MAINTENANCE" in r for r in excluded_v[str(maintenance.id)])
+    driver_ok = _ids(avail["driver_candidates"])
+    excluded_d = {e["id"]: e["reasons"] for e in avail["excluded_drivers"]}
+    assert str(ok_driver.id) in driver_ok
+    assert str(busy_driver.id) in excluded_d
+    assert any("Bằng lái hết hạn" in r for r in excluded_d[str(expired_driver.id)])
+    assert any("OFF_DUTY" in r for r in excluded_d[str(off_driver.id)])
+    rec = body["recommendation"]
+    assert rec["source"] == "ai"
+    assert rec["vehicle_id"] in vehicle_ok and rec["driver_id"] in driver_ok
+    assert [m["id"] for m in body["customer_matches"]] == [str(known.id)]
+    assert fake.calls == ["extract", "recommend"]
+
+    db.expire_all()
+    after = (db.query(func.count(Booking.id)).scalar(), db.query(func.count(Trip.id)).scalar(), db.query(func.count(Schedule.id)).scalar())
+    assert after == before  # the AI endpoint never writes
+
+
+def test_parse_booking_reports_missing_fields_without_availability(env):
+    staff = env["user"]("ADMIN")
+    fake = FakeLLM(_extraction(env["departure"], departure_date=None, departure_time=None, passenger_count=None,
+                               clarification_questions=["Đi một chiều hay khứ hồi?"]))
+    app.dependency_overrides[get_llm_client] = lambda: fake
+    body = client.post(f"{BASE}/parse-booking", json={"text": "Có khách muốn đi Hà Nội"}, headers=_headers(staff)).json()
+    assert body["availability"] is None and body["recommendation"] is None
+    for label in ("Ngày khởi hành", "Giờ khởi hành", "Số khách"):
+        assert label in body["missing_fields"]
+    assert "Khởi hành ngày nào?" in body["clarification_questions"]
+    assert "Đi một chiều hay khứ hồi?" in body["clarification_questions"]
+    assert fake.calls == ["extract"]
+
+
+def test_availability_endpoint_rechecks_without_llm(env):
+    dep = env["departure"]
+    staff = env["user"]("STAFF")
+    v = env["vehicle"](seats=45)
+    d = env["driver"]()
+    env["trip"](v, d, dep, dep + timedelta(hours=5))
+    # No get_llm_client override: the endpoint must not need the AI provider.
+    payload = {"departure_time": (dep + timedelta(hours=6)).isoformat(), "required_seats": 40}
+    body = client.post(f"{BASE}/availability", json=payload, headers=_headers(staff)).json()
+    assert str(v.id) in _ids(body["vehicle_candidates"])
+    payload["departure_time"] = (dep + timedelta(hours=1)).isoformat()
+    body = client.post(f"{BASE}/availability", json=payload, headers=_headers(staff)).json()
+    assert str(v.id) in {e["id"] for e in body["excluded_vehicles"]}
+
+
+def test_ai_endpoints_require_admin_or_staff(env):
+    driver_user = env["user"]("DRIVER")
+    app.dependency_overrides[get_llm_client] = lambda: FakeLLM(_extraction(env["departure"]))
+    assert client.post(f"{BASE}/parse-booking", json={"text": "Tạo chuyến đi Hà Nội"}).status_code == 401
+    assert client.post(f"{BASE}/parse-booking", json={"text": "Tạo chuyến đi Hà Nội"}, headers=_headers(driver_user)).status_code == 403
+    assert client.post(f"{BASE}/availability", json={"departure_time": env["departure"].isoformat(), "required_seats": 5},
+                       headers=_headers(driver_user)).status_code == 403
+
+
+def test_parse_booking_without_api_key_returns_503(env, monkeypatch):
+    staff = env["user"]("STAFF")
+    monkeypatch.setattr(settings, "AI_API_KEY", None)
+    response = client.post(f"{BASE}/parse-booking", json={"text": "Tạo chuyến đi Hà Nội"}, headers=_headers(staff))
+    assert response.status_code == 503
+    assert "AI_API_KEY" in response.json()["detail"]
+
+
+def test_parse_booking_validates_input(env):
+    staff = env["user"]("STAFF")
+    app.dependency_overrides[get_llm_client] = lambda: FakeLLM(_extraction(env["departure"]))
+    assert client.post(f"{BASE}/parse-booking", json={"text": "  "}, headers=_headers(staff)).status_code == 422
+    assert client.post(f"{BASE}/parse-booking", json={"text": "x" * 2001}, headers=_headers(staff)).status_code == 422
+
+
+# ---- Phase 2: draft edge cases (MOCK LLM, real DB) --------------------------
+
+def _counts(db):
+    db.expire_all()
+    return (db.query(func.count(Booking.id)).scalar(), db.query(func.count(Trip.id)).scalar(),
+            db.query(func.count(Schedule.id)).scalar())
+
+
+def _ours(items, ids):
+    return [i for i in items if i["id"] in {str(x) for x in ids}]
+
+
+def test_mock_parse_insufficient_seats_and_no_vehicle(env):
+    dep = env["departure"]
+    staff = env["user"]("STAFF")
+    small = env["vehicle"](seats=16)
+    maintenance = env["vehicle"](seats=45, status="MAINTENANCE")
+    env["driver"]()
+
+    # Decide skip BEFORE the LLM is involved. /ai/availability is read-only and calls no LLM;
+    # it uses the same window (departure .. +10h, see _extraction) and the same required
+    # seats (max(25 passengers, 16 requested) = 25) that parse-booking will use.
+    precheck = client.post(f"{BASE}/availability", headers=_headers(staff), json={
+        "departure_time": dep.isoformat(), "return_time": (dep + timedelta(hours=10)).isoformat(), "required_seats": 25,
+    })
+    assert precheck.status_code == 200, precheck.text
+    eligible = precheck.json()["vehicle_candidates"]
+    if eligible:
+        pytest.skip(f"Dev DB has {len(eligible)} pre-existing eligible vehicle(s) for this window; "
+                    "'no vehicle' path not reachable without touching real data")
+
+    fake = FakeLLM(_extraction(dep, passenger_count=25, vehicle_capacity=16))
+    app.dependency_overrides[get_llm_client] = lambda: fake
+    response = client.post(f"{BASE}/parse-booking", json={"text": "Xe 16 chỗ cho 25 khách đi Hà Nội"}, headers=_headers(staff))
+    assert response.status_code == 200, response.text
+    body = response.json()
+
+    assert "Xe 16 chỗ không đủ cho 25 khách." in body["warnings"]
+    excluded = {e["id"]: e["reasons"] for e in body["availability"]["excluded_vehicles"]}
+    assert any("Chỉ có 16 chỗ, cần 25" in r for r in excluded[str(small.id)])
+    assert any("MAINTENANCE" in r for r in excluded[str(maintenance.id)])
+    assert body["availability"]["vehicle_candidates"] == []
+    assert fake.calls == ["extract"]  # no candidate, so the recommendation model is never asked
+    assert body["recommendation"] is None
+    assert any(w.startswith("Không có xe phù hợp") for w in body["warnings"])
+
+
+def test_mock_parse_no_driver(env):
+    # Ten years ahead: every pre-existing driver licence in the dev DB has expired by then.
+    dep = env["departure"] + timedelta(days=3650)
+    staff = env["user"]("STAFF")
+    v = env["vehicle"](seats=45)
+    busy = env["driver"](license_days=3650 + 365)
+    off = env["driver"](status="OFF_DUTY", license_days=3650 + 365)
+    env["trip"](v, busy, dep - timedelta(hours=1), dep + timedelta(hours=1))
+    env["vehicle"](seats=29)
+    app.dependency_overrides[get_llm_client] = lambda: FakeLLM(_extraction(dep))
+    body = client.post(f"{BASE}/parse-booking", json={"text": "Tạo chuyến đi Hà Nội"}, headers=_headers(staff)).json()
+
+    excluded = {e["id"]: e["reasons"] for e in body["availability"]["excluded_drivers"]}
+    assert any("trùng giờ" in r for r in excluded[str(busy.id)])
+    assert any("OFF_DUTY" in r for r in excluded[str(off.id)])
+    if body["availability"]["driver_candidates"]:
+        pytest.skip("Dev DB has another eligible driver; 'no driver' path not reachable without touching real data")
+    assert body["recommendation"] is None
+    assert any(w.startswith("Không có tài xế phù hợp") for w in body["warnings"])
+
+
+@pytest.mark.parametrize("date_value,time_value", [("2026-02-30", "07:00"), (None, "25:00"), ("mai", "7h")])
+def test_mock_parse_invalid_date_or_time_skips_availability(env, date_value, time_value):
+    staff = env["user"]("STAFF")
+    raw = _extraction(env["departure"], departure_time=time_value)
+    if date_value:
+        raw["departure_date"] = date_value
+    app.dependency_overrides[get_llm_client] = lambda: FakeLLM(raw)
+    body = client.post(f"{BASE}/parse-booking", json={"text": "Tạo chuyến đi Hà Nội"}, headers=_headers(staff)).json()
+    assert body["extracted"]["departure_time"] is None
+    assert body["availability"] is None and body["recommendation"] is None
+    assert any("không hợp lệ" in w for w in body["warnings"])
+
+
+class FailingLLM:
+    """MOCK provider failure, raised the way GeminiClient raises it."""
+
+    model = "fake-failing"
+
+    def __init__(self, code: int, detail: str):
+        self.error = AIProviderError(detail, status_code=code)
+
+    def generate_json(self, system, prompt, schema):
+        raise self.error
+
+
+@pytest.mark.parametrize("code,detail", [
+    (504, "Gemini không phản hồi kịp (timeout)."),
+    (502, "AI_API_KEY không hợp lệ hoặc không có quyền dùng model."),
+    (429, "Đã vượt giới hạn request của Gemini."),
+    (503, "Gemini tạm thời không khả dụng."),
+])
+def test_mock_parse_gemini_errors_pass_through_and_write_nothing(env, code, detail):
+    staff = env["user"]("STAFF")
+    before = _counts(env["db"])
+    app.dependency_overrides[get_llm_client] = lambda: FailingLLM(code, detail)
+    response = client.post(f"{BASE}/parse-booking", json={"text": "Tạo chuyến đi Hà Nội"}, headers=_headers(staff))
+    assert response.status_code == code
+    assert response.json()["detail"] == detail
+    assert _counts(env["db"]) == before
+
+
+# ---- Phase 2: human confirmation (no LLM involved, real DB) -----------------
+
+def _confirm_payload(dep, customer, vehicle, driver, **overrides):
+    data = {
+        "customer_id": str(customer.id), "pickup_address": "Thái Nguyên", "destination": "Hà Nội",
+        "departure_time": dep.isoformat(), "return_time": (dep + timedelta(hours=10)).isoformat(),
+        "passenger_count": 25, "requested_seat_capacity": 25, "notes": "Pytest AI confirm",
+        "vehicle_id": str(vehicle.id), "driver_id": str(driver.id), "trip_status": "PLANNED",
+    }
+    data.update(overrides)
+    return data
+
+
+def test_confirm_creates_booking_and_trip_and_blocks_duplicates(env):
+    dep = env["departure"]
+    staff = env["user"]("STAFF")
+    v, d, c = env["vehicle"](seats=29), env["driver"](), env["customer"]()
+    payload = _confirm_payload(dep, c, v, d)
+    before = _counts(env["db"])
+
+    response = client.post(f"{BASE}/confirm", json=payload, headers=_headers(staff))
+    assert response.status_code == 201, response.text
+    body = response.json()
+    assert body["booking_status"] == "PENDING" and body["trip_status"] == "PLANNED"
+
+    db = env["db"]
+    db.expire_all()
+    booking = db.get(Booking, uuid.UUID(body["booking_id"]))
+    trip = db.get(Trip, uuid.UUID(body["trip_id"]))
+    assert booking is not None and trip is not None
+    assert booking.customer_id == c.id and booking.status == "PENDING"
+    assert booking.departure_time == dep and booking.return_time == dep + timedelta(hours=10)
+    assert booking.passenger_count == 25 and booking.pickup_address == "Thái Nguyên"
+    assert trip.booking_id == booking.id and trip.vehicle_id == v.id and trip.driver_id == d.id and trip.status == "PLANNED"
+    assert _counts(db) == (before[0] + 1, before[1] + 1, before[2])  # no Schedule is created
+
+    # Same request again (double click / resend): refused, nothing more written.
+    again = client.post(f"{BASE}/confirm", json=payload, headers=_headers(staff))
+    assert again.status_code == 409
+    assert "Đơn trùng" in again.json()["detail"]
+    # Same customer/route/time with different casing and other resources: still a duplicate.
+    v2, d2 = env["vehicle"](seats=29), env["driver"]()
+    variant = _confirm_payload(dep, c, v2, d2, pickup_address="  thái nguyên ", destination="HÀ NỘI")
+    assert client.post(f"{BASE}/confirm", json=variant, headers=_headers(staff)).status_code == 409
+    assert _counts(db) == (before[0] + 1, before[1] + 1, before[2])
+
+    # The vehicle and driver are now busy for another customer at an overlapping time.
+    other = _confirm_payload(dep + timedelta(hours=2), env["customer"](), v, d2)
+    response = client.post(f"{BASE}/confirm", json=other, headers=_headers(staff))
+    assert response.status_code == 409 and "trùng giờ" in response.json()["detail"]
+    assert _counts(db) == (before[0] + 1, before[1] + 1, before[2])
+
+
+def test_confirm_rechecks_and_writes_nothing_when_not_allowed(env):
+    dep = env["departure"]
+    staff = env["user"]("ADMIN")
+    v, d, c = env["vehicle"](seats=29), env["driver"](), env["customer"]()
+    small = env["vehicle"](seats=16)
+    maintenance = env["vehicle"](seats=45, status="MAINTENANCE")
+    off = env["driver"](status="OFF_DUTY")
+    expired = env["driver"](license_days=-1)
+    db = env["db"]
+    before = _counts(db)
+
+    cases = [
+        (_confirm_payload(dep, c, small, d), 409, "16 chỗ"),
+        (_confirm_payload(dep, c, maintenance, d), 409, "MAINTENANCE"),
+        (_confirm_payload(dep, c, v, off), 409, "OFF_DUTY"),
+        (_confirm_payload(dep, c, v, expired), 409, "Bằng lái hết hạn"),
+        (_confirm_payload(dep, c, v, d, customer_id=str(uuid.uuid4())), 404, "Customer"),
+        (_confirm_payload(dep, c, v, d, vehicle_id=str(uuid.uuid4())), 404, "Vehicle"),
+        (_confirm_payload(dep, c, v, d, driver_id=str(uuid.uuid4())), 404, "Driver"),
+    ]
+    for payload, code, text in cases:
+        response = client.post(f"{BASE}/confirm", json=payload, headers=_headers(staff))
+        assert response.status_code == code, (text, response.text)
+        assert text in str(response.json()["detail"])
+
+    invalid = [
+        _confirm_payload(dep, c, v, d, return_time=(dep - timedelta(hours=1)).isoformat()),
+        _confirm_payload(dep, c, v, d, passenger_count=0),
+        _confirm_payload(dep, c, v, d, trip_status=""),
+        _confirm_payload(dep, c, v, d, price="1000"),  # unknown fields are refused
+    ]
+    for payload in invalid:
+        assert client.post(f"{BASE}/confirm", json=payload, headers=_headers(staff)).status_code == 422
+    assert _counts(db) == before
+
+
+def test_confirm_requires_admin_or_staff(env):
+    dep = env["departure"]
+    v, d, c = env["vehicle"](seats=29), env["driver"](), env["customer"]()
+    payload = _confirm_payload(dep, c, v, d)
+    before = _counts(env["db"])
+    assert client.post(f"{BASE}/confirm", json=payload).status_code == 401
+    assert client.post(f"{BASE}/confirm", json=payload, headers=_headers(env["user"]("DRIVER"))).status_code == 403
+    assert client.post(f"{BASE}/confirm", json=payload, headers=_headers(env["user"]("CUSTOMER"))).status_code in (403, 422)
+    assert _counts(env["db"]) == before

@@ -3,13 +3,21 @@ from typing import Optional
 from uuid import UUID
 
 from fastapi import HTTPException, status as http_status
+from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models.booking import Booking
+from app.models.trip import Trip
 from app.models.user import User
 from app.repositories.booking import booking_repo
 from app.schemas.booking import BookingCreate, BookingUpdate
+from app.services.trip_guard import (
+    NON_OCCUPYING_STATUS,
+    booking_window,
+    ensure_no_conflict,
+    lock_resources,
+)
 
 INITIAL_BOOKING_STATUS = "PENDING"
 MANAGEMENT_ROLES = frozenset({"ADMIN", "STAFF"})
@@ -156,9 +164,41 @@ class BookingService:
         self._validate_updated_times(booking, obj_data)
 
         try:
+            if {"departure_time", "return_time"} & obj_data.keys():
+                self._ensure_trips_still_fit(db, booking, obj_data)
             return booking_repo.update(db, booking, obj_data)
         except IntegrityError as exc:
+            db.rollback()
             raise self._integrity_error(exc) from exc
+        except Exception:
+            db.rollback()  # releases advisory locks taken by the trip guard
+            raise
+
+    @staticmethod
+    def _ensure_trips_still_fit(db: Session, booking: Booking, changes: dict) -> None:
+        """A new time window must not make this booking's trips overlap others."""
+        trips = (
+            db.query(Trip)
+            .filter(Trip.booking_id == booking.id)
+            .filter(func.upper(Trip.status) != NON_OCCUPYING_STATUS)
+            .all()
+        )
+        if not trips:
+            return
+        departure = changes.get("departure_time", booking.departure_time)
+        return_time = changes["return_time"] if "return_time" in changes else booking.return_time
+        start, end = booking_window(departure, return_time)
+        lock_resources(db, [t.vehicle_id for t in trips], [t.driver_id for t in trips])
+        own_trip_ids = [t.id for t in trips]
+        for trip in trips:
+            ensure_no_conflict(
+                db,
+                vehicle_id=trip.vehicle_id,
+                driver_id=trip.driver_id,
+                start=start,
+                end=end,
+                exclude_trip_ids=own_trip_ids,
+            )
 
     def update_status(
         self,

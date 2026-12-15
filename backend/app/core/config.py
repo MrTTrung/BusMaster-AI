@@ -39,6 +39,15 @@ class Settings(BaseSettings):
 
     BACKEND_CORS_ORIGINS: List[str] = DEFAULT_DEV_CORS_ORIGINS
 
+    # AI assistant (TASK 17). Provider chosen by the project owner: Google Gemini.
+    # The key is read from the environment only; it is never logged or returned.
+    # When AI_API_KEY is empty the AI endpoints answer 503 instead of faking output.
+    AI_PROVIDER: str = "gemini"
+    AI_API_KEY: Optional[str] = None
+    AI_MODEL: str = "gemini-2.5-flash"
+    AI_API_BASE_URL: str = "https://generativelanguage.googleapis.com/v1beta"
+    AI_TIMEOUT_SECONDS: float = 45.0
+
     @field_validator("SECRET_KEY")
     @classmethod
     def validate_secret_key(cls, value: str) -> str:

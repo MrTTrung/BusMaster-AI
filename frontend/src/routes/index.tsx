@@ -21,6 +21,7 @@ import { FinancePage } from '@/pages/admin/FinancePage';
 import { OperationsPage } from '@/pages/admin/OperationsPage';
 import { CustomersPage } from '@/pages/admin/CustomersPage';
 import { DeferredPage } from '@/pages/admin/DeferredPage';
+import { AIAssistantPage } from '@/pages/admin/AIAssistantPage';
 
 // Driver Pages
 import { DriverTripsPage } from '@/pages/driver/DriverTripsPage';
@@ -62,7 +63,7 @@ export const router = createBrowserRouter([
       { path: 'finance', element: <FinancePage /> },
       { path: 'operations', element: <OperationsPage /> },
       { path: 'customers', element: <CustomersPage /> },
-      { path: 'ai-assistant', element: <DeferredPage title="Trợ lý AI" /> },
+      { path: 'ai-assistant', element: <AIAssistantPage /> },
       { path: 'reports', element: <DeferredPage title="Báo cáo" /> },
       { path: 'users', element: <DeferredPage title="Tài khoản và phân quyền" /> },
     ],

@@ -5,14 +5,14 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.services.trip_guard import normalize_trip_status
+
 
 def _normalize_status(value: Optional[str]) -> Optional[str]:
     if value is None or not isinstance(value, str):
         return value
-    normalized = value.strip()
-    if not normalized:
-        raise ValueError("Status must not be empty")
-    return normalized
+    # Allowed values come from the shared Trip rules (trip_guard.TRIP_STATUSES).
+    return normalize_trip_status(value)
 
 
 def _validate_trip_times(
@@ -36,8 +36,7 @@ class TripCreate(BaseModel):
     booking_id: UUID
     vehicle_id: UUID
     driver_id: UUID
-    # Trip status values are unresolved (DATABASE.md §9). No default or
-    # allowed-value list is invented; the caller supplies the status string.
+    # Allowed values: trip_guard.TRIP_STATUSES (DATABASE.md:502 recommendation).
     status: str = Field(..., min_length=1, max_length=20)
     actual_start: Optional[datetime] = None
     actual_end: Optional[datetime] = None
@@ -81,8 +80,8 @@ class TripUpdate(BaseModel):
 class TripStatusUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    # No allowed values or transition rules are enforced because trip
-    # statuses are not finalized by the business (DATABASE.md §9).
+    # Allowed values are enforced (trip_guard.TRIP_STATUSES); transitions are
+    # not, because the business has not decided them (INCIDENT recovery open).
     status: str = Field(..., min_length=1, max_length=20)
 
     @field_validator("status", mode="before")
