@@ -152,8 +152,11 @@ class BookingResponse(BaseModel):
     return_time: Optional[datetime] = None
     passenger_count: int
     requested_seat_capacity: int
-    quoted_price: Optional[float] = None
-    confirmed_price: Optional[float] = None
+    # Money is returned as a Decimal string ("1234567.89"), the same as
+    # payments and refunds, so no float rounding reaches the client
+    # (TASK 18 BUG-05).
+    quoted_price: Optional[Decimal] = None
+    confirmed_price: Optional[Decimal] = None
     status: str
     notes: Optional[str] = None
     created_at: datetime

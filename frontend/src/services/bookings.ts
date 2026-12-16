@@ -14,8 +14,9 @@ export interface BookingWire {
   return_time?: string | null;
   passenger_count: number;
   requested_seat_capacity: number;
-  quoted_price?: number | null;
-  confirmed_price?: number | null;
+  // Decimal strings such as "1234567.89" (never floats).
+  quoted_price?: string | null;
+  confirmed_price?: string | null;
   status: string;
   notes?: string | null;
   created_at?: string;
@@ -32,8 +33,9 @@ export interface BookingCreateInput {
   returnTime?: string | null;
   passengerCount: number;
   requestedSeatCapacity: number;
-  quotedPrice?: number | null;
-  confirmedPrice?: number | null;
+  // Decimal strings, sent as typed so no float rounding reaches the API.
+  quotedPrice?: string | null;
+  confirmedPrice?: string | null;
   notes?: string | null;
 }
 
@@ -46,8 +48,9 @@ export interface BookingUpdateInput {
   returnTime?: string | null;
   passengerCount?: number;
   requestedSeatCapacity?: number;
-  quotedPrice?: number | null;
-  confirmedPrice?: number | null;
+  // Decimal strings, sent as typed so no float rounding reaches the API.
+  quotedPrice?: string | null;
+  confirmedPrice?: string | null;
   notes?: string | null;
 }
 
@@ -59,8 +62,8 @@ export interface BookingCreateWire {
   return_time?: string;
   passenger_count: number;
   requested_seat_capacity: number;
-  quoted_price?: number;
-  confirmed_price?: number;
+  quoted_price?: string;
+  confirmed_price?: string;
   notes?: string;
 }
 
@@ -71,8 +74,8 @@ export interface BookingUpdateWire {
   return_time?: string | null;
   passenger_count?: number;
   requested_seat_capacity?: number;
-  quoted_price?: number | null;
-  confirmed_price?: number | null;
+  quoted_price?: string | null;
+  confirmed_price?: string | null;
   notes?: string | null;
 }
 
@@ -114,8 +117,8 @@ export const mapBookingCreate = (input: BookingCreateInput): BookingCreateWire =
   };
   if (input.customerId) wire.customer_id = input.customerId;
   if (input.returnTime) wire.return_time = input.returnTime;
-  if (input.quotedPrice !== undefined && input.quotedPrice !== null) wire.quoted_price = Number(input.quotedPrice);
-  if (input.confirmedPrice !== undefined && input.confirmedPrice !== null) wire.confirmed_price = Number(input.confirmedPrice);
+  if (input.quotedPrice !== undefined && input.quotedPrice !== null) wire.quoted_price = input.quotedPrice;
+  if (input.confirmedPrice !== undefined && input.confirmedPrice !== null) wire.confirmed_price = input.confirmedPrice;
   const notes = textOrNull(input.notes);
   if (notes) wire.notes = notes;
   return wire;
@@ -129,8 +132,8 @@ export const mapBookingUpdate = (input: BookingUpdateInput): BookingUpdateWire =
   if (input.returnTime !== undefined) wire.return_time = input.returnTime || null;
   if (input.passengerCount !== undefined) wire.passenger_count = Number(input.passengerCount);
   if (input.requestedSeatCapacity !== undefined) wire.requested_seat_capacity = Number(input.requestedSeatCapacity);
-  if (input.quotedPrice !== undefined) wire.quoted_price = input.quotedPrice === null ? null : Number(input.quotedPrice);
-  if (input.confirmedPrice !== undefined) wire.confirmed_price = input.confirmedPrice === null ? null : Number(input.confirmedPrice);
+  if (input.quotedPrice !== undefined) wire.quoted_price = input.quotedPrice;
+  if (input.confirmedPrice !== undefined) wire.confirmed_price = input.confirmedPrice;
   if (input.notes !== undefined) wire.notes = textOrNull(input.notes);
   return wire;
 };

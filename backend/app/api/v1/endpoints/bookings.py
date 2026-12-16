@@ -38,16 +38,8 @@ def _booking_response(booking: Booking) -> BookingResponse:
         return_time=booking.return_time,
         passenger_count=booking.passenger_count,
         requested_seat_capacity=booking.requested_seat_capacity,
-        quoted_price=(
-            float(booking.quoted_price)
-            if booking.quoted_price is not None
-            else None
-        ),
-        confirmed_price=(
-            float(booking.confirmed_price)
-            if booking.confirmed_price is not None
-            else None
-        ),
+        quoted_price=booking.quoted_price,
+        confirmed_price=booking.confirmed_price,
         status=booking.status,
         notes=booking.notes,
         created_at=booking.created_at,

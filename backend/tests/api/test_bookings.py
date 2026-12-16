@@ -196,7 +196,7 @@ def test_staff_can_create_for_customer(factory):
     assert response.status_code == 201, response.text
     body = response.json()
     assert body["customer_id"] == str(customer.id)
-    assert body["quoted_price"] == 5000000.0
+    assert body["quoted_price"] == "5000000.00"
     assert body["confirmed_price"] is None
 
 
@@ -457,8 +457,8 @@ def test_update_booking_staff(factory):
     assert body["destination"] == "Updated Destination"
     assert body["passenger_count"] == 25
     assert body["requested_seat_capacity"] == 35
-    assert body["quoted_price"] == 6000000.0
-    assert body["confirmed_price"] == 5800000.0
+    assert body["quoted_price"] == "6000000.00"
+    assert body["confirmed_price"] == "5800000.00"
     assert body["notes"] == "updated notes"
     assert body["status"] == "PENDING"
 
@@ -616,3 +616,60 @@ def test_existing_internal_endpoints_require_staff_auth(factory):
     for path in ("/api/v1/vehicles/", "/api/v1/drivers", "/api/v1/customers"):
         assert client.get(path).status_code == 401, path
         assert client.get(path, headers=headers).status_code == 200, path
+
+
+def test_booking_prices_are_exact_decimal_strings(factory, db):
+    """TASK 18 BUG-05: prices leave the API as Decimal strings, never floats."""
+    from decimal import Decimal
+
+    staff = factory["make_user"]("STAFF")
+    customer = factory["make_customer"]()
+    headers = _headers(staff)
+
+    created = client.post(
+        BASE,
+        json=_payload(
+            customer_id=str(customer.id),
+            quoted_price="1234567.89",
+            confirmed_price="1234567.89",
+        ),
+        headers=headers,
+    )
+    assert created.status_code == 201, created.text
+    body = created.json()
+    assert body["quoted_price"] == "1234567.89"
+    assert body["confirmed_price"] == "1234567.89"
+    assert isinstance(body["quoted_price"], str)
+    booking_id = body["id"]
+
+    detail = client.get(f"{BASE}/{booking_id}", headers=headers).json()
+    assert detail["quoted_price"] == "1234567.89"
+    assert detail["confirmed_price"] == "1234567.89"
+
+    listed = client.get(
+        BASE, params={"search": customer.full_name, "limit": 1000}, headers=headers
+    ).json()["items"]
+    row = next(item for item in listed if item["id"] == booking_id)
+    assert row["quoted_price"] == "1234567.89"
+    assert row["confirmed_price"] == "1234567.89"
+
+    # Largest value the column allows (numeric(12,2)) keeps every digit.
+    updated = client.put(
+        f"{BASE}/{booking_id}",
+        json={"quoted_price": "9999999999.99", "confirmed_price": None},
+        headers=headers,
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["quoted_price"] == "9999999999.99"
+    assert updated.json()["confirmed_price"] is None
+
+    status_changed = client.patch(
+        f"{BASE}/{booking_id}/status", json={"status": "QUOTED"}, headers=headers
+    )
+    assert status_changed.status_code == 200, status_changed.text
+    assert status_changed.json()["quoted_price"] == "9999999999.99"
+
+    stored = db.get(Booking, uuid.UUID(booking_id))
+    db.refresh(stored)
+    assert stored.quoted_price == Decimal("9999999999.99")
+    assert stored.confirmed_price is None

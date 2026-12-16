@@ -174,7 +174,7 @@ There is **no** `code` field, no error envelope, and no machine-readable error i
 
 | Field group | JSON type | Notes |
 | --- | --- | --- |
-| Booking `quoted_price`, `confirmed_price` | number or null | Serialized as JSON number |
+| Booking `quoted_price`, `confirmed_price` | string or null | `Decimal` serialized as string (e.g. `"1234567.89"`) since TASK 18 BUG-05; requests accept a string or number |
 | Payment `amount`, `refunded_amount`, `committed_refund_amount`, `remaining_refundable_amount` | string | `Decimal` serialized as string |
 | Refund `amount` | string | `Decimal` serialized as string |
 | Maintenance `odometer`, `cost` | string or null | `Decimal` serialized as string |
@@ -526,8 +526,8 @@ No total spend, debt, trip count, or booking history is returned.
 | `return_time` | datetime/null | `returnTime` | Nullable |
 | `passenger_count` | int | `passengerCount` | — |
 | `requested_seat_capacity` | int | `requestedSeatCapacity` | — |
-| `quoted_price` | number/null | `quotedPrice` | JSON number |
-| `confirmed_price` | number/null | `confirmedPrice` | JSON number |
+| `quoted_price` | string/null | `quotedPrice` | Decimal string; kept as a string in the frontend |
+| `confirmed_price` | string/null | `confirmedPrice` | Decimal string; kept as a string in the frontend |
 | `status` | string | `status` | Free-form |
 | `notes` | string/null | `notes` | — |
 | `created_at`, `updated_at` | datetime | `createdAt` | — |

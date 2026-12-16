@@ -16,7 +16,7 @@ import { BookingStatusBadge } from '@/components/domain/booking-status-badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { formatVND, formatDateTime, cn, businessInputToIso, isoToBusinessInput } from '@/lib/utils';
+import { formatMoney, formatDateTime, cn, businessInputToIso, isoToBusinessInput } from '@/lib/utils';
 import { ApiError, getErrorMessage } from '@/lib/api-client';
 import type { Booking } from '@/types';
 import { bookingService, type BookingUpdateInput } from '@/services/bookings';
@@ -65,11 +65,17 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 // Backend: Decimal, >= 0, max 12 digits with at most 2 decimals.
 const PRICE_PATTERN = /^\d{1,10}(\.\d{1,2})?$/;
-const parsePrice = (value: string): number | null | 'invalid' => {
+// Prices stay Decimal strings end to end: never converted to a JS number.
+const parsePrice = (value: string): string | null | 'invalid' => {
   const v = value.trim();
   if (!v) return null;
-  return PRICE_PATTERN.test(v) ? Number(v) : 'invalid';
+  return PRICE_PATTERN.test(v) ? v : 'invalid';
 };
+// Compares two money strings by value without floats ("5", "5.0", "5.00").
+const moneyKey = (value: string | null): string | null =>
+  value === null
+    ? null
+    : value.replace(/^0+(?=\d)/, '').replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '');
 const parsePositiveInt = (value: string): number | null => {
   const v = value.trim();
   return /^\d+$/.test(v) && Number(v) >= 1 ? Number(v) : null;
@@ -77,7 +83,7 @@ const parsePositiveInt = (value: string): number | null => {
 
 // The API has no booking code; a shortened id is shown and labelled as an id.
 const shortId = (id: string) => id.slice(0, 8);
-const priceText = (value: number | null) => (value === null ? '—' : formatVND(value));
+const priceText = (value: string | null) => (value === null ? '—' : formatMoney(value));
 
 export const BookingsPage: React.FC = () => {
   // Route is ADMIN/STAFF only. Backend: both may list, view, create, update
@@ -273,8 +279,8 @@ export const BookingsPage: React.FC = () => {
       returnTime: isoToBusinessInput(b.returnTime),
       passengerCount: String(b.passengerCount),
       requestedSeatCapacity: String(b.requestedSeatCapacity),
-      quotedPrice: b.quotedPrice === null ? '' : String(b.quotedPrice),
-      confirmedPrice: b.confirmedPrice === null ? '' : String(b.confirmedPrice),
+      quotedPrice: b.quotedPrice ?? '',
+      confirmedPrice: b.confirmedPrice ?? '',
       notes: b.notes ?? '',
     });
     setErrors({});
@@ -320,8 +326,8 @@ export const BookingsPage: React.FC = () => {
     const pickup = form.pickupAddress.trim();
     const destination = form.destination.trim();
     const notes = form.notes.trim() || null;
-    const quoted = parsePrice(form.quotedPrice) as number | null;
-    const confirmed = parsePrice(form.confirmedPrice) as number | null;
+    const quoted = parsePrice(form.quotedPrice) as string | null;
+    const confirmed = parsePrice(form.confirmedPrice) as string | null;
     if (pickup !== b.pickupAddress) c.pickupAddress = pickup;
     if (destination !== b.destination) c.destination = destination;
     if (form.departureTime !== isoToBusinessInput(b.departureTime)) {
@@ -332,8 +338,8 @@ export const BookingsPage: React.FC = () => {
     }
     if (Number(form.passengerCount) !== b.passengerCount) c.passengerCount = Number(form.passengerCount);
     if (Number(form.requestedSeatCapacity) !== b.requestedSeatCapacity) c.requestedSeatCapacity = Number(form.requestedSeatCapacity);
-    if (quoted !== b.quotedPrice) c.quotedPrice = quoted;
-    if (confirmed !== b.confirmedPrice) c.confirmedPrice = confirmed;
+    if (moneyKey(quoted) !== moneyKey(b.quotedPrice)) c.quotedPrice = quoted;
+    if (moneyKey(confirmed) !== moneyKey(b.confirmedPrice)) c.confirmedPrice = confirmed;
     if (notes !== b.notes) c.notes = notes;
     return c;
   };
@@ -361,8 +367,8 @@ export const BookingsPage: React.FC = () => {
           returnTime: form.returnTime ? businessInputToIso(form.returnTime) : null,
           passengerCount: Number(form.passengerCount),
           requestedSeatCapacity: Number(form.requestedSeatCapacity),
-          quotedPrice: parsePrice(form.quotedPrice) as number | null,
-          confirmedPrice: parsePrice(form.confirmedPrice) as number | null,
+          quotedPrice: parsePrice(form.quotedPrice) as string | null,
+          confirmedPrice: parsePrice(form.confirmedPrice) as string | null,
           notes: form.notes,
         });
         toast('success', `Đã tạo đơn #${shortId(created.id)} (trạng thái ${created.status})`);

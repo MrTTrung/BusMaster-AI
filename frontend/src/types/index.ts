@@ -70,8 +70,9 @@ export interface Booking {
   returnTime: string | null;
   passengerCount: number;
   requestedSeatCapacity: number;
-  quotedPrice: number | null;
-  confirmedPrice: number | null;
+  // Decimal strings from the API ("1234567.89"); format with formatMoney.
+  quotedPrice: string | null;
+  confirmedPrice: string | null;
   status: string;
   notes: string | null;
   createdAt: string;
