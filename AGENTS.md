@@ -79,3 +79,22 @@ Do not let both IDEs edit the same files simultaneously.
 - Do not overwrite another agent's unfinished work.
 - Coordinate API contracts before integration.
 - Report changed files after each task.
+
+## 8. Code Navigation with Graphify (token efficiency)
+- A code knowledge graph is kept outside the repo at
+  `%USERPROFILE%\.graphify\ai-smart-bus\graphify-out\` (AST only, no LLM).
+  Run it as `python -I -m graphify` from `%USERPROFILE%\.graphify-venv`
+  (`graphify.exe` is blocked on this machine); set `GRAPHIFY_OUT` or pass `--graph`.
+- Before searching or reading many files, query the graph first:
+  `def`, `callers`, `affected`, `importers`, `outline`; `query --budget 600` for broad questions.
+- Read only the files and line ranges the graph points to.
+- Verify graph results in the real source before editing. Do not fully trust
+  `INFERRED` or `AMBIGUOUS` edges, or paths through hubs such as `User`.
+- The graph misses calls made through module-level service instances
+  (e.g. `refund_service.update_status`): confirm with a scoped grep.
+- Frontend ↔ backend calls go over HTTP and are not in the graph: check
+  `docs/API_INTEGRATION_CONTRACT.md` and the endpoint files by hand.
+- At session start compare "Built from commit" in GRAPH_REPORT.md with `git rev-parse HEAD`;
+  after code changes refresh with
+  `extract . --code-only --exclude .agent --exclude .agents --exclude docs/audit --out <graph dir>`.
+- Never load `graph.json` into context. Details: `docs/graphify/`.
