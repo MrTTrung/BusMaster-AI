@@ -1183,14 +1183,34 @@ def test_trip_creation_and_driver_scoping(world):
 
 def test_trip_creation_rejects_unknown_links_without_partial_rows(world):
     stack = world.stack(with_trip=False)
-    marker = f"T{_token()[:8]}"
+    # TASK 17 restricted trip status to trip_guard.TRIP_STATUSES, so a random
+    # marker status is now rejected (422) before the links are checked. Leaks
+    # are detected by counting the booking's trips instead.
+    def trips_of_booking():
+        return (
+            world.db.query(Trip)
+            .filter(Trip.booking_id == uuid.UUID(stack.booking["id"]))
+            .count()
+        )
+
+    before = trips_of_booking()
+    unknown_status = client.post(
+        f"{API}/trips",
+        json=world.trip_payload(
+            stack.booking["id"],
+            stack.vehicle["id"],
+            stack.driver["id"],
+            status=f"T{_token()[:8]}",
+        ),
+        headers=stack.staff["headers"],
+    )
+    assert unknown_status.status_code == 422, unknown_status.text
 
     for field in ("booking_id", "vehicle_id", "driver_id"):
         payload = world.trip_payload(
             stack.booking["id"],
             stack.vehicle["id"],
             stack.driver["id"],
-            status=marker,
         )
         payload[field] = str(uuid.uuid4())
         response = client.post(
@@ -1202,8 +1222,8 @@ def test_trip_creation_rejects_unknown_links_without_partial_rows(world):
             f"{field}: {response.text}"
         )
 
-    leaked = world.db.query(Trip).filter(Trip.status == marker).count()
-    assert leaked == 0
+    world.db.expire_all()
+    assert trips_of_booking() == before
 
     missing_status = client.post(
         f"{API}/trips",
@@ -1260,13 +1280,22 @@ def test_trip_update_and_status_validation(world):
     )
     assert invalid_window.status_code == 422, invalid_window.text
 
-    in_progress = client.patch(
+    # TASK 17: status must be one of trip_guard.TRIP_STATUSES; the former
+    # free-form value IN_PROGRESS is now rejected and STARTED is used.
+    legacy = client.patch(
         f"{API}/trips/{trip['id']}/status",
         json={"status": "IN_PROGRESS"},
         headers=stack.staff["headers"],
     )
+    assert legacy.status_code == 422, legacy.text
+
+    in_progress = client.patch(
+        f"{API}/trips/{trip['id']}/status",
+        json={"status": "STARTED"},
+        headers=stack.staff["headers"],
+    )
     assert in_progress.status_code == 200, in_progress.text
-    assert in_progress.json()["status"] == "IN_PROGRESS"
+    assert in_progress.json()["status"] == "STARTED"
 
     blank = client.patch(
         f"{API}/trips/{trip['id']}/status",
@@ -1745,8 +1774,11 @@ def test_incident_links_and_driver_trip_scoping(world):
 
     other_driver_user = world.user("DRIVER", key="incident-driver-2")
     other_driver = world.driver_for(other_driver_user)
+    # A different vehicle: since TASK 17 the trip guard rejects a second trip
+    # on the same vehicle in the same window, which is not what this test is
+    # about (a driver reporting on someone else's trip).
     other_trip = world.create_trip(
-        stack.booking, stack.vehicle, other_driver, stack.staff
+        stack.booking, world.create_vehicle(), other_driver, stack.staff
     )
 
     denied_report = client.post(

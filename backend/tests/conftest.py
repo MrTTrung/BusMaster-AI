@@ -1,5 +1,103 @@
 import os
+import re
 import secrets
+import sys
+from pathlib import Path
+
+import pytest
+from sqlalchemy import create_engine, text
+from sqlalchemy.engine import make_url
+from sqlalchemy.exc import ArgumentError
+
+# ---------------------------------------------------------------------------
+# Test database guard.
+#
+# Tests write and delete rows, so they must never reach the development
+# database configured in backend/.env. The suite only runs against the
+# database named in TEST_DATABASE_URL, and only when that database is a
+# dedicated "*_test" database. This module runs before any test module is
+# imported, so the guard decides before app settings or the SQLAlchemy engine
+# exist. Messages never include the password.
+# ---------------------------------------------------------------------------
+
+_KNOWN_DEV_DATABASES = {"ai_smart_bus"}
+_FORBIDDEN_PREFIXES = ("aura",)
+
+
+def _abort(reason: str) -> None:
+    pytest.exit(f"Test database guard: {reason}", returncode=4)
+
+
+def _dev_database_names() -> set[str]:
+    """Database names configured for development in backend/.env, if any."""
+    names = set(_KNOWN_DEV_DATABASES)
+    env_file = Path(__file__).resolve().parents[1] / ".env"
+    if not env_file.is_file():
+        return names
+    for line in env_file.read_text(encoding="utf-8").splitlines():
+        match = re.match(r"\s*(DATABASE_URL|POSTGRES_DB)\s*=\s*(.*)$", line)
+        if not match:
+            continue
+        key, value = match.group(1), match.group(2).strip().strip("'\"")
+        if not value:
+            continue
+        if key == "POSTGRES_DB":
+            names.add(value)
+            continue
+        try:
+            database = make_url(value).database
+        except ArgumentError:
+            continue
+        if database:
+            names.add(database)
+    return names
+
+
+def _resolve_test_database_url() -> str:
+    raw_url = os.environ.get("TEST_DATABASE_URL", "").strip()
+    if not raw_url:
+        _abort(
+            "TEST_DATABASE_URL is not set. Point it at a dedicated test database, "
+            "e.g. postgresql+psycopg://user:***@localhost:5432/ai_smart_bus_test"
+        )
+    try:
+        url = make_url(raw_url)
+    except ArgumentError:
+        _abort("TEST_DATABASE_URL is not a valid database URL")
+    database = (url.database or "").strip()
+    safe_url = url.render_as_string(hide_password=True)
+    if not database.endswith("_test"):
+        _abort(f"database name must end with '_test' (got {safe_url})")
+    if database.lower().startswith(_FORBIDDEN_PREFIXES):
+        _abort(f"database {database!r} belongs to another project and is not allowed")
+    if database in _dev_database_names():
+        _abort(f"database {database!r} is the development database")
+    return raw_url
+
+
+def _verify_current_database(raw_url: str) -> None:
+    expected = make_url(raw_url).database
+    engine = create_engine(raw_url, pool_pre_ping=True)
+    try:
+        with engine.connect() as connection:
+            actual = connection.execute(text("select current_database()")).scalar()
+    except Exception as exc:  # connection details stay out of the message
+        _abort(f"cannot connect to the test database ({type(exc).__name__})")
+    finally:
+        engine.dispose()
+    if actual != expected:
+        _abort(f"connected to {actual!r}, expected {expected!r}")
+
+
+if "app.core.config" in sys.modules or "app.db.session" in sys.modules:
+    _abort("app settings were imported before the guard; refusing to run")
+
+_TEST_DATABASE_URL = _resolve_test_database_url()
+_verify_current_database(_TEST_DATABASE_URL)
+
+# Environment variables take precedence over backend/.env in app.core.config,
+# so the app engine and SessionLocal are built against the test database.
+os.environ["DATABASE_URL"] = _TEST_DATABASE_URL
 
 # Tests must never depend on a developer or production secret. This value is
 # generated for the test process only and is supplied through the environment
@@ -9,3 +107,16 @@ os.environ["SECRET_KEY"] = secrets.token_urlsafe(48)
 os.environ["BACKEND_CORS_ORIGINS"] = (
     '["http://localhost:3000","http://127.0.0.1:3000"]'
 )
+
+
+def pytest_sessionstart(session):
+    """Re-check after settings load: the app engine must target the test DB."""
+    from app.db.session import engine
+
+    expected = make_url(_TEST_DATABASE_URL).database
+    if engine.url.database != expected:
+        _abort(f"app engine targets {engine.url.database!r}, expected {expected!r}")
+    with engine.connect() as connection:
+        actual = connection.execute(text("select current_database()")).scalar()
+    if actual != expected:
+        _abort(f"app engine connected to {actual!r}, expected {expected!r}")
