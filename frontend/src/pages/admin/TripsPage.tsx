@@ -1,36 +1,37 @@
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
-  Navigation, CheckCircle2, AlertTriangle, Clock,
-  Bus, UserCheck, Play, Flag, Siren,
-  RefreshCw
+  Navigation, Bus, UserCheck, RefreshCw, Plus, Search, Eye, Edit2,
+  ToggleRight, Siren, ArrowRight, Check, MapPin,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
 import { CardGridSkeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorState } from '@/components/ui/error-state';
+import { Pagination } from '@/components/ui/pagination';
 import { useToast } from '@/components/ui/toast';
 import { StatCard } from '@/components/domain/stat-card';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { TRIP_STATUS_LABELS } from '@/lib/mock-data';
-import type { Trip, TripStatusType } from '@/lib/mock-data';
-import { formatDateTime, cn } from '@/lib/utils';
-import { tripService, type TripStop } from '@/services/trips';
+import { formatDateTime, cn, businessInputToIso, isoToBusinessInput } from '@/lib/utils';
+import { ApiError, getErrorMessage } from '@/lib/api-client';
+import type { Booking, Trip } from '@/types';
+import {
+  tripService, TRIP_STATUSES, INCIDENT_TYPES, INCIDENT_CATEGORIES,
+  type TripStop, type TripUpdateInput, type IncidentType, type IncidentCategory,
+} from '@/services/trips';
 import { bookingService } from '@/services/bookings';
 import { vehicleService } from '@/services/vehicles';
 import { driverService } from '@/services/drivers';
 
-type TabKey = 'ALL' | TripStatusType;
-const TABS: { key: TabKey; label: string }[] = [
-  { key: 'ALL', label: 'Tất cả' },
-  { key: 'STARTED', label: 'Đang chạy' },
-  { key: 'PLANNED', label: 'Đã lên lịch' },
-  { key: 'COMPLETED', label: 'Hoàn thành' },
-  { key: 'INCIDENT', label: 'Sự cố' },
-];
+const PAGE_SIZE = 20;
+const BOOKING_RESULTS_LIMIT = 10;
+const OPTION_LIMIT = 1000; // API maximum page size
 
-const STATUS_STYLES: Record<TripStatusType, string> = {
+const STATUS_STYLES: Record<string, string> = {
   PLANNED: 'bg-blue-50 dark:bg-blue-950/40 border-blue-200 text-blue-700 dark:text-blue-300',
   STARTED: 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 text-emerald-700 dark:text-emerald-300',
   ARRIVED_PICKUP: 'bg-indigo-50 dark:bg-indigo-950/40 border-indigo-200 text-indigo-700 dark:text-indigo-300',
@@ -38,135 +39,440 @@ const STATUS_STYLES: Record<TripStatusType, string> = {
   INCIDENT: 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 text-rose-700 dark:text-rose-300',
 };
 
+const INCIDENT_TYPE_LABELS: Record<IncidentType, string> = {
+  VEHICLE: 'Xe', DRIVER: 'Tài xế', PASSENGER: 'Hành khách', ROUTE: 'Lộ trình', OTHER: 'Khác',
+};
+const INCIDENT_CATEGORY_LABELS: Record<IncidentCategory, string> = {
+  COLLISION: 'Va chạm', BREAKDOWN: 'Hỏng xe', SEVERE_TRAFFIC: 'Kẹt xe nghiêm trọng',
+  CUSTOMER_LATE: 'Khách đến muộn', OTHER: 'Khác',
+};
+
+type Option = { id: string; label: string };
+
+type FormState = {
+  vehicleId: string;
+  driverId: string;
+  status: string;
+  actualStart: string; // datetime-local, Asia/Ho_Chi_Minh wall time
+  actualEnd: string;
+  distanceKm: string;
+};
+type FormErrors = Partial<Record<keyof FormState | 'bookingId', string>>;
+const emptyForm: FormState = { vehicleId: '', driverId: '', status: '', actualStart: '', actualEnd: '', distanceKm: '' };
+
+type IncidentForm = { incidentType: string; category: string; description: string; occurredAt: string };
+const emptyIncident: IncidentForm = { incidentType: '', category: '', description: '', occurredAt: '' };
+
+// Backend: Decimal >= 0, max 10 digits with 2 decimals.
+const DISTANCE_PATTERN = /^\d{1,8}(\.\d{1,2})?$/;
+const parseDistance = (value: string): number | null | 'invalid' => {
+  const v = value.trim();
+  if (!v) return null;
+  return DISTANCE_PATTERN.test(v) ? Number(v) : 'invalid';
+};
+
+const shortId = (id: string) => id.slice(0, 8);
+const statusLabel = (status: string) => TRIP_STATUS_LABELS[status] ?? status;
+
+const StatusBadge: React.FC<{ status: string }> = ({ status }) => (
+  <span className={cn('inline-flex items-center px-2 py-1 rounded-full text-xs font-medium border', STATUS_STYLES[status] ?? 'bg-muted border-border text-foreground')}>
+    {status === 'STARTED' && <span aria-hidden="true" className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse mr-1.5" />}
+    {statusLabel(status)}
+  </span>
+);
+
+const bookingSummary = (b: Booking) =>
+  `${b.customerName ?? 'Chưa có tên khách'} · ${b.pickupAddress} → ${b.destination}`;
+
 export const TripsPage: React.FC = () => {
+  // Route is ADMIN/STAFF only. Backend: create/update/status are ADMIN/STAFF;
+  // incident reporting also allows DRIVER (own trips, see DriverTripsPage).
+  const { toast } = useToast();
+
   const [trips, setTrips] = useState<Trip[]>([]);
+  const [total, setTotal] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [kpi, setKpi] = useState<Record<string, number | null>>({});
+  // Booking data for the trips on screen (route, customer, time window).
+  const [bookingMap, setBookingMap] = useState<Record<string, Booking | null>>({});
 
-  const [activeTab, setActiveTab] = useState<TabKey>('ALL');
-  const [incidentOpen, setIncidentOpen] = useState(false);
-  const [selectedTrip, setSelectedTrip] = useState<Trip | null>(null);
-  const [incidentDesc, setIncidentDesc] = useState('');
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const { toast } = useToast();
-  const [createOpen, setCreateOpen] = useState(false);
-  const [stops, setStops] = useState<TripStop[]>([]);
-  const [options, setOptions] = useState<{ bookings: Array<{ id: string }>; vehicles: Array<{ id: string; label: string }>; drivers: Array<{ id: string; label: string }> }>({ bookings: [], vehicles: [], drivers: [] });
-  const [createForm, setCreateForm] = useState({ bookingId: '', vehicleId: '', driverId: '', status: 'PLANNED' });
+  const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('ALL');
+  const [page, setPage] = useState(0);
+
+  // Create / edit
+  const [formOpen, setFormOpen] = useState(false);
+  const [editing, setEditing] = useState<Trip | null>(null);
+  const [form, setForm] = useState<FormState>(emptyForm);
+  const [errors, setErrors] = useState<FormErrors>({});
+  const [isSaving, setIsSaving] = useState(false);
+  const [vehicleOptions, setVehicleOptions] = useState<Option[] | null>(null);
+  const [driverOptions, setDriverOptions] = useState<Option[] | null>(null);
+  const [optionsError, setOptionsError] = useState<string | null>(null);
+
+  // Booking picker: the user always picks explicitly.
+  const [selectedBooking, setSelectedBooking] = useState<Booking | null>(null);
+  const [bookingPickerOpen, setBookingPickerOpen] = useState(false);
+  const [bookingQuery, setBookingQuery] = useState('');
+  const [bookingResults, setBookingResults] = useState<Booking[] | null>(null);
+  const [bookingResultTotal, setBookingResultTotal] = useState(0);
+  const [bookingSearching, setBookingSearching] = useState(false);
+  const [bookingSearchError, setBookingSearchError] = useState<string | null>(null);
+
+  // Detail
+  const [detailOpen, setDetailOpen] = useState(false);
+  const [detail, setDetail] = useState<Trip | null>(null);
+  const [detailBooking, setDetailBooking] = useState<Booking | null>(null);
+  const [detailStops, setDetailStops] = useState<TripStop[] | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailErrors, setDetailErrors] = useState<string[]>([]);
+
+  // Status
+  const [statusTarget, setStatusTarget] = useState<Trip | null>(null);
+  const [statusValue, setStatusValue] = useState('');
+  const [statusError, setStatusError] = useState<string | null>(null);
+  const [statusSaving, setStatusSaving] = useState(false);
+
+  // Incident
+  const [incidentTarget, setIncidentTarget] = useState<Trip | null>(null);
+  const [incident, setIncident] = useState<IncidentForm>(emptyIncident);
+  const [incidentErrors, setIncidentErrors] = useState<Partial<Record<keyof IncidentForm, string>>>({});
+  const [incidentSaving, setIncidentSaving] = useState(false);
+
+  useEffect(() => {
+    const id = window.setTimeout(() => setDebouncedSearch(search.trim()), 300);
+    return () => window.clearTimeout(id);
+  }, [search]);
+
+  useEffect(() => { setPage(0); }, [debouncedSearch, statusFilter]);
+
+  // Fetch the linked bookings of the trips on screen (one request each, cached).
+  const loadBookingsFor = useCallback(async (items: Trip[], force = false) => {
+    const ids = Array.from(new Set(items.map(t => t.bookingId)));
+    const missing = force ? ids : ids.filter(id => !(id in bookingMap));
+    if (missing.length === 0) return;
+    const results = await Promise.allSettled(missing.map(id => bookingService.getBooking(id)));
+    setBookingMap(prev => {
+      const next = { ...prev };
+      results.forEach((r, i) => { next[missing[i]] = r.status === 'fulfilled' ? r.value : null; });
+      return next;
+    });
+  }, [bookingMap]);
 
   const loadData = useCallback(async () => {
     setIsLoading(true);
     setLoadError(null);
     try {
       const response = await tripService.getTrips({
-        status: activeTab !== 'ALL' ? activeTab : undefined,
+        status: statusFilter !== 'ALL' ? statusFilter : undefined,
+        search: debouncedSearch || undefined,
+        skip: page * PAGE_SIZE,
+        limit: PAGE_SIZE,
       });
       setTrips(response.items);
+      setTotal(response.total);
+      void loadBookingsFor(response.items);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Không thể tải danh sách chuyến đi từ máy chủ';
-      setLoadError(msg);
+      setLoadError(getErrorMessage(err, 'Không thể tải danh sách chuyến đi từ máy chủ'));
     } finally {
       setIsLoading(false);
     }
-  }, [activeTab]);
+    // loadBookingsFor is intentionally not a dependency: it only fills a cache,
+    // and a stale cache view at worst re-fetches a booking.
+  }, [debouncedSearch, statusFilter, page]);
 
-  useEffect(() => {
+  // KPI cards use API totals (all trips and per backend status), never page counts.
+  const loadKpi = useCallback(async () => {
+    const totalOf = (status?: string) =>
+      tripService.getTrips({ status, limit: 1 }).then(r => r.total).catch(() => null);
+    const keys = ['ALL', ...TRIP_STATUSES];
+    const values = await Promise.all(keys.map(k => totalOf(k === 'ALL' ? undefined : k)));
+    setKpi(Object.fromEntries(keys.map((k, i) => [k, values[i]])));
+  }, []);
+
+  useEffect(() => { void loadData(); }, [loadData]);
+  useEffect(() => { void loadKpi(); }, [loadKpi]);
+
+  const refreshAll = () => {
+    setBookingMap({});
     void loadData();
-  }, [loadData]);
-
-  const kpi = useMemo(() => ({
-    total: trips.length,
-    running: trips.filter(t => t.status === 'STARTED' || t.status === 'ARRIVED_PICKUP').length,
-    completed: trips.filter(t => t.status === 'COMPLETED').length,
-    planned: trips.filter(t => t.status === 'PLANNED').length,
-  }), [trips]);
-
-  const tabCount = (key: TabKey) => key === 'ALL' ? trips.length : trips.filter(t => t.status === key).length;
-
-  const showAlert = (type: 'success' | 'error', msg: string) => toast(type, msg);
-  const kpiValue = (count: number) => (loadError ? '—' : count);
-
-  const openCreate = async () => {
-    setCreateOpen(true);
-    try {
-      const [bookings, vehicles, drivers] = await Promise.all([
-        bookingService.getBookings({ limit: 100 }),
-        vehicleService.getVehicles({ limit: 100 }),
-        driverService.getDrivers({ limit: 100 }),
-      ]);
-      setOptions({
-        bookings: bookings.items.map((item) => ({ id: item.id })),
-        vehicles: vehicles.items.map((item) => ({ id: item.id, label: item.licensePlate })),
-        drivers: drivers.items.map((item) => ({ id: item.id, label: item.fullName })),
-      });
-    } catch (err: unknown) {
-      showAlert('error', err instanceof Error ? err.message : 'Không tải được dữ liệu tạo chuyến');
-    }
+    void loadKpi();
   };
 
-  const showStops = async (id: string) => {
-    try {
-      setStops(await tripService.getTripStops(id));
-      setSelectedTrip(trips.find((trip) => trip.id === id) ?? null);
-    } catch (err: unknown) {
-      showAlert('error', err instanceof Error ? err.message : 'Không tải được điểm dừng');
+  const kpiValue = (key: string) => (kpi[key] === undefined || kpi[key] === null ? '—' : `${kpi[key]} chuyến`);
+
+  // ---------- Options & booking picker ----------
+
+  const loadOptions = async () => {
+    setOptionsError(null);
+    const [vehicles, drivers] = await Promise.allSettled([
+      vehicleService.getVehicles({ limit: OPTION_LIMIT }),
+      driverService.getDrivers({ limit: OPTION_LIMIT }),
+    ]);
+    if (vehicles.status === 'fulfilled') {
+      setVehicleOptions(vehicles.value.items.map(v => ({ id: v.id, label: `${v.licensePlate} · ${v.seatCapacity} chỗ · ${v.status}` })));
     }
+    if (drivers.status === 'fulfilled') {
+      setDriverOptions(drivers.value.items.map(d => ({ id: d.id, label: `${d.fullName ?? 'Chưa có họ tên'} · ${d.licenseNumber} · ${d.status}` })));
+    }
+    const failed = [vehicles, drivers].find(r => r.status === 'rejected') as PromiseRejectedResult | undefined;
+    if (failed) setOptionsError(getErrorMessage(failed.reason, 'Không tải được danh sách xe hoặc tài xế'));
   };
 
-  const handleCreate = async () => {
-    if (!createForm.bookingId || !createForm.vehicleId || !createForm.driverId || !createForm.status.trim()) {
-      showAlert('error', 'Cần đơn, xe, tài xế và trạng thái.');
-      return;
-    }
-    setIsSubmitting(true);
+  const searchBookings = async () => {
+    const q = bookingQuery.trim();
+    if (!q) { setBookingSearchError('Nhập tên/SĐT khách, điểm đón hoặc điểm đến để tìm'); return; }
+    setBookingSearching(true);
+    setBookingSearchError(null);
     try {
-      await tripService.createTrip({
-        bookingId: createForm.bookingId,
-        vehicleId: createForm.vehicleId,
-        driverId: createForm.driverId,
-        status: createForm.status.trim(),
-      });
-      setCreateOpen(false);
-      showAlert('success', 'Đã tạo chuyến.');
-      await loadData();
+      const r = await bookingService.getBookings({ search: q, limit: BOOKING_RESULTS_LIMIT });
+      setBookingResults(r.items);
+      setBookingResultTotal(r.total);
     } catch (err: unknown) {
-      showAlert('error', err instanceof Error ? err.message : 'Không tạo được chuyến');
+      setBookingResults(null);
+      setBookingSearchError(getErrorMessage(err, 'Không tìm được đơn đặt xe'));
     } finally {
-      setIsSubmitting(false);
+      setBookingSearching(false);
     }
   };
 
-  const updateStatus = async (id: string, status: TripStatusType) => {
-    try {
-      const updated = await tripService.updateTripStatus(id, status);
-      setTrips(ts => ts.map(t => t.id === id ? { ...t, status: updated.status, actualStart: updated.actualStart, actualEnd: updated.actualEnd } : t));
-      showAlert('success', `Đã cập nhật trạng thái: ${TRIP_STATUS_LABELS[status] || status}`);
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Không thể cập nhật trạng thái chuyến đi';
-      showAlert('error', msg);
+  const pickBooking = (b: Booking) => {
+    setSelectedBooking(b);
+    setBookingPickerOpen(false);
+    setErrors(prev => ({ ...prev, bookingId: undefined }));
+  };
+
+  // ---------- Create / edit ----------
+
+  const resetPicker = (open: boolean) => {
+    setBookingPickerOpen(open);
+    setBookingQuery('');
+    setBookingResults(null);
+    setBookingResultTotal(0);
+    setBookingSearchError(null);
+  };
+
+  const openCreate = () => {
+    setEditing(null);
+    setForm(emptyForm);
+    setErrors({});
+    setSelectedBooking(null);
+    resetPicker(true);
+    setFormOpen(true);
+    void loadOptions();
+  };
+
+  const openEdit = (t: Trip) => {
+    setEditing(t);
+    setForm({
+      vehicleId: t.vehicleId,
+      driverId: t.driverId,
+      status: t.status,
+      actualStart: isoToBusinessInput(t.actualStart),
+      actualEnd: isoToBusinessInput(t.actualEnd),
+      distanceKm: t.distanceKm === null ? '' : String(t.distanceKm),
+    });
+    setErrors({});
+    setSelectedBooking(bookingMap[t.bookingId] ?? null);
+    resetPicker(false);
+    setFormOpen(true);
+    void loadOptions();
+    if (!bookingMap[t.bookingId]) {
+      bookingService.getBooking(t.bookingId).then(setSelectedBooking).catch(() => undefined);
     }
+  };
+
+  const validate = (): boolean => {
+    const e: FormErrors = {};
+    if (!editing && !selectedBooking) e.bookingId = 'Chọn đơn đặt xe cho chuyến';
+    if (!form.vehicleId) e.vehicleId = 'Chọn xe';
+    if (!form.driverId) e.driverId = 'Chọn tài xế';
+    if (!editing && !(TRIP_STATUSES as readonly string[]).includes(form.status)) e.status = 'Chọn trạng thái';
+    const start = form.actualStart ? businessInputToIso(form.actualStart) : null;
+    const end = form.actualEnd ? businessInputToIso(form.actualEnd) : null;
+    if (form.actualStart && !start) e.actualStart = 'Thời gian không hợp lệ';
+    if (form.actualEnd && !end) e.actualEnd = 'Thời gian không hợp lệ';
+    // Same rule as the backend: actual_end must not be earlier than actual_start.
+    if (start && end && end < start) e.actualEnd = 'Giờ kết thúc không được sớm hơn giờ bắt đầu';
+    if (parseDistance(form.distanceKm) === 'invalid') e.distanceKm = 'Quãng đường phải ≥ 0, tối đa 2 chữ số thập phân';
+    setErrors(e);
+    return Object.keys(e).length === 0;
+  };
+
+  const applyServerErrors = (err: unknown) => {
+    if (!(err instanceof ApiError) || !err.isValidationError) return;
+    const keys: (keyof FormErrors)[] = ['bookingId', 'vehicleId', 'driverId', 'status', 'actualStart', 'actualEnd', 'distanceKm'];
+    const next: FormErrors = {};
+    keys.forEach(k => { if (err.fieldErrors[k]) next[k] = err.fieldErrors[k]; });
+    if (Object.keys(next).length > 0) setErrors(next);
+  };
+
+  // Only fields that differ from the loaded trip are sent.
+  const buildChanges = (t: Trip): TripUpdateInput => {
+    const c: TripUpdateInput = {};
+    if (selectedBooking && selectedBooking.id !== t.bookingId) c.bookingId = selectedBooking.id;
+    if (form.vehicleId !== t.vehicleId) c.vehicleId = form.vehicleId;
+    if (form.driverId !== t.driverId) c.driverId = form.driverId;
+    if (form.actualStart !== isoToBusinessInput(t.actualStart)) c.actualStart = form.actualStart ? businessInputToIso(form.actualStart) : null;
+    if (form.actualEnd !== isoToBusinessInput(t.actualEnd)) c.actualEnd = form.actualEnd ? businessInputToIso(form.actualEnd) : null;
+    const distance = parseDistance(form.distanceKm) as number | null;
+    if (distance !== t.distanceKm) c.distanceKm = distance;
+    return c;
+  };
+
+  const handleSave = async () => {
+    if (!validate()) return;
+    setIsSaving(true);
+    try {
+      if (editing) {
+        const changes = buildChanges(editing);
+        if (Object.keys(changes).length === 0) {
+          toast('info', 'Không có thay đổi nào để lưu');
+          setFormOpen(false);
+          return;
+        }
+        const updated = await tripService.updateTrip(editing.id, changes);
+        setTrips(ts => ts.map(t => (t.id === updated.id ? updated : t)));
+        void loadBookingsFor([updated]);
+        toast('success', `Đã cập nhật chuyến #${shortId(updated.id)}`);
+      } else if (selectedBooking) {
+        const created = await tripService.createTrip({
+          bookingId: selectedBooking.id,
+          vehicleId: form.vehicleId,
+          driverId: form.driverId,
+          status: form.status,
+          actualStart: form.actualStart ? businessInputToIso(form.actualStart) : null,
+          actualEnd: form.actualEnd ? businessInputToIso(form.actualEnd) : null,
+          distanceKm: parseDistance(form.distanceKm) as number | null,
+        });
+        toast('success', `Đã tạo chuyến #${shortId(created.id)} (${statusLabel(created.status)})`);
+        void loadData();
+        void loadKpi();
+      }
+      setFormOpen(false);
+    } catch (err: unknown) {
+      applyServerErrors(err);
+      toast('error', getErrorMessage(err, 'Lỗi khi lưu chuyến'));
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  // ---------- Detail ----------
+
+  const openDetail = async (t: Trip) => {
+    setDetail(t);
+    setDetailBooking(bookingMap[t.bookingId] ?? null);
+    setDetailStops(null);
+    setDetailErrors([]);
+    setDetailOpen(true);
+    setDetailLoading(true);
+    const [fresh, booking, stops] = await Promise.allSettled([
+      tripService.getTrip(t.id),
+      bookingService.getBooking(t.bookingId),
+      tripService.getTripStops(t.id),
+    ]);
+    const problems: string[] = [];
+    if (fresh.status === 'fulfilled') {
+      setDetail(fresh.value);
+      setTrips(ts => ts.map(x => (x.id === fresh.value.id ? fresh.value : x)));
+    } else problems.push(getErrorMessage(fresh.reason, 'Không tải được chuyến mới nhất'));
+    if (booking.status === 'fulfilled') {
+      setDetailBooking(booking.value);
+      setBookingMap(m => ({ ...m, [booking.value.id]: booking.value }));
+    } else problems.push(getErrorMessage(booking.reason, 'Không tải được đơn đặt xe liên kết'));
+    if (stops.status === 'fulfilled') setDetailStops(stops.value);
+    else problems.push(getErrorMessage(stops.reason, 'Không tải được điểm dừng'));
+    setDetailErrors(problems);
+    setDetailLoading(false);
+  };
+
+  // ---------- Status ----------
+
+  const openStatus = (t: Trip) => {
+    setStatusTarget(t);
+    setStatusValue(t.status);
+    setStatusError(null);
+  };
+
+  const handleStatusSave = async () => {
+    if (!statusTarget) return;
+    if (!(TRIP_STATUSES as readonly string[]).includes(statusValue)) { setStatusError('Chọn trạng thái'); return; }
+    if (statusValue === statusTarget.status) { setStatusError('Trạng thái mới trùng với trạng thái hiện tại'); return; }
+    setStatusSaving(true);
+    try {
+      const updated = await tripService.updateTripStatus(statusTarget.id, statusValue);
+      setTrips(ts => ts.map(t => (t.id === updated.id ? updated : t)));
+      toast('success', `Chuyến #${shortId(updated.id)}: ${statusLabel(updated.status)}`);
+      setStatusTarget(null);
+      void loadKpi();
+      if (statusFilter !== 'ALL') void loadData();
+    } catch (err: unknown) {
+      setStatusError(getErrorMessage(err, 'Không thể cập nhật trạng thái chuyến'));
+    } finally {
+      setStatusSaving(false);
+    }
+  };
+
+  // ---------- Incident ----------
+
+  const openIncident = (t: Trip) => {
+    setIncidentTarget(t);
+    setIncident(emptyIncident);
+    setIncidentErrors({});
   };
 
   const handleIncident = async () => {
-    if (!selectedTrip || !incidentDesc.trim()) {
-      showAlert('error', 'Vui lòng nhập mô tả sự cố');
-      return;
-    }
-    setIsSubmitting(true);
+    if (!incidentTarget) return;
+    const e: Partial<Record<keyof IncidentForm, string>> = {};
+    if (!(INCIDENT_TYPES as readonly string[]).includes(incident.incidentType)) e.incidentType = 'Chọn loại sự cố';
+    if (!(INCIDENT_CATEGORIES as readonly string[]).includes(incident.category)) e.category = 'Chọn nhóm sự cố';
+    const description = incident.description.trim();
+    if (!description || description.length > 5000) e.description = 'Mô tả bắt buộc, tối đa 5000 ký tự';
+    const occurredAt = incident.occurredAt ? businessInputToIso(incident.occurredAt) : null;
+    if (incident.occurredAt && !occurredAt) e.occurredAt = 'Thời gian không hợp lệ';
+    setIncidentErrors(e);
+    if (Object.keys(e).length > 0) return;
+    setIncidentSaving(true);
     try {
-      await tripService.reportIncident(selectedTrip.id, {
-        incidentType: 'VEHICLE',
-        category: 'BREAKDOWN',
-        description: incidentDesc,
+      await tripService.reportIncident(incidentTarget.id, {
+        incidentType: incident.incidentType as IncidentType,
+        category: incident.category as IncidentCategory,
+        description,
+        occurredAt: occurredAt ?? undefined,
       });
-      setIncidentOpen(false);
-      showAlert('error', `⚠️ Đã ghi nhận sự cố cho chuyến ${selectedTrip.bookingCode}`);
+      toast('success', `Đã ghi nhận sự cố cho chuyến #${shortId(incidentTarget.id)}. Trạng thái chuyến không tự đổi.`);
+      setIncidentTarget(null);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Lỗi khi gửi báo cáo sự cố';
-      showAlert('error', msg);
+      if (err instanceof ApiError && err.isValidationError) {
+        setIncidentErrors({
+          incidentType: err.fieldErrors.incidentType, category: err.fieldErrors.category,
+          description: err.fieldErrors.description, occurredAt: err.fieldErrors.occurredAt,
+        });
+      }
+      toast('error', getErrorMessage(err, 'Lỗi khi gửi báo cáo sự cố'));
     } finally {
-      setIsSubmitting(false);
+      setIncidentSaving(false);
     }
+  };
+
+  const hasFilters = Boolean(debouncedSearch) || statusFilter !== 'ALL';
+
+  const fieldProps = (id: keyof FormErrors) => ({
+    'aria-invalid': errors[id] ? true : undefined,
+    'aria-describedby': errors[id] ? `f-trips-${id}-error` : undefined,
+    className: errors[id] ? 'border-rose-500' : '',
+  });
+  const fieldError = (id: keyof FormErrors) =>
+    errors[id] ? <p id={`f-trips-${id}-error`} className="text-xs text-rose-600 mt-1" role="alert">{errors[id]}</p> : null;
+
+  const optionsFor = (options: Option[] | null, currentId: string) => {
+    if (!options) return null;
+    // Keep the current value selectable even if it is not in the loaded page.
+    if (currentId && !options.some(o => o.id === currentId)) return [{ id: currentId, label: `#${shortId(currentId)}` }, ...options];
+    return options;
   };
 
   return (
@@ -175,43 +481,55 @@ export const TripsPage: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-xl font-bold tracking-tight flex items-center gap-2">
-            <Navigation className="w-5 h-5 text-primary" /> Chuyến đang chạy
+            <Navigation className="w-5 h-5 text-primary" aria-hidden="true" /> Chuyến xe
           </h1>
-          <p className="text-xs text-muted-foreground mt-0.5">Giám sát lộ trình, điều hành xe — Kết nối API `/api/v1/trips`</p>
+          <p className="text-xs text-muted-foreground mt-0.5">Phân xe, tài xế cho đơn và theo dõi trạng thái chuyến · Giờ theo Asia/Ho_Chi_Minh</p>
         </div>
-        <Button variant="outline" size="sm" onClick={() => void openCreate()} className="gap-1.5 h-9 text-xs">
-          Tạo chuyến
-        </Button>
-        <Button variant="outline" size="sm" onClick={() => void loadData()} disabled={isLoading} className="gap-1.5 h-9 text-xs">
-          <RefreshCw className={cn('w-3.5 h-3.5', isLoading && 'animate-spin')} />
-          Làm mới
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" size="sm" onClick={refreshAll} disabled={isLoading} className="gap-1.5 h-9 text-xs">
+            <RefreshCw className={cn('w-3.5 h-3.5', isLoading && 'animate-spin')} aria-hidden="true" />
+            Làm mới
+          </Button>
+          <Button onClick={openCreate} className="gap-2 shrink-0 h-9">
+            <Plus className="w-4 h-4" aria-hidden="true" /> Tạo chuyến
+          </Button>
+        </div>
       </div>
 
-      {/* KPI Ribbon */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard title="Tổng chuyến" value={kpiValue(kpi.total)} icon={Navigation} variant="default" />
-        <StatCard title="Đang chạy" value={kpiValue(kpi.running)} icon={Play} variant="primary" />
-        <StatCard title="Đã hoàn thành" value={kpiValue(kpi.completed)} icon={CheckCircle2} variant="success" />
-        <StatCard title="Đã lên lịch" value={kpiValue(kpi.planned)} icon={Clock} variant="default" />
-      </div>
-
-      {/* Tabs (status filter) */}
-      <div className="flex gap-1 overflow-x-auto pb-1" role="group" aria-label="Lọc chuyến theo trạng thái">
-        {TABS.map(t => (
-          <button key={t.key} type="button" aria-pressed={activeTab === t.key} onClick={() => setActiveTab(t.key)}
-            className={cn('flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1',
-              activeTab === t.key ? 'bg-primary text-primary-foreground font-semibold' : 'bg-muted text-muted-foreground hover:bg-muted/80')}>
-            {t.label}
-            <span className={cn('px-1.5 py-0.5 rounded-full text-[10px] font-bold',
-              activeTab === t.key ? 'bg-white/20' : 'bg-background')}>
-              {tabCount(t.key)}
-            </span>
-          </button>
+      {/* KPI: API totals */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
+        <StatCard title="Tổng chuyến" value={kpiValue('ALL')} icon={Navigation} variant="primary" />
+        {TRIP_STATUSES.map(s => (
+          <StatCard key={s} title={statusLabel(s)} value={kpiValue(s)} icon={Navigation}
+            variant={s === 'INCIDENT' ? 'danger' : s === 'COMPLETED' ? 'success' : 'default'} />
         ))}
       </div>
 
-      {/* Loading & Content */}
+      {/* Filters */}
+      <Card>
+        <CardContent className="p-4">
+          <div className="flex flex-col sm:flex-row gap-3">
+            <div className="relative flex-1">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" aria-hidden="true" />
+              <Input
+                type="search"
+                aria-label="Tìm chuyến theo điểm đón, điểm đến, biển số, tên hoặc SĐT tài xế"
+                placeholder="Tìm theo điểm đón/đến, biển số, tài xế (tên, SĐT)..."
+                value={search}
+                maxLength={100}
+                onChange={e => setSearch(e.target.value)}
+                className="pl-9"
+              />
+            </div>
+            <Select aria-label="Lọc theo trạng thái" value={statusFilter} onChange={e => setStatusFilter(e.target.value)} className="sm:w-48">
+              <option value="ALL">Tất cả trạng thái</option>
+              {TRIP_STATUSES.map(s => <option key={s} value={s}>{statusLabel(s)}</option>)}
+            </Select>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* List */}
       {isLoading ? (
         <CardGridSkeleton cards={4} className="space-y-3" label="Đang tải dữ liệu chuyến đi..." />
       ) : loadError ? (
@@ -219,143 +537,357 @@ export const TripsPage: React.FC = () => {
       ) : trips.length === 0 ? (
         <EmptyState
           icon={Navigation}
-          title="Không có chuyến nào"
-          description="Thay đổi tab trạng thái hoặc phân công chuyến từ lịch điều hành."
+          title={hasFilters ? 'Không có chuyến phù hợp bộ lọc' : 'Chưa có chuyến nào'}
+          description={hasFilters ? 'Thử đổi từ khóa hoặc trạng thái.' : 'Tạo chuyến bằng cách chọn đơn đặt xe, xe và tài xế.'}
         />
       ) : (
-        <div className="space-y-3">
-          {trips.map(t => (
-            <Card key={t.id} className={cn(t.status === 'INCIDENT' && 'border-rose-300 dark:border-rose-700')}>
-              <CardContent className="p-4">
-                <div className="flex flex-col sm:flex-row gap-3">
-                  {/* Status badge */}
-                  <div className="flex items-start justify-between sm:block sm:w-32 shrink-0">
-                    <span className={cn('inline-flex items-center px-2 py-1 rounded-full text-xs font-medium border',
-                      STATUS_STYLES[t.status] || STATUS_STYLES.PLANNED)}>
-                      {t.status === 'STARTED' && <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse mr-1.5" />}
-                      {TRIP_STATUS_LABELS[t.status] || t.status}
-                    </span>
-                    <span className="font-mono text-xs text-muted-foreground block sm:mt-1">{t.bookingCode}</span>
-                  </div>
+        <ul className="space-y-3" aria-label={`Danh sách chuyến, trang ${page + 1}`}>
+          {trips.map(t => {
+            const booking = bookingMap[t.bookingId];
+            return (
+              <li key={t.id}>
+                <Card className={cn(t.status === 'INCIDENT' && 'border-rose-300 dark:border-rose-700')}>
+                  <CardContent className="p-4">
+                    <div className="flex flex-col sm:flex-row gap-3">
+                      <div className="flex items-start justify-between sm:block sm:w-36 shrink-0 space-y-1">
+                        <StatusBadge status={t.status} />
+                        <span className="font-mono text-xs text-muted-foreground block" title={`ID chuyến: ${t.id}`}>#{shortId(t.id)}</span>
+                      </div>
 
-                  {/* Trip info */}
-                  <div className="flex-1 space-y-2">
-                    <div className="flex flex-wrap items-center gap-3">
-                      <span className="flex items-center gap-1 text-sm font-semibold">
-                        <Bus className="w-3.5 h-3.5 text-primary" /> {t.vehiclePlate}
-                      </span>
-                      <span className="flex items-center gap-1 text-sm text-muted-foreground">
-                        <UserCheck className="w-3.5 h-3.5" /> {t.driverName}
-                      </span>
-                    </div>
-                    <p className="text-sm font-medium text-foreground">
-                      Booking: <span className="font-mono text-xs">{t.bookingId}</span>
-                    </p>
-                    <div className="flex flex-wrap gap-4 text-xs text-muted-foreground">
-                      <span>Trạng thái API: {t.status}</span>
-                      {t.actualStart && <span className="text-emerald-700 dark:text-emerald-400 font-medium">Bắt đầu: {formatDateTime(t.actualStart)}</span>}
-                      {t.actualEnd && <span>Kết thúc: {formatDateTime(t.actualEnd)}</span>}
-                      {t.distanceKm > 0 && <span>{t.distanceKm} km</span>}
-                    </div>
-                  </div>
+                      <div className="flex-1 space-y-2 min-w-0">
+                        <div className="flex flex-wrap items-center gap-3">
+                          <span className="flex items-center gap-1 text-sm font-semibold">
+                            <Bus className="w-3.5 h-3.5 text-primary" aria-hidden="true" /> {t.vehiclePlate ?? '—'}
+                          </span>
+                          <span className="flex items-center gap-1 text-sm text-muted-foreground">
+                            <UserCheck className="w-3.5 h-3.5" aria-hidden="true" /> {t.driverName ?? '—'}
+                          </span>
+                        </div>
+                        <div className="text-sm text-foreground break-words">
+                          <span className="text-xs text-muted-foreground">Đơn #{shortId(t.bookingId)}: </span>
+                          {booking === undefined ? (
+                            <span className="text-xs text-muted-foreground">đang tải...</span>
+                          ) : booking === null ? (
+                            <span className="text-xs text-muted-foreground">không tải được thông tin đơn</span>
+                          ) : (
+                            <>
+                              {booking.pickupAddress} <ArrowRight className="w-3 h-3 inline text-muted-foreground" aria-label="đến" /> {booking.destination}
+                              <span className="block text-xs text-muted-foreground">
+                                {booking.customerName ?? 'Chưa có tên khách'} · Khởi hành {formatDateTime(booking.departureTime)}
+                                {booking.returnTime ? ` · Về ${formatDateTime(booking.returnTime)}` : ''}
+                              </span>
+                            </>
+                          )}
+                        </div>
+                        <div className="flex flex-wrap gap-4 text-xs text-muted-foreground">
+                          <span>Bắt đầu thực tế: {formatDateTime(t.actualStart)}</span>
+                          <span>Kết thúc thực tế: {formatDateTime(t.actualEnd)}</span>
+                          <span>Quãng đường: {t.distanceKm === null ? '—' : `${t.distanceKm} km`}</span>
+                        </div>
+                      </div>
 
-                  {/* Price and Actions */}
-                  <div className="flex flex-row sm:flex-col items-center sm:items-end gap-2 justify-between sm:justify-start sm:w-44 shrink-0">
-                    <span className="text-[11px] text-muted-foreground">Giá thuộc đơn đặt, không có trên chuyến</span>
-                    <div className="flex gap-1 flex-wrap justify-end">
-                      <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => void showStops(t.id)}>
-                        Điểm dừng
-                      </Button>
-                      {t.status === 'PLANNED' && (
-                        <Button size="sm" className="h-7 text-xs gap-1" onClick={() => void updateStatus(t.id, 'STARTED')}>
-                          <Play className="w-3 h-3" /> Xuất phát
+                      <div className="flex gap-1 flex-wrap justify-end sm:w-52 shrink-0 sm:self-start">
+                        <Button size="sm" variant="ghost" className="h-7 text-xs gap-1" onClick={() => void openDetail(t)} aria-label={`Chi tiết chuyến ${shortId(t.id)}`}>
+                          <Eye className="w-3 h-3" aria-hidden="true" /> Chi tiết
                         </Button>
-                      )}
-                      {t.status === 'STARTED' && (
-                        <Button size="sm" className="h-7 text-xs gap-1 bg-emerald-700 hover:bg-emerald-800 text-white" onClick={() => void updateStatus(t.id, 'COMPLETED')}>
-                          <Flag className="w-3 h-3" /> Hoàn thành
+                        <Button size="sm" variant="outline" className="h-7 text-xs gap-1" onClick={() => openEdit(t)} aria-label={`Sửa chuyến ${shortId(t.id)}`}>
+                          <Edit2 className="w-3 h-3" aria-hidden="true" /> Sửa
                         </Button>
-                      )}
-                      {(t.status === 'STARTED' || t.status === 'PLANNED') && (
-                        <Button size="sm" variant="destructive" className="h-7 text-xs gap-1"
-                          onClick={() => { setSelectedTrip(t); setIncidentDesc(''); setIncidentOpen(true); }}>
-                          <Siren className="w-3 h-3" /> Báo sự cố
+                        <Button size="sm" variant="outline" className="h-7 text-xs gap-1" onClick={() => openStatus(t)} aria-label={`Đổi trạng thái chuyến ${shortId(t.id)}`}>
+                          <ToggleRight className="w-3 h-3" aria-hidden="true" /> Trạng thái
                         </Button>
-                      )}
+                        <Button size="sm" variant="destructive" className="h-7 text-xs gap-1" onClick={() => openIncident(t)} aria-label={`Báo sự cố chuyến ${shortId(t.id)}`}>
+                          <Siren className="w-3 h-3" aria-hidden="true" /> Sự cố
+                        </Button>
+                      </div>
                     </div>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
+                  </CardContent>
+                </Card>
+              </li>
+            );
+          })}
+        </ul>
       )}
 
-      {stops.length > 0 && selectedTrip && (
-        <Card>
-          <CardContent className="p-4 text-xs space-y-1">
-            <p className="font-semibold">Điểm dừng của chuyến {selectedTrip.id}</p>
-            {stops.map((stop) => (
-              <p key={stop.id}>{stop.stopOrder}. {stop.stopType} — {stop.address}</p>
-            ))}
-          </CardContent>
-        </Card>
+      {!loadError && (
+        <Pagination page={page} pageSize={PAGE_SIZE} total={total} onPageChange={setPage} disabled={isLoading} itemLabel="chuyến" />
       )}
 
-      {/* Incident Dialog */}
-      <Dialog open={incidentOpen} onOpenChange={setIncidentOpen}>
-        <DialogContent className="max-w-sm">
+      {/* Create / Edit dialog */}
+      <Dialog open={formOpen} onOpenChange={open => { if (!isSaving) setFormOpen(open); }}>
+        <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle className="text-rose-600 flex items-center gap-2">
-              <AlertTriangle className="w-5 h-5" /> Báo cáo sự cố trên đường
-            </DialogTitle>
+            <DialogTitle>{editing ? `Sửa chuyến #${shortId(editing.id)}` : 'Tạo chuyến'}</DialogTitle>
           </DialogHeader>
-          <div className="space-y-3 py-2">
-            <p className="text-sm text-muted-foreground">
-              Chuyến: <strong className="text-foreground">{selectedTrip?.bookingCode}</strong> ({selectedTrip?.vehiclePlate})
-            </p>
-            <div>
-              <label htmlFor="f-trips-1" className="block text-xs font-medium mb-1">Mô tả sự cố chi tiết *</label>
-              <Textarea id="f-trips-1"
-                value={incidentDesc}
-                onChange={e => setIncidentDesc(e.target.value)}
-                placeholder="Mô tả sự cố (hỏng hóc, va chạm, kẹt xe nghiêm trọng)..."
-                rows={4}
-              />
+
+          {/* Booking */}
+          <fieldset className="space-y-2 rounded-lg border p-3">
+            <legend className="text-xs font-medium px-1">Đơn đặt xe *</legend>
+            {!bookingPickerOpen && (selectedBooking || editing) ? (
+              <div className="flex items-start justify-between gap-2 text-sm">
+                <div className="min-w-0">
+                  {selectedBooking ? (
+                    <>
+                      <p className="font-medium break-words flex items-center gap-1">
+                        <Check className="w-4 h-4 text-emerald-600 shrink-0" aria-hidden="true" />#{shortId(selectedBooking.id)} · {bookingSummary(selectedBooking)}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        Khởi hành {formatDateTime(selectedBooking.departureTime)}
+                        {selectedBooking.returnTime ? ` · Về ${formatDateTime(selectedBooking.returnTime)}` : ''}
+                        {` · ${selectedBooking.passengerCount} khách · yêu cầu ${selectedBooking.requestedSeatCapacity} chỗ · ${selectedBooking.status}`}
+                      </p>
+                    </>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">Đơn #{editing ? shortId(editing.bookingId) : ''} (đang tải thông tin...)</p>
+                  )}
+                </div>
+                <Button size="sm" variant="ghost" className="h-7 text-xs shrink-0" onClick={() => resetPicker(true)}>Đổi đơn</Button>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                <div className="flex gap-2">
+                  <Input
+                    aria-label="Tìm đơn đặt xe"
+                    placeholder="Tên/SĐT khách, điểm đón hoặc điểm đến"
+                    value={bookingQuery}
+                    maxLength={100}
+                    onChange={e => setBookingQuery(e.target.value)}
+                    onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); void searchBookings(); } }}
+                  />
+                  <Button variant="outline" onClick={() => void searchBookings()} isLoading={bookingSearching} className="shrink-0">Tìm</Button>
+                  {(selectedBooking || editing) && (
+                    <Button variant="ghost" onClick={() => setBookingPickerOpen(false)} className="shrink-0">Hủy</Button>
+                  )}
+                </div>
+                {bookingSearchError && <p className="text-xs text-rose-600" role="alert">{bookingSearchError}</p>}
+                {bookingResults && (bookingResults.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">Không tìm thấy đơn phù hợp.</p>
+                ) : (
+                  <div className="space-y-1">
+                    <p className="text-xs text-muted-foreground">
+                      {bookingResultTotal} kết quả{bookingResultTotal > bookingResults.length ? ` (hiển thị ${bookingResults.length} đầu tiên, hãy nhập cụ thể hơn)` : ''}. Chọn đúng đơn:
+                    </p>
+                    <ul className="max-h-56 overflow-y-auto divide-y rounded-md border">
+                      {bookingResults.map(b => (
+                        <li key={b.id}>
+                          <button type="button" onClick={() => pickBooking(b)}
+                            className="w-full text-left px-3 py-2 text-sm hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                            <span className="font-mono text-xs">#{shortId(b.id)}</span> <span className="font-medium">{bookingSummary(b)}</span>
+                            <span className="block text-xs text-muted-foreground">
+                              Khởi hành {formatDateTime(b.departureTime)} · yêu cầu {b.requestedSeatCapacity} chỗ · {b.status}
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
+              </div>
+            )}
+            {fieldError('bookingId')}
+          </fieldset>
+
+          {optionsError && <ErrorState variant="inline" title="Không tải được lựa chọn" message={optionsError} onRetry={() => void loadOptions()} />}
+
+          <div className="grid grid-cols-2 gap-4 py-2">
+            <div className="col-span-2 sm:col-span-1">
+              <label htmlFor="f-trips-vehicleId" className="block text-xs font-medium mb-1">Xe *</label>
+              <Select id="f-trips-vehicleId" value={form.vehicleId} onChange={e => setForm(f => ({ ...f, vehicleId: e.target.value }))} disabled={!vehicleOptions} {...fieldProps('vehicleId')}>
+                <option value="">{vehicleOptions ? 'Chọn xe' : 'Đang tải...'}</option>
+                {optionsFor(vehicleOptions, form.vehicleId)?.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
+              </Select>
+              {fieldError('vehicleId')}
             </div>
+            <div className="col-span-2 sm:col-span-1">
+              <label htmlFor="f-trips-driverId" className="block text-xs font-medium mb-1">Tài xế *</label>
+              <Select id="f-trips-driverId" value={form.driverId} onChange={e => setForm(f => ({ ...f, driverId: e.target.value }))} disabled={!driverOptions} {...fieldProps('driverId')}>
+                <option value="">{driverOptions ? 'Chọn tài xế' : 'Đang tải...'}</option>
+                {optionsFor(driverOptions, form.driverId)?.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
+              </Select>
+              {fieldError('driverId')}
+            </div>
+            {!editing && (
+              <div className="col-span-2">
+                <label htmlFor="f-trips-status" className="block text-xs font-medium mb-1">Trạng thái *</label>
+                <Select id="f-trips-status" value={form.status} onChange={e => setForm(f => ({ ...f, status: e.target.value }))} {...fieldProps('status')}>
+                  <option value="">Chọn trạng thái</option>
+                  {TRIP_STATUSES.map(s => <option key={s} value={s}>{statusLabel(s)} ({s})</option>)}
+                </Select>
+                {fieldError('status')}
+              </div>
+            )}
+            <div>
+              <label htmlFor="f-trips-actualStart" className="block text-xs font-medium mb-1">Bắt đầu thực tế <span className="text-muted-foreground font-normal">(giờ VN)</span></label>
+              <Input id="f-trips-actualStart" type="datetime-local" value={form.actualStart} onChange={e => setForm(f => ({ ...f, actualStart: e.target.value }))} {...fieldProps('actualStart')} />
+              {fieldError('actualStart')}
+            </div>
+            <div>
+              <label htmlFor="f-trips-actualEnd" className="block text-xs font-medium mb-1">Kết thúc thực tế <span className="text-muted-foreground font-normal">(giờ VN)</span></label>
+              <Input id="f-trips-actualEnd" type="datetime-local" value={form.actualEnd} onChange={e => setForm(f => ({ ...f, actualEnd: e.target.value }))} {...fieldProps('actualEnd')} />
+              {fieldError('actualEnd')}
+            </div>
+            <div>
+              <label htmlFor="f-trips-distanceKm" className="block text-xs font-medium mb-1">Quãng đường (km)</label>
+              <Input id="f-trips-distanceKm" inputMode="decimal" placeholder="Chưa có" value={form.distanceKm} onChange={e => setForm(f => ({ ...f, distanceKm: e.target.value }))} {...fieldProps('distanceKm')} />
+              {fieldError('distanceKm')}
+            </div>
+            <p className="col-span-2 text-xs text-muted-foreground">
+              Máy chủ chặn trùng lịch xe hoặc tài xế trong khung giờ của đơn (khởi hành → giờ về). Xe, tài xế không tự được chọn; hệ thống không tự kiểm tra số chỗ hay tình trạng xe.
+              {editing ? ' Chỉ các trường thay đổi được gửi; xóa thời gian hoặc quãng đường để bỏ giá trị. Đổi trạng thái bằng nút “Trạng thái”.' : ''}
+            </p>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setIncidentOpen(false)} disabled={isSubmitting}>Hủy</Button>
-            <Button variant="destructive" onClick={() => void handleIncident()} isLoading={isSubmitting}>
-              Gửi báo cáo sự cố
-            </Button>
+            <Button variant="outline" onClick={() => setFormOpen(false)} disabled={isSaving}>Hủy</Button>
+            <Button onClick={() => void handleSave()} isLoading={isSaving}>{editing ? 'Lưu thay đổi' : 'Tạo chuyến'}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-        <DialogContent>
-          <DialogHeader><DialogTitle>Tạo chuyến</DialogTitle></DialogHeader>
-          <div className="space-y-2">
-            <select className="w-full h-9 rounded-md border bg-background px-2 text-sm" value={createForm.bookingId} onChange={(e) => setCreateForm((f) => ({ ...f, bookingId: e.target.value }))}>
-              <option value="">Đơn đặt</option>
-              {options.bookings.map((item) => <option key={item.id} value={item.id}>{item.id}</option>)}
-            </select>
-            <select className="w-full h-9 rounded-md border bg-background px-2 text-sm" value={createForm.vehicleId} onChange={(e) => setCreateForm((f) => ({ ...f, vehicleId: e.target.value }))}>
-              <option value="">Xe</option>
-              {options.vehicles.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
-            </select>
-            <select className="w-full h-9 rounded-md border bg-background px-2 text-sm" value={createForm.driverId} onChange={(e) => setCreateForm((f) => ({ ...f, driverId: e.target.value }))}>
-              <option value="">Tài xế</option>
-              {options.drivers.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
-            </select>
-            <select aria-label="Trạng thái chuyến" className="w-full h-9 rounded-md border bg-background px-2 text-sm" value={createForm.status} onChange={(e) => setCreateForm((f) => ({ ...f, status: e.target.value }))}>
-              {Object.keys(TRIP_STATUS_LABELS).map((s) => <option key={s} value={s}>{TRIP_STATUS_LABELS[s]}</option>)}
-            </select>
-          </div>
+      {/* Detail dialog */}
+      <Dialog open={detailOpen} onOpenChange={setDetailOpen}>
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+          <DialogHeader><DialogTitle>Chi tiết chuyến {detail ? `#${shortId(detail.id)}` : ''}</DialogTitle></DialogHeader>
+          {detail && (
+            <div className="space-y-3 text-sm">
+              {detailLoading && <p className="text-xs text-muted-foreground" role="status">Đang tải dữ liệu mới nhất...</p>}
+              {detailErrors.map(msg => <ErrorState key={msg} variant="inline" title="Không tải đủ dữ liệu" message={msg} onRetry={() => void openDetail(detail)} />)}
+              <div className="flex items-center gap-2 flex-wrap">
+                <StatusBadge status={detail.status} />
+                <span className="text-xs text-muted-foreground">Tạo {formatDateTime(detail.createdAt)} · Cập nhật {formatDateTime(detail.updatedAt)}</span>
+              </div>
+              <dl className="grid grid-cols-2 gap-2">
+                {([
+                  ['Xe', detail.vehiclePlate ?? '—'],
+                  ['Tài xế', detail.driverName ?? '—'],
+                  ['Bắt đầu thực tế', formatDateTime(detail.actualStart)],
+                  ['Kết thúc thực tế', formatDateTime(detail.actualEnd)],
+                  ['Quãng đường', detail.distanceKm === null ? '—' : `${detail.distanceKm} km`],
+                  ['ID chuyến', detail.id],
+                ] as const).map(([label, value]) => (
+                  <div key={label} className="p-2 rounded-lg bg-muted/40 min-w-0">
+                    <dt className="text-xs text-muted-foreground">{label}</dt>
+                    <dd className="font-medium text-foreground break-words">{value}</dd>
+                  </div>
+                ))}
+              </dl>
+              <div className="p-3 rounded-lg border space-y-1">
+                <p className="text-xs font-medium">Đơn đặt xe liên kết #{shortId(detail.bookingId)}</p>
+                {detailBooking ? (
+                  <>
+                    <p className="break-words">{detailBooking.pickupAddress} → {detailBooking.destination}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {detailBooking.customerName ?? 'Chưa có tên khách'} · {detailBooking.customerPhone ?? '—'}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      Khởi hành {formatDateTime(detailBooking.departureTime)} · Về {formatDateTime(detailBooking.returnTime)}
+                      {` · ${detailBooking.passengerCount} khách · yêu cầu ${detailBooking.requestedSeatCapacity} chỗ · ${detailBooking.status}`}
+                    </p>
+                  </>
+                ) : (
+                  <p className="text-xs text-muted-foreground">—</p>
+                )}
+              </div>
+              <div>
+                <p className="text-xs font-medium mb-1 flex items-center gap-1"><MapPin className="w-3.5 h-3.5" aria-hidden="true" /> Điểm dừng</p>
+                {detailStops === null ? (
+                  <p className="text-xs text-muted-foreground">{detailLoading ? 'Đang tải...' : '—'}</p>
+                ) : detailStops.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">Chuyến chưa có điểm dừng.</p>
+                ) : (
+                  <ol className="divide-y rounded-md border text-xs">
+                    {detailStops.map(s => (
+                      <li key={s.id} className="px-3 py-2">
+                        <span className="font-semibold">{s.stopOrder}.</span> <span className="font-mono">{s.stopType}</span> — {s.address}
+                        <span className="block text-muted-foreground">Dự kiến: {formatDateTime(s.plannedTime)}</span>
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </div>
+            </div>
+          )}
           <DialogFooter>
-            <Button variant="outline" onClick={() => setCreateOpen(false)}>Đóng</Button>
-            <Button onClick={() => void handleCreate()} isLoading={isSubmitting}>Tạo</Button>
+            <Button variant="outline" onClick={() => setDetailOpen(false)}>Đóng</Button>
+            <Button onClick={() => { setDetailOpen(false); if (detail) openEdit(detail); }} disabled={!detail}>Sửa chuyến</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Status dialog */}
+      <Dialog open={!!statusTarget} onOpenChange={open => { if (!open && !statusSaving) setStatusTarget(null); }}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2"><ToggleRight className="w-5 h-5" aria-hidden="true" /> Đổi trạng thái chuyến</DialogTitle>
+          </DialogHeader>
+          {statusTarget && (
+            <div className="space-y-3">
+              <p className="text-sm text-muted-foreground">
+                Chuyến <span className="font-mono font-semibold text-foreground">#{shortId(statusTarget.id)}</span>, hiện tại: <StatusBadge status={statusTarget.status} />
+              </p>
+              <div>
+                <label htmlFor="f-trips-new-status" className="block text-xs font-medium mb-1">Trạng thái mới *</label>
+                <Select id="f-trips-new-status" value={statusValue} onChange={e => { setStatusValue(e.target.value); setStatusError(null); }} className={statusError ? 'border-rose-500' : ''}>
+                  {TRIP_STATUSES.map(s => <option key={s} value={s}>{statusLabel(s)} ({s})</option>)}
+                </Select>
+                <p className="text-xs text-muted-foreground mt-1">
+                  Thứ tự chuyển trạng thái chưa được nghiệp vụ chốt nên hệ thống không ràng buộc. Đổi trạng thái không tự ghi giờ bắt đầu/kết thúc thực tế.
+                </p>
+                {statusError && <p className="text-xs text-rose-600 mt-1" role="alert">{statusError}</p>}
+              </div>
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setStatusTarget(null)} disabled={statusSaving}>Hủy</Button>
+            <Button onClick={() => void handleStatusSave()} isLoading={statusSaving}>Xác nhận</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Incident dialog */}
+      <Dialog open={!!incidentTarget} onOpenChange={open => { if (!open && !incidentSaving) setIncidentTarget(null); }}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="text-rose-600 flex items-center gap-2"><Siren className="w-5 h-5" aria-hidden="true" /> Báo cáo sự cố</DialogTitle>
+          </DialogHeader>
+          {incidentTarget && (
+            <div className="space-y-3 py-1">
+              <p className="text-sm text-muted-foreground">
+                Chuyến <strong className="text-foreground font-mono">#{shortId(incidentTarget.id)}</strong> ({incidentTarget.vehiclePlate ?? '—'})
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label htmlFor="f-trips-inc-type" className="block text-xs font-medium mb-1">Loại *</label>
+                  <Select id="f-trips-inc-type" value={incident.incidentType} onChange={e => setIncident(i => ({ ...i, incidentType: e.target.value }))} className={incidentErrors.incidentType ? 'border-rose-500' : ''}>
+                    <option value="">Chọn loại</option>
+                    {INCIDENT_TYPES.map(v => <option key={v} value={v}>{INCIDENT_TYPE_LABELS[v]}</option>)}
+                  </Select>
+                  {incidentErrors.incidentType && <p className="text-xs text-rose-600 mt-1">{incidentErrors.incidentType}</p>}
+                </div>
+                <div>
+                  <label htmlFor="f-trips-inc-category" className="block text-xs font-medium mb-1">Nhóm *</label>
+                  <Select id="f-trips-inc-category" value={incident.category} onChange={e => setIncident(i => ({ ...i, category: e.target.value }))} className={incidentErrors.category ? 'border-rose-500' : ''}>
+                    <option value="">Chọn nhóm</option>
+                    {INCIDENT_CATEGORIES.map(v => <option key={v} value={v}>{INCIDENT_CATEGORY_LABELS[v]}</option>)}
+                  </Select>
+                  {incidentErrors.category && <p className="text-xs text-rose-600 mt-1">{incidentErrors.category}</p>}
+                </div>
+              </div>
+              <div>
+                <label htmlFor="f-trips-inc-desc" className="block text-xs font-medium mb-1">Mô tả *</label>
+                <Textarea id="f-trips-inc-desc" rows={4} maxLength={5000} value={incident.description} onChange={e => setIncident(i => ({ ...i, description: e.target.value }))} className={incidentErrors.description ? 'border-rose-500' : ''} />
+                {incidentErrors.description && <p className="text-xs text-rose-600 mt-1">{incidentErrors.description}</p>}
+              </div>
+              <div>
+                <label htmlFor="f-trips-inc-at" className="block text-xs font-medium mb-1">Thời điểm xảy ra <span className="text-muted-foreground font-normal">(giờ VN; để trống = giờ máy chủ ghi nhận)</span></label>
+                <Input id="f-trips-inc-at" type="datetime-local" value={incident.occurredAt} onChange={e => setIncident(i => ({ ...i, occurredAt: e.target.value }))} className={incidentErrors.occurredAt ? 'border-rose-500' : ''} />
+                {incidentErrors.occurredAt && <p className="text-xs text-rose-600 mt-1">{incidentErrors.occurredAt}</p>}
+              </div>
+              <p className="text-xs text-muted-foreground">Báo sự cố không tự đổi trạng thái chuyến.</p>
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIncidentTarget(null)} disabled={incidentSaving}>Hủy</Button>
+            <Button variant="destructive" onClick={() => void handleIncident()} isLoading={incidentSaving}>Gửi báo cáo</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

@@ -1,5 +1,5 @@
 import { apiClient } from '@/lib/api-client';
-import type { Booking, BookingStatus } from '@/types';
+import type { Booking } from '@/types';
 import type { PaginatedResponse, PaginationParams } from '@/types/api';
 
 export interface BookingWire {
@@ -23,32 +23,32 @@ export interface BookingWire {
 }
 
 export interface BookingCreateInput {
+  // Required for ADMIN/STAFF; a CUSTOMER caller omits it (backend resolves it).
   customerId?: string;
-  customerName?: string;
-  customerPhone?: string;
-  customerEmail?: string;
   pickupAddress: string;
   destination: string;
+  // UTC ISO instants (convert form input with businessInputToIso).
   departureTime: string;
-  returnTime?: string;
+  returnTime?: string | null;
   passengerCount: number;
   requestedSeatCapacity: number;
-  quotedPrice?: number;
-  confirmedPrice?: number;
-  notes?: string;
+  quotedPrice?: number | null;
+  confirmedPrice?: number | null;
+  notes?: string | null;
 }
 
+// Partial update: only keys present are sent. null clears return time,
+// prices and notes; the other fields cannot be null in the API.
 export interface BookingUpdateInput {
   pickupAddress?: string;
   destination?: string;
   departureTime?: string;
-  returnTime?: string;
+  returnTime?: string | null;
   passengerCount?: number;
   requestedSeatCapacity?: number;
   quotedPrice?: number | null;
   confirmedPrice?: number | null;
-  notes?: string;
-  status?: string;
+  notes?: string | null;
 }
 
 export interface BookingCreateWire {
@@ -56,12 +56,12 @@ export interface BookingCreateWire {
   pickup_address: string;
   destination: string;
   departure_time: string;
-  return_time?: string | null;
+  return_time?: string;
   passenger_count: number;
   requested_seat_capacity: number;
-  quoted_price?: number | null;
-  confirmed_price?: number | null;
-  notes?: string | null;
+  quoted_price?: number;
+  confirmed_price?: number;
+  notes?: string;
 }
 
 export interface BookingUpdateWire {
@@ -74,40 +74,52 @@ export interface BookingUpdateWire {
   quoted_price?: number | null;
   confirmed_price?: number | null;
   notes?: string | null;
-  status?: string;
 }
 
+const textOrNull = (value: string | null | undefined): string | null => {
+  const trimmed = value?.trim();
+  return trimmed ? trimmed : null;
+};
+
+// Keeps nulls as nulls: no placeholder names, prices or dates.
 export const mapBooking = (wire: BookingWire): Booking => ({
   id: wire.id,
-  bookingCode: wire.id,
-  customerName: wire.customer_name || 'Khách vãng lai',
-  customerPhone: wire.customer_phone || '',
-  customerEmail: wire.customer_email || undefined,
+  customerId: wire.customer_id,
+  customerName: textOrNull(wire.customer_name),
+  customerPhone: textOrNull(wire.customer_phone),
+  customerEmail: textOrNull(wire.customer_email),
   pickupAddress: wire.pickup_address,
   destination: wire.destination,
   departureTime: wire.departure_time,
-  returnTime: wire.return_time || undefined,
+  returnTime: wire.return_time ?? null,
   passengerCount: wire.passenger_count,
   requestedSeatCapacity: wire.requested_seat_capacity,
-  quotedPrice: wire.quoted_price ?? 0,
+  quotedPrice: wire.quoted_price ?? null,
   confirmedPrice: wire.confirmed_price ?? null,
-  status: (wire.status as BookingStatus) || 'PENDING',
-  notes: wire.notes || undefined,
-  createdAt: wire.created_at || new Date().toISOString(),
+  status: wire.status,
+  notes: textOrNull(wire.notes),
+  createdAt: wire.created_at ?? '',
+  updatedAt: wire.updated_at ?? '',
 });
 
-export const mapBookingCreate = (input: BookingCreateInput): BookingCreateWire => ({
-  customer_id: input.customerId,
-  pickup_address: input.pickupAddress.trim(),
-  destination: input.destination.trim(),
-  departure_time: input.departureTime,
-  return_time: input.returnTime || null,
-  passenger_count: Number(input.passengerCount),
-  requested_seat_capacity: Number(input.requestedSeatCapacity),
-  quoted_price: input.quotedPrice !== undefined ? Number(input.quotedPrice) : null,
-  confirmed_price: input.confirmedPrice !== undefined ? Number(input.confirmedPrice) : null,
-  notes: input.notes ? input.notes.trim() : null,
-});
+// Optional fields are omitted when empty; status is never sent (the backend
+// sets the initial status itself).
+export const mapBookingCreate = (input: BookingCreateInput): BookingCreateWire => {
+  const wire: BookingCreateWire = {
+    pickup_address: input.pickupAddress.trim(),
+    destination: input.destination.trim(),
+    departure_time: input.departureTime,
+    passenger_count: Number(input.passengerCount),
+    requested_seat_capacity: Number(input.requestedSeatCapacity),
+  };
+  if (input.customerId) wire.customer_id = input.customerId;
+  if (input.returnTime) wire.return_time = input.returnTime;
+  if (input.quotedPrice !== undefined && input.quotedPrice !== null) wire.quoted_price = Number(input.quotedPrice);
+  if (input.confirmedPrice !== undefined && input.confirmedPrice !== null) wire.confirmed_price = Number(input.confirmedPrice);
+  const notes = textOrNull(input.notes);
+  if (notes) wire.notes = notes;
+  return wire;
+};
 
 export const mapBookingUpdate = (input: BookingUpdateInput): BookingUpdateWire => {
   const wire: BookingUpdateWire = {};
@@ -117,9 +129,9 @@ export const mapBookingUpdate = (input: BookingUpdateInput): BookingUpdateWire =
   if (input.returnTime !== undefined) wire.return_time = input.returnTime || null;
   if (input.passengerCount !== undefined) wire.passenger_count = Number(input.passengerCount);
   if (input.requestedSeatCapacity !== undefined) wire.requested_seat_capacity = Number(input.requestedSeatCapacity);
-  if (input.quotedPrice !== undefined) wire.quoted_price = input.quotedPrice !== null ? Number(input.quotedPrice) : null;
-  if (input.confirmedPrice !== undefined) wire.confirmed_price = input.confirmedPrice !== null ? Number(input.confirmedPrice) : null;
-  if (input.notes !== undefined) wire.notes = input.notes ? input.notes.trim() : null;
+  if (input.quotedPrice !== undefined) wire.quoted_price = input.quotedPrice === null ? null : Number(input.quotedPrice);
+  if (input.confirmedPrice !== undefined) wire.confirmed_price = input.confirmedPrice === null ? null : Number(input.confirmedPrice);
+  if (input.notes !== undefined) wire.notes = textOrNull(input.notes);
   return wire;
 };
 
@@ -138,8 +150,8 @@ export const bookingService = {
     return {
       items: (raw.items || []).map(mapBooking),
       total: raw.total ?? 0,
-      skip: raw.skip ?? 0,
-      limit: raw.limit ?? 100,
+      skip: raw.skip ?? params.skip ?? 0,
+      limit: raw.limit ?? params.limit ?? 100,
     };
   },
 

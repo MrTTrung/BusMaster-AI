@@ -4,7 +4,9 @@ import { BookingStatus } from '@/types';
 import { Clock, FileText, Lock, ShieldCheck, PlayCircle, CheckCircle, XCircle } from 'lucide-react';
 
 interface BookingStatusBadgeProps {
-  status: BookingStatus;
+  // Booking status is a free string in the API (D-10 open); unknown values
+  // fall through to the default branch and are shown as-is.
+  status: BookingStatus | string;
   showIcon?: boolean;
 }
 

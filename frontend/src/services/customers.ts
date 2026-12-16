@@ -1,8 +1,6 @@
 import { apiClient } from '@/lib/api-client';
 import type { PaginatedResponse, PaginationParams } from '@/types/api';
 
-export type LoyaltyTier = 'NEW' | 'REGULAR' | 'VIP';
-
 export interface CustomerWire {
   id: string;
   user_id?: string | null;
@@ -15,43 +13,48 @@ export interface CustomerWire {
   updated_at?: string;
 }
 
+// Mirrors CustomerResponse. Booking counts, spend and debt are not provided by
+// the API, so they are not part of this type. loyalty_class is free text: its
+// values are not finalized (backend schemas/customer.py).
 export interface Customer {
   id: string;
+  userId: string | null;
   fullName: string;
   phone: string;
-  email?: string;
-  totalBookings: number;
-  totalSpend: number;
-  outstandingDebt: number;
-  loyaltyTier: LoyaltyTier;
-  lastBookingDate: string;
-  notes?: string;
+  email: string | null;
+  loyaltyClass: string | null;
+  notes: string | null;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface CustomerCreateInput {
   fullName: string;
   phone: string;
-  email?: string;
-  loyaltyTier?: LoyaltyTier;
-  notes?: string;
-  userId?: string;
+  email?: string | null;
+  loyaltyClass?: string | null;
+  notes?: string | null;
+  userId?: string | null;
 }
 
+// Partial update: only keys present are sent. null clears an optional field
+// (email, loyaltyClass, notes); fullName and phone cannot be null.
 export interface CustomerUpdateInput {
   fullName?: string;
   phone?: string;
-  email?: string;
-  loyaltyTier?: LoyaltyTier;
-  notes?: string;
+  email?: string | null;
+  loyaltyClass?: string | null;
+  notes?: string | null;
+  userId?: string;
 }
 
 export interface CustomerCreateWire {
   full_name: string;
   phone: string;
-  email?: string | null;
-  loyalty_class?: string | null;
-  notes?: string | null;
-  user_id?: string | null;
+  email?: string;
+  loyalty_class?: string;
+  notes?: string;
+  user_id?: string;
 }
 
 export interface CustomerUpdateWire {
@@ -60,45 +63,51 @@ export interface CustomerUpdateWire {
   email?: string | null;
   loyalty_class?: string | null;
   notes?: string | null;
+  user_id?: string;
 }
 
-const normalizeLoyaltyTier = (tier?: string | null): LoyaltyTier => {
-  if (!tier) return 'NEW';
-  const upper = tier.toUpperCase();
-  if (upper === 'VIP') return 'VIP';
-  if (upper === 'REGULAR') return 'REGULAR';
-  return 'NEW';
+const textOrNull = (value: string | null | undefined): string | null => {
+  const trimmed = value?.trim();
+  return trimmed ? trimmed : null;
 };
 
 export const mapCustomer = (wire: CustomerWire): Customer => ({
   id: wire.id,
+  userId: wire.user_id ?? null,
   fullName: wire.full_name,
   phone: wire.phone,
-  email: wire.email || undefined,
-  totalBookings: 0,
-  totalSpend: 0,
-  outstandingDebt: 0,
-  loyaltyTier: normalizeLoyaltyTier(wire.loyalty_class),
-  lastBookingDate: wire.updated_at || wire.created_at || '',
-  notes: wire.notes || undefined,
+  email: textOrNull(wire.email),
+  loyaltyClass: textOrNull(wire.loyalty_class),
+  notes: textOrNull(wire.notes),
+  createdAt: wire.created_at,
+  updatedAt: wire.updated_at,
 });
 
-export const mapCustomerCreate = (input: CustomerCreateInput): CustomerCreateWire => ({
-  full_name: input.fullName.trim(),
-  phone: input.phone.trim(),
-  email: input.email ? input.email.trim() : null,
-  loyalty_class: input.loyaltyTier || 'NEW',
-  notes: input.notes ? input.notes.trim() : null,
-  user_id: input.userId || null,
-});
+// Optional fields are omitted when blank: nothing is defaulted on the client.
+export const mapCustomerCreate = (input: CustomerCreateInput): CustomerCreateWire => {
+  const wire: CustomerCreateWire = {
+    full_name: input.fullName.trim(),
+    phone: input.phone.trim(),
+  };
+  const email = textOrNull(input.email);
+  if (email) wire.email = email;
+  const loyalty = textOrNull(input.loyaltyClass);
+  if (loyalty) wire.loyalty_class = loyalty;
+  const notes = textOrNull(input.notes);
+  if (notes) wire.notes = notes;
+  const userId = textOrNull(input.userId);
+  if (userId) wire.user_id = userId;
+  return wire;
+};
 
 export const mapCustomerUpdate = (input: CustomerUpdateInput): CustomerUpdateWire => {
   const wire: CustomerUpdateWire = {};
   if (input.fullName !== undefined) wire.full_name = input.fullName.trim();
   if (input.phone !== undefined) wire.phone = input.phone.trim();
-  if (input.email !== undefined) wire.email = input.email ? input.email.trim() : null;
-  if (input.loyaltyTier !== undefined) wire.loyalty_class = input.loyaltyTier;
-  if (input.notes !== undefined) wire.notes = input.notes ? input.notes.trim() : null;
+  if (input.email !== undefined) wire.email = textOrNull(input.email);
+  if (input.loyaltyClass !== undefined) wire.loyalty_class = textOrNull(input.loyaltyClass);
+  if (input.notes !== undefined) wire.notes = textOrNull(input.notes);
+  if (input.userId !== undefined) wire.user_id = input.userId.trim();
   return wire;
 };
 
@@ -116,8 +125,8 @@ export const customerService = {
     return {
       items: (raw.items || []).map(mapCustomer),
       total: raw.total ?? 0,
-      skip: raw.skip ?? 0,
-      limit: raw.limit ?? 100,
+      skip: raw.skip ?? params.skip ?? 0,
+      limit: raw.limit ?? params.limit ?? 100,
     };
   },
 

@@ -6,7 +6,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { Textarea } from '@/components/ui/textarea';
 import { Select } from '@/components/ui/select';
 import { tripService, type TripStop } from '@/services/trips';
-import type { Trip } from '@/lib/mock-data';
+import type { Trip } from '@/types';
 
 export const DriverTripsPage: React.FC = () => {
   const [trips, setTrips] = useState<Trip[]>([]);
@@ -83,7 +83,7 @@ export const DriverTripsPage: React.FC = () => {
     <div className="space-y-4">
       <div className="p-4 rounded-xl bg-primary text-primary-foreground space-y-1">
         <p className="text-xs uppercase tracking-wider">Chuyến được phép xem</p>
-        <p className="text-xs opacity-90">API chưa lọc theo hồ sơ tài xế của tài khoản đang đăng nhập. Đổi trạng thái chuyến thuộc ADMIN/STAFF.</p>
+        <p className="text-xs opacity-90">Chỉ hiển thị các chuyến được phân công cho hồ sơ tài xế của tài khoản đang đăng nhập (máy chủ lọc). Đổi trạng thái chuyến thuộc ADMIN/STAFF.</p>
       </div>
       {alert && <div className="p-3 rounded-lg border text-xs">{alert}</div>}
       {error && <div className="p-3 rounded-lg border border-rose-200 text-xs text-rose-700">{error}</div>}

@@ -27,44 +27,76 @@ export interface Vehicle {
   licensePlate: string;
   vehicleType: string;
   seatCapacity: 29 | 35 | 45 | number;
-  brand: string;
-  manufactureYear: number;
-  fuelConsumption: number; // L/100km
+  brand: string | null;
+  manufactureYear: number | null;
+  fuelConsumption: number | null; // L/100km; null = not recorded
   status: VehicleStatus;
-  registrationExpiry: string;
-  insuranceExpiry: string;
-  currentOdometer: number;
+  registrationExpiry: string | null;
+  insuranceExpiry: string | null;
+  currentOdometer: number | null; // km; null = not recorded
 }
 
 export interface Driver {
   id: string;
   userId: string;
-  fullName: string;
-  phone: string;
+  // Name, phone and email come from the linked user account and may be null.
+  fullName: string | null;
+  phone: string | null;
+  email?: string | null;
   licenseNumber: string;
-  licenseClass: 'D' | 'E' | string;
+  // Free string in the API (DriverCreate.license_class, max 10).
+  licenseClass: string;
   licenseExpiry: string;
-  status: 'ACTIVE' | 'ON_TRIP' | 'OFF_DUTY';
-  completedTripsCount: number;
+  // Free-form in the API: driver status values are not finalized (DATABASE.md §9).
+  status: string;
+  createdAt?: string;
+  updatedAt?: string;
+  // No API provides this yet; only legacy mock data sets it.
+  completedTripsCount?: number;
 }
 
+// Mirrors BookingResponse. The API has no booking code: the id is the only
+// identifier. Status is free-form until D-10 is decided; only "PENDING" (the
+// backend's initial status) is confirmed.
 export interface Booking {
   id: string;
-  bookingCode: string;
-  customerName: string;
-  customerPhone: string;
-  customerEmail?: string;
+  customerId: string;
+  customerName: string | null;
+  customerPhone: string | null;
+  customerEmail: string | null;
   pickupAddress: string;
   destination: string;
   departureTime: string;
-  returnTime?: string;
+  returnTime: string | null;
   passengerCount: number;
   requestedSeatCapacity: number;
-  quotedPrice: number;
+  quotedPrice: number | null;
   confirmedPrice: number | null;
-  status: BookingStatus;
-  notes?: string;
+  status: string;
+  notes: string | null;
   createdAt: string;
+  updatedAt: string;
+  // Legacy mock data only; never derived from API data.
+  bookingCode?: string;
+}
+
+// Mirrors TripResponse. A trip always belongs to one booking (booking_id is
+// required); a booking may have several trips. Route, customer, time window
+// and price live on the booking, not on the trip.
+export interface Trip {
+  id: string;
+  bookingId: string;
+  vehicleId: string;
+  driverId: string;
+  vehiclePlate: string | null;
+  driverName: string | null;
+  actualStart: string | null;
+  actualEnd: string | null;
+  distanceKm: number | null;
+  // Backend accepts only TRIP_STATUSES (trip_guard); transitions are not enforced.
+  status: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface StatMetric {

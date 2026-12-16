@@ -1,6 +1,16 @@
 import { apiClient } from '@/lib/api-client';
 import type { PaginatedResponse, PaginationParams } from '@/types/api';
-import type { Trip, TripStatusType } from '@/lib/mock-data';
+import type { Trip, TripStatus } from '@/types';
+
+// Exactly the values the backend accepts (backend app/services/trip_guard.py
+// TRIP_STATUSES, approved in TASK 17). No transition order is enforced.
+export const TRIP_STATUSES: readonly TripStatus[] = ['PLANNED', 'STARTED', 'ARRIVED_PICKUP', 'COMPLETED', 'INCIDENT'];
+
+// Backend app/schemas/incident.py IncidentType / IncidentCategory literals.
+export const INCIDENT_TYPES = ['VEHICLE', 'DRIVER', 'PASSENGER', 'ROUTE', 'OTHER'] as const;
+export const INCIDENT_CATEGORIES = ['COLLISION', 'BREAKDOWN', 'SEVERE_TRAFFIC', 'CUSTOMER_LATE', 'OTHER'] as const;
+export type IncidentType = (typeof INCIDENT_TYPES)[number];
+export type IncidentCategory = (typeof INCIDENT_CATEGORIES)[number];
 
 export interface TripWire {
   id: string;
@@ -28,25 +38,28 @@ export interface TripCreateInput {
   vehicleId: string;
   driverId: string;
   status: string;
-  actualStart?: string;
-  actualEnd?: string;
-  distanceKm?: number;
+  // UTC ISO instants (convert form input with businessInputToIso).
+  actualStart?: string | null;
+  actualEnd?: string | null;
+  distanceKm?: number | null;
 }
 
+// Partial update: only keys present are sent. null clears actual times and
+// distance; booking/vehicle/driver cannot be null. Status uses its own endpoint.
 export interface TripUpdateInput {
   bookingId?: string;
   vehicleId?: string;
   driverId?: string;
-  status?: string;
-  actualStart?: string;
-  actualEnd?: string;
-  distanceKm?: number;
+  actualStart?: string | null;
+  actualEnd?: string | null;
+  distanceKm?: number | null;
 }
 
 export interface IncidentReportInput {
-  incidentType: 'VEHICLE' | 'DRIVER' | 'PASSENGER' | 'ROUTE' | 'OTHER';
-  category: 'COLLISION' | 'BREAKDOWN' | 'SEVERE_TRAFFIC' | 'CUSTOMER_LATE' | 'OTHER';
+  incidentType: IncidentType;
+  category: IncidentCategory;
   description: string;
+  // Omitted -> the backend records the server time.
   occurredAt?: string;
 }
 
@@ -56,29 +69,53 @@ export interface TripStop {
   stopOrder: number;
   stopType: string;
   address: string;
-  lat?: number | null;
-  lng?: number | null;
-  plannedTime?: string | null;
+  lat: number | null;
+  lng: number | null;
+  plannedTime: string | null;
 }
 
+interface TripStopWire {
+  id: string;
+  trip_id: string;
+  stop_order: number;
+  stop_type: string;
+  address: string;
+  lat?: number | null;
+  lng?: number | null;
+  planned_time?: string | null;
+}
+
+const textOrNull = (value: string | null | undefined): string | null => {
+  const trimmed = value?.trim();
+  return trimmed ? trimmed : null;
+};
+
+// Only fields the API returns; nulls stay null. Route, customer, planned
+// times, passengers and price belong to the booking and are not invented here.
 export const mapTrip = (wire: TripWire): Trip => ({
   id: wire.id,
   bookingId: wire.booking_id,
-  bookingCode: wire.booking_id,
   vehicleId: wire.vehicle_id,
-  vehiclePlate: wire.vehicle_license_plate || '',
   driverId: wire.driver_id,
-  driverName: wire.driver_name || '',
-  customerName: '',
-  route: '',
-  plannedStart: '',
-  plannedEnd: '',
-  actualStart: wire.actual_start || undefined,
-  actualEnd: wire.actual_end || undefined,
-  distanceKm: wire.distance_km ?? 0,
-  status: (wire.status as TripStatusType) || 'PLANNED',
-  passengerCount: 0,
-  confirmedPrice: 0,
+  vehiclePlate: textOrNull(wire.vehicle_license_plate),
+  driverName: textOrNull(wire.driver_name),
+  actualStart: wire.actual_start ?? null,
+  actualEnd: wire.actual_end ?? null,
+  distanceKm: wire.distance_km ?? null,
+  status: wire.status,
+  createdAt: wire.created_at ?? '',
+  updatedAt: wire.updated_at ?? '',
+});
+
+const mapStop = (stop: TripStopWire): TripStop => ({
+  id: stop.id,
+  tripId: stop.trip_id,
+  stopOrder: stop.stop_order,
+  stopType: stop.stop_type,
+  address: stop.address,
+  lat: stop.lat ?? null,
+  lng: stop.lng ?? null,
+  plannedTime: stop.planned_time ?? null,
 });
 
 export const tripService = {
@@ -99,8 +136,8 @@ export const tripService = {
     return {
       items: (raw.items || []).map(mapTrip),
       total: raw.total ?? 0,
-      skip: raw.skip ?? 0,
-      limit: raw.limit ?? 100,
+      skip: raw.skip ?? params.skip ?? 0,
+      limit: raw.limit ?? params.limit ?? 100,
     };
   },
 
@@ -110,15 +147,15 @@ export const tripService = {
   },
 
   async createTrip(data: TripCreateInput): Promise<Trip> {
-    const payload = {
+    const payload: Record<string, unknown> = {
       booking_id: data.bookingId,
       vehicle_id: data.vehicleId,
       driver_id: data.driverId,
       status: data.status,
-      actual_start: data.actualStart || null,
-      actual_end: data.actualEnd || null,
-      distance_km: data.distanceKm !== undefined ? Number(data.distanceKm) : null,
     };
+    if (data.actualStart) payload.actual_start = data.actualStart;
+    if (data.actualEnd) payload.actual_end = data.actualEnd;
+    if (data.distanceKm !== undefined && data.distanceKm !== null) payload.distance_km = Number(data.distanceKm);
     const raw = await apiClient.post<TripWire>('/api/v1/trips', payload);
     return mapTrip(raw);
   },
@@ -130,33 +167,15 @@ export const tripService = {
     if (data.driverId !== undefined) payload.driver_id = data.driverId;
     if (data.actualStart !== undefined) payload.actual_start = data.actualStart;
     if (data.actualEnd !== undefined) payload.actual_end = data.actualEnd;
-    if (data.distanceKm !== undefined) payload.distance_km = Number(data.distanceKm);
+    if (data.distanceKm !== undefined) payload.distance_km = data.distanceKm === null ? null : Number(data.distanceKm);
 
     const raw = await apiClient.put<TripWire>(`/api/v1/trips/${id}`, payload);
     return mapTrip(raw);
   },
 
   async getTripStops(id: string): Promise<TripStop[]> {
-    const raw = await apiClient.get<Array<{
-      id: string;
-      trip_id: string;
-      stop_order: number;
-      stop_type: string;
-      address: string;
-      lat?: number | null;
-      lng?: number | null;
-      planned_time?: string | null;
-    }>>(`/api/v1/trips/${id}/stops`);
-    return (raw || []).map((stop) => ({
-      id: stop.id,
-      tripId: stop.trip_id,
-      stopOrder: stop.stop_order,
-      stopType: stop.stop_type,
-      address: stop.address,
-      lat: stop.lat,
-      lng: stop.lng,
-      plannedTime: stop.planned_time,
-    }));
+    const raw = await apiClient.get<TripStopWire[]>(`/api/v1/trips/${id}/stops`);
+    return (raw || []).map(mapStop);
   },
 
   async updateTripStatus(id: string, status: string): Promise<Trip> {
@@ -165,12 +184,12 @@ export const tripService = {
   },
 
   async reportIncident(tripId: string, data: IncidentReportInput): Promise<unknown> {
-    const payload = {
+    const payload: Record<string, unknown> = {
       incident_type: data.incidentType,
       category: data.category,
       description: data.description.trim(),
-      occurred_at: data.occurredAt || new Date().toISOString(),
     };
+    if (data.occurredAt) payload.occurred_at = data.occurredAt;
     return apiClient.post(`/api/v1/trips/${tripId}/incidents`, payload);
   },
 };

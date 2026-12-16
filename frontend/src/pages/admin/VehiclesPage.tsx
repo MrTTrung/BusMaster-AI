@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input';
 import { CardGridSkeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorState } from '@/components/ui/error-state';
+import { Pagination } from '@/components/ui/pagination';
 import { useToast } from '@/components/ui/toast';
 import { VehicleStatusBadge } from '@/components/domain/vehicle-status-badge';
 import { StatCard } from '@/components/domain/stat-card';
@@ -20,6 +21,8 @@ import { VEHICLE_STATUS_LABELS } from '@/lib/mock-data';
 import { formatDate, isExpiringSoon, isExpired, cn } from '@/lib/utils';
 import type { Vehicle, VehicleStatus } from '@/types';
 import { vehicleService } from '@/services/vehicles';
+
+const PAGE_SIZE = 50;
 
 type FormState = {
   licensePlate: string;
@@ -40,10 +43,10 @@ const emptyForm: FormState = {
   seatCapacity: '29',
   brand: '',
   manufactureYear: new Date().getFullYear().toString(),
-  fuelConsumption: '12',
+  fuelConsumption: '',
   registrationExpiry: '',
   insuranceExpiry: '',
-  currentOdometer: '0',
+  currentOdometer: '',
   status: 'AVAILABLE',
 };
 
@@ -53,7 +56,13 @@ export const VehiclesPage: React.FC = () => {
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
+  const [page, setPage] = useState(0);
+  const [total, setTotal] = useState(0);
+  const [kpi, setKpi] = useState<Record<'total' | 'available' | 'inTrip' | 'maintenance', number | null>>({
+    total: null, available: null, inTrip: null, maintenance: null,
+  });
   const [capacityFilter, setCapacityFilter] = useState<string>('ALL');
   const [dialogOpen, setDialogOpen] = useState(false);
   const [detailOpen, setDetailOpen] = useState(false);
@@ -65,36 +74,60 @@ export const VehiclesPage: React.FC = () => {
   const { toast } = useToast();
   const [deactivateConfirm, setDeactivateConfirm] = useState<Vehicle | null>(null);
 
+  // Wait for the user to stop typing before asking the API.
+  useEffect(() => {
+    const id = window.setTimeout(() => setDebouncedSearch(search.trim()), 300);
+    return () => window.clearTimeout(id);
+  }, [search]);
+
+  // A new filter always starts from the first page.
+  useEffect(() => { setPage(0); }, [debouncedSearch, statusFilter]);
+
   const loadData = useCallback(async () => {
     setIsLoading(true);
     setLoadError(null);
     try {
       const response = await vehicleService.getVehicles({
         status: statusFilter !== 'ALL' ? statusFilter : undefined,
-        search: search.trim() ? search.trim() : undefined,
+        search: debouncedSearch || undefined,
+        skip: page * PAGE_SIZE,
+        limit: PAGE_SIZE,
       });
       setVehicles(response.items);
+      setTotal(response.total);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Không thể tải danh sách xe từ máy chủ';
       setLoadError(msg);
     } finally {
       setIsLoading(false);
     }
-  }, [search, statusFilter]);
+  }, [debouncedSearch, statusFilter, page]);
+
+  // KPI cards use the API totals for the whole fleet, independent of filters
+  // and of the current page. A failed count shows "—", never a guess.
+  const loadKpi = useCallback(async () => {
+    const totalOf = (status?: VehicleStatus) =>
+      vehicleService.getVehicles({ status, limit: 1 }).then((r) => r.total).catch(() => null);
+    const [all, available, inTrip, maintenance] = await Promise.all([
+      totalOf(), totalOf('AVAILABLE'), totalOf('IN_TRIP'), totalOf('MAINTENANCE'),
+    ]);
+    setKpi({ total: all, available, inTrip, maintenance });
+  }, []);
 
   useEffect(() => {
     void loadData();
   }, [loadData]);
 
-  // KPIs
-  const kpi = useMemo(() => ({
-    total: vehicles.length,
-    available: vehicles.filter(v => v.status === 'AVAILABLE').length,
-    inTrip: vehicles.filter(v => v.status === 'IN_TRIP').length,
-    maintenance: vehicles.filter(v => v.status === 'MAINTENANCE').length,
-  }), [vehicles]);
+  useEffect(() => {
+    void loadKpi();
+  }, [loadKpi]);
 
-  // Filtered list (capacity filter applied client side)
+  const refreshAll = () => {
+    void loadData();
+    void loadKpi();
+  };
+
+  // Seat-capacity filter: the API has no seat filter, so it narrows the current page only.
   const filtered = useMemo(() => {
     return vehicles.filter(v => {
       const matchCap = capacityFilter === 'ALL' || String(v.seatCapacity) === capacityFilter;
@@ -103,21 +136,25 @@ export const VehiclesPage: React.FC = () => {
   }, [vehicles, capacityFilter]);
 
   const showAlert = (type: 'success' | 'error', msg: string) => toast(type, msg);
-  const kpiValue = (count: number) => (loadError ? '—' : `${count} xe`);
+  const kpiValue = (count: number | null) => (count === null ? '—' : `${count} xe`);
+  const numberOrDash = (value: number | null, unit: string) =>
+    value === null ? '—' : `${value.toLocaleString('vi-VN')}${unit}`;
+  const optionalNumber = (value: string) => (value.trim() ? Number(value) : null);
 
   const validate = (): boolean => {
     const e: Partial<FormState> = {};
-    if (!form.licensePlate.trim()) e.licensePlate = 'Vui lòng nhập biển số';
-    if (!form.vehicleType.trim()) e.vehicleType = 'Vui lòng nhập loại xe';
-    if (!form.brand.trim()) e.brand = 'Vui lòng nhập hãng xe';
+    // Same rules as the backend (schemas/vehicle.py): plate, type and seats are
+    // required; every other field is optional but must be valid when given.
+    if (form.licensePlate.trim().length < 3) e.licensePlate = 'Biển số tối thiểu 3 ký tự';
+    if (form.vehicleType.trim().length < 2) e.vehicleType = 'Loại xe tối thiểu 2 ký tự';
     const seats = Number(form.seatCapacity);
-    if (!form.seatCapacity || Number.isNaN(seats) || seats <= 0) e.seatCapacity = 'Sức chứa phải lớn hơn 0';
-    const year = Number(form.manufactureYear);
-    if (!form.manufactureYear || isNaN(year) || year < 1990 || year > 2030) {
-      e.manufactureYear = 'Năm sản xuất từ 1990 đến 2030';
+    if (!form.seatCapacity || !Number.isInteger(seats) || seats <= 0) e.seatCapacity = 'Số chỗ phải là số nguyên lớn hơn 0';
+    if (form.manufactureYear.trim()) {
+      const year = Number(form.manufactureYear);
+      if (!Number.isInteger(year) || year < 1900 || year > 2100) e.manufactureYear = 'Năm sản xuất từ 1900 đến 2100';
     }
-    if (!form.registrationExpiry) e.registrationExpiry = 'Vui lòng chọn ngày';
-    if (!form.insuranceExpiry) e.insuranceExpiry = 'Vui lòng chọn ngày';
+    if (form.fuelConsumption.trim() && !(Number(form.fuelConsumption) >= 0)) e.fuelConsumption = 'Không được âm';
+    if (form.currentOdometer.trim() && !(Number(form.currentOdometer) >= 0)) e.currentOdometer = 'Không được âm';
     setErrors(e);
     return Object.keys(e).length === 0;
   };
@@ -135,12 +172,12 @@ export const VehiclesPage: React.FC = () => {
       licensePlate: v.licensePlate,
       vehicleType: v.vehicleType,
       seatCapacity: String(v.seatCapacity),
-      brand: v.brand,
-      manufactureYear: String(v.manufactureYear),
-      fuelConsumption: String(v.fuelConsumption),
-      registrationExpiry: v.registrationExpiry,
-      insuranceExpiry: v.insuranceExpiry,
-      currentOdometer: String(v.currentOdometer),
+      brand: v.brand ?? '',
+      manufactureYear: v.manufactureYear === null ? '' : String(v.manufactureYear),
+      fuelConsumption: v.fuelConsumption === null ? '' : String(v.fuelConsumption),
+      registrationExpiry: v.registrationExpiry ?? '',
+      insuranceExpiry: v.insuranceExpiry ?? '',
+      currentOdometer: v.currentOdometer === null ? '' : String(v.currentOdometer),
       status: v.status,
     });
     setErrors({});
@@ -157,12 +194,12 @@ export const VehiclesPage: React.FC = () => {
           vehicleType: form.vehicleType.trim(),
           seatCapacity: Number(form.seatCapacity),
           brand: form.brand,
-          manufactureYear: Number(form.manufactureYear),
-          fuelConsumption: form.fuelConsumption.trim() ? Number(form.fuelConsumption) : undefined,
+          manufactureYear: optionalNumber(form.manufactureYear),
+          fuelConsumption: optionalNumber(form.fuelConsumption),
           status: form.status,
-          registrationExpiry: form.registrationExpiry,
-          insuranceExpiry: form.insuranceExpiry,
-          currentOdometer: Number(form.currentOdometer) || 0,
+          registrationExpiry: form.registrationExpiry || null,
+          insuranceExpiry: form.insuranceExpiry || null,
+          currentOdometer: optionalNumber(form.currentOdometer),
         });
         setVehicles(vs => vs.map(v => v.id === editingId ? updated : v));
         showAlert('success', `Đã cập nhật xe ${updated.licensePlate}`);
@@ -172,17 +209,19 @@ export const VehiclesPage: React.FC = () => {
           vehicleType: form.vehicleType.trim(),
           seatCapacity: Number(form.seatCapacity),
           brand: form.brand,
-          manufactureYear: Number(form.manufactureYear),
-          fuelConsumption: form.fuelConsumption.trim() ? Number(form.fuelConsumption) : undefined,
+          manufactureYear: optionalNumber(form.manufactureYear),
+          fuelConsumption: optionalNumber(form.fuelConsumption),
           status: form.status,
-          registrationExpiry: form.registrationExpiry,
-          insuranceExpiry: form.insuranceExpiry,
-          currentOdometer: Number(form.currentOdometer) || 0,
+          registrationExpiry: form.registrationExpiry || null,
+          insuranceExpiry: form.insuranceExpiry || null,
+          currentOdometer: optionalNumber(form.currentOdometer),
         });
         setVehicles(vs => [created, ...vs]);
+        setTotal(t => t + 1);
         showAlert('success', `Đã thêm xe mới: ${created.licensePlate}`);
       }
       setDialogOpen(false);
+      void loadKpi();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Lỗi khi lưu thông tin xe';
       showAlert('error', msg);
@@ -195,6 +234,7 @@ export const VehiclesPage: React.FC = () => {
     try {
       const updated = await vehicleService.updateVehicleStatus(id, status);
       setVehicles(vs => vs.map(v => v.id === id ? updated : v));
+      void loadKpi();
       showAlert('success', `Đã cập nhật trạng thái: ${VEHICLE_STATUS_LABELS[status] || status}`);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Không thể cập nhật trạng thái';
@@ -209,6 +249,7 @@ export const VehiclesPage: React.FC = () => {
       const updated = await vehicleService.updateVehicleStatus(deactivateConfirm.id, targetStatus);
       setVehicles(vs => vs.map(v => v.id === deactivateConfirm.id ? updated : v));
       setDeactivateConfirm(null);
+      void loadKpi();
       showAlert(
         'success',
         targetStatus === 'INACTIVE'
@@ -221,13 +262,15 @@ export const VehiclesPage: React.FC = () => {
     }
   };
 
-  const expiryClass = (date: string) => {
+  const expiryClass = (date: string | null) => {
+    if (!date) return 'text-muted-foreground';
     if (isExpired(date)) return 'text-rose-600 font-semibold';
     if (isExpiringSoon(date, 60)) return 'text-amber-700 dark:text-amber-400 font-semibold';
     return 'text-muted-foreground';
   };
 
-  const expiryIcon = (date: string) => {
+  const expiryIcon = (date: string | null) => {
+    if (!date) return null;
     if (isExpired(date)) return <XCircle aria-hidden="true" className="w-3 h-3 text-rose-600 inline mr-1" />;
     if (isExpiringSoon(date, 60)) return <AlertTriangle aria-hidden="true" className="w-3 h-3 text-amber-600 inline mr-1" />;
     return <CheckCircle2 aria-hidden="true" className="w-3 h-3 text-emerald-600 inline mr-1" />;
@@ -242,11 +285,11 @@ export const VehiclesPage: React.FC = () => {
             <Bus className="w-5 h-5 text-primary" /> Quản lý đội xe
           </h1>
           <p className="text-xs text-muted-foreground mt-0.5">
-            Xe 29, 35, 45 chỗ — Kết nối API thực `/api/v1/vehicles/`
+            Danh sách, thêm, sửa và đổi trạng thái xe
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" onClick={() => void loadData()} disabled={isLoading} className="gap-1.5 h-9 text-xs">
+          <Button variant="outline" size="sm" onClick={refreshAll} disabled={isLoading} className="gap-1.5 h-9 text-xs">
             <RefreshCw className={cn('w-3.5 h-3.5', isLoading && 'animate-spin')} />
             Làm mới
           </Button>
@@ -285,8 +328,8 @@ export const VehiclesPage: React.FC = () => {
                 <option key={k} value={k}>{v}</option>
               ))}
             </Select>
-            <Select aria-label="Lọc theo số chỗ" value={capacityFilter} onChange={e => setCapacityFilter(e.target.value)} className="sm:w-36">
-              <option value="ALL">Tất cả loại xe</option>
+            <Select aria-label="Lọc theo số chỗ trên trang hiện tại" title="Lọc trên trang đang xem" value={capacityFilter} onChange={e => setCapacityFilter(e.target.value)} className="sm:w-36">
+              <option value="ALL">Mọi số chỗ</option>
               <option value="29">29 chỗ</option>
               <option value="35">35 chỗ</option>
               <option value="45">45 chỗ</option>
@@ -315,7 +358,9 @@ export const VehiclesPage: React.FC = () => {
                 <div className="flex items-start justify-between">
                   <div>
                     <p className="font-mono font-bold text-lg tracking-wider text-foreground">{v.licensePlate}</p>
-                    <p className="text-xs text-muted-foreground">{v.brand} · {v.manufactureYear}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {[v.vehicleType, v.brand, v.manufactureYear].filter((x) => x !== null && x !== '').join(' · ')}
+                    </p>
                   </div>
                   <VehicleStatusBadge status={v.status} />
                 </div>
@@ -328,11 +373,11 @@ export const VehiclesPage: React.FC = () => {
                   </div>
                   <div className="p-2 rounded-lg bg-muted/40">
                     <p className="text-xs text-muted-foreground">Nhiên liệu</p>
-                    <p className="font-bold text-foreground">{v.fuelConsumption}L</p>
+                    <p className="font-bold text-foreground">{numberOrDash(v.fuelConsumption, 'L')}</p>
                   </div>
                   <div className="p-2 rounded-lg bg-muted/40">
                     <p className="text-xs text-muted-foreground">Odometer</p>
-                    <p className="font-bold text-foreground font-mono text-xs">{v.currentOdometer.toLocaleString()}</p>
+                    <p className="font-bold text-foreground font-mono text-xs">{numberOrDash(v.currentOdometer, '')}</p>
                   </div>
                 </div>
 
@@ -397,6 +442,10 @@ export const VehiclesPage: React.FC = () => {
         </div>
       )}
 
+      {!loadError && (
+        <Pagination page={page} pageSize={PAGE_SIZE} total={total} onPageChange={setPage} disabled={isLoading} itemLabel="xe" />
+      )}
+
       {/* Add/Edit Dialog */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
@@ -415,7 +464,7 @@ export const VehiclesPage: React.FC = () => {
               {errors.licensePlate && <p className="text-xs text-rose-600 mt-1">{errors.licensePlate}</p>}
             </div>
             <div>
-              <label htmlFor="f-vehicles-2" className="block text-xs font-medium mb-1">Hãng xe *</label>
+              <label htmlFor="f-vehicles-2" className="block text-xs font-medium mb-1">Hãng xe</label>
               <Input id="f-vehicles-2"
                 placeholder="VD: Hyundai Universe"
                 value={form.brand}
@@ -435,7 +484,7 @@ export const VehiclesPage: React.FC = () => {
               {errors.vehicleType && <p className="text-xs text-rose-600 mt-1">{errors.vehicleType}</p>}
             </div>
             <div>
-              <label htmlFor="f-vehicles-4" className="block text-xs font-medium mb-1">Số chỗ ngồi</label>
+              <label htmlFor="f-vehicles-4" className="block text-xs font-medium mb-1">Số chỗ ngồi *</label>
               <Select id="f-vehicles-4" value={form.seatCapacity} onChange={e => setForm(f => ({ ...f, seatCapacity: e.target.value }))}>
                 <option value="29">29 chỗ</option>
                 <option value="35">35 chỗ</option>
@@ -443,7 +492,7 @@ export const VehiclesPage: React.FC = () => {
               </Select>
             </div>
             <div>
-              <label htmlFor="f-vehicles-5" className="block text-xs font-medium mb-1">Năm sản xuất *</label>
+              <label htmlFor="f-vehicles-5" className="block text-xs font-medium mb-1">Năm sản xuất</label>
               <Input id="f-vehicles-5"
                 type="number" placeholder="2022"
                 value={form.manufactureYear}
@@ -455,18 +504,22 @@ export const VehiclesPage: React.FC = () => {
             <div>
               <label htmlFor="f-vehicles-6" className="block text-xs font-medium mb-1">Tiêu hao nhiên liệu (L/100km)</label>
               <Input id="f-vehicles-6"
-                type="number" step="0.1" placeholder="12.0"
+                type="number" step="0.1" min={0} placeholder="Chưa có"
                 value={form.fuelConsumption}
                 onChange={e => setForm(f => ({ ...f, fuelConsumption: e.target.value }))}
+                className={errors.fuelConsumption ? 'border-rose-500' : ''}
               />
+              {errors.fuelConsumption && <p className="text-xs text-rose-600 mt-1">{errors.fuelConsumption}</p>}
             </div>
             <div>
               <label htmlFor="f-vehicles-7" className="block text-xs font-medium mb-1">Số km hiện tại</label>
               <Input id="f-vehicles-7"
-                type="number" placeholder="0"
+                type="number" min={0} placeholder="Chưa có"
                 value={form.currentOdometer}
                 onChange={e => setForm(f => ({ ...f, currentOdometer: e.target.value }))}
+                className={errors.currentOdometer ? 'border-rose-500' : ''}
               />
+              {errors.currentOdometer && <p className="text-xs text-rose-600 mt-1">{errors.currentOdometer}</p>}
             </div>
             <div>
               <label htmlFor="f-vehicles-8" className="block text-xs font-medium mb-1">Trạng thái ban đầu</label>
@@ -477,7 +530,7 @@ export const VehiclesPage: React.FC = () => {
               </Select>
             </div>
             <div>
-              <label htmlFor="f-vehicles-9" className="block text-xs font-medium mb-1">Hạn đăng kiểm *</label>
+              <label htmlFor="f-vehicles-9" className="block text-xs font-medium mb-1">Hạn đăng kiểm</label>
               <Input id="f-vehicles-9"
                 type="date"
                 value={form.registrationExpiry}
@@ -487,7 +540,7 @@ export const VehiclesPage: React.FC = () => {
               {errors.registrationExpiry && <p className="text-xs text-rose-600 mt-1">{errors.registrationExpiry}</p>}
             </div>
             <div>
-              <label htmlFor="f-vehicles-10" className="block text-xs font-medium mb-1">Hạn bảo hiểm *</label>
+              <label htmlFor="f-vehicles-10" className="block text-xs font-medium mb-1">Hạn bảo hiểm</label>
               <Input id="f-vehicles-10"
                 type="date"
                 value={form.insuranceExpiry}
@@ -518,12 +571,12 @@ export const VehiclesPage: React.FC = () => {
             <div className="space-y-4">
               <div className="grid grid-cols-2 gap-3 text-sm">
                 {[
-                  ['Hãng xe', selectedVehicle.brand],
+                  ['Hãng xe', selectedVehicle.brand ?? '—'],
                   ['Loại xe', selectedVehicle.vehicleType],
                   ['Số chỗ', `${selectedVehicle.seatCapacity} chỗ`],
-                  ['Năm SX', String(selectedVehicle.manufactureYear)],
-                  ['Tiêu hao', `${selectedVehicle.fuelConsumption} L/100km`],
-                  ['Odometer', `${selectedVehicle.currentOdometer.toLocaleString()} km`],
+                  ['Năm SX', selectedVehicle.manufactureYear === null ? '—' : String(selectedVehicle.manufactureYear)],
+                  ['Tiêu hao', numberOrDash(selectedVehicle.fuelConsumption, ' L/100km')],
+                  ['Odometer', numberOrDash(selectedVehicle.currentOdometer, ' km')],
                   ['Đăng kiểm', formatDate(selectedVehicle.registrationExpiry)],
                   ['Bảo hiểm', formatDate(selectedVehicle.insuranceExpiry)],
                 ].map(([label, val]) => (

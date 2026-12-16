@@ -175,7 +175,8 @@ export const mockCustomers: Customer[] = [
 
 // ─── BOOKINGS ──────────────────────────────────────────────────────────────────
 
-export const mockBookings: Booking[] = [
+// Legacy demo shape (unused); real bookings come from services/bookings.ts.
+export const mockBookings: Array<Partial<Booking> & { bookingCode: string }> = [
   {
     id: 'bk-001',
     bookingCode: 'BK-202611-01',
