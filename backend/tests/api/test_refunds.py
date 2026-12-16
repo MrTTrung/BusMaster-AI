@@ -1077,3 +1077,93 @@ def test_concurrent_staff_create_and_admin_approval(factory, db):
     assert len(rows) == 2
     assert sum(r.amount for r in rows) == Decimal("800.00")
     assert {r.id: r.status for r in rows}[uuid.UUID(first["id"])] == "APPROVED"
+
+
+def test_refunded_payment_status_requires_a_refund_record(factory, db):
+    """TASK 18 BUG-01: REFUNDED / PARTIALLY_REFUNDED only via the refund flow.
+
+    Covers: direct PATCH rejected for STAFF and ADMIN, a valid refund, a
+    rejected refund, a repeated/over refund, the STAFF/ADMIN split and the
+    database state behind each step.
+    """
+    admin = factory["make_user"]("ADMIN")
+    staff = factory["make_user"]("STAFF")
+    admin_headers, staff_headers = _headers(admin), _headers(staff)
+    booking = factory["make_booking"](factory["make_customer"]())
+    payment = factory["make_payment"](booking, amount=Decimal("1000.00"))
+
+    def stored_status(p: Payment) -> str:
+        db.expire_all()
+        return db.get(Payment, p.id).status
+
+    # 1. No refund record: a direct PATCH cannot fake the refund status.
+    for headers in (staff_headers, admin_headers):
+        for value in ("REFUNDED", "PARTIALLY_REFUNDED", " refunded ", "Partially_Refunded"):
+            response = client.patch(
+                f"{PAYMENTS}/{payment.id}/status",
+                json={"status": value},
+                headers=headers,
+            )
+            assert response.status_code == 422, (value, response.text)
+    assert stored_status(payment) == "PAID"
+    assert db.query(Refund).filter(Refund.payment_id == payment.id).count() == 0
+    # Ordinary operator values are still accepted.
+    assert (
+        client.patch(
+            f"{PAYMENTS}/{payment.id}/status",
+            json={"status": "SETTLED"},
+            headers=staff_headers,
+        ).status_code
+        == 200
+    )
+
+    # 2. Rejected refund: STAFF requests, STAFF cannot decide, ADMIN rejects.
+    rejected = _create_refund(payment, "300.00", staff_headers)
+    assert _patch_status(rejected["id"], "APPROVED", staff_headers).status_code == 403
+    assert _patch_status(rejected["id"], "REJECTED", admin_headers).status_code == 200
+    body = _payment_body(payment, admin_headers)
+    assert body["status"] == "SETTLED"
+    assert Decimal(body["committed_refund_amount"]) == Decimal("0.00")
+
+    # 3. Valid refunds: partial, then the remainder.
+    part = _create_refund(payment, "400.00", staff_headers)
+    assert _patch_status(part["id"], "APPROVED", admin_headers).status_code == 200
+    assert _patch_status(part["id"], "SUCCEEDED", admin_headers).status_code == 200
+    assert stored_status(payment) == "PARTIALLY_REFUNDED"
+
+    rest = _create_refund(payment, "600.00", staff_headers)
+    # 4. A repeated request beyond what is left is refused while one is held.
+    again = client.post(
+        BASE,
+        json={"payment_id": str(payment.id), "amount": "600.00"},
+        headers=staff_headers,
+    )
+    assert again.status_code == 409, again.text
+    assert _patch_status(rest["id"], "APPROVED", admin_headers).status_code == 200
+    assert _patch_status(rest["id"], "SUCCEEDED", admin_headers).status_code == 200
+
+    body = _payment_body(payment, admin_headers)
+    assert body["status"] == "REFUNDED"
+    assert Decimal(body["refunded_amount"]) == Decimal("1000.00")
+    assert Decimal(body["remaining_refundable_amount"]) == Decimal("0.00")
+
+    # 5. Fully refunded: nothing more can be requested.
+    over = client.post(
+        BASE,
+        json={"payment_id": str(payment.id), "amount": "0.01"},
+        headers=staff_headers,
+    )
+    assert over.status_code == 409, over.text
+
+    # 6. Database consistency: the status is backed by SUCCEEDED refunds.
+    db.expire_all()
+    succeeded = (
+        db.query(func.coalesce(func.sum(Refund.amount), 0))
+        .filter(Refund.payment_id == payment.id, Refund.status == "SUCCEEDED")
+        .scalar()
+    )
+    assert Decimal(succeeded) == Decimal("1000.00")
+    assert db.get(Payment, payment.id).status == "REFUNDED"
+    assert (
+        db.query(Refund).filter(Refund.payment_id == payment.id).count() == 3
+    )

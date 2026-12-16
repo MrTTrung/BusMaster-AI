@@ -17,6 +17,22 @@ REFUND_DERIVED_PAYMENT_STATUSES = (
 )
 
 
+def _reject_refund_derived(value: str, action: str) -> str:
+    """The refund-derived values are written only by the refund service.
+
+    Compared case-insensitively. Used by POST (TASK 18.1.1) and PATCH /status
+    (TASK 18 BUG-01), so a payment can only become REFUNDED/PARTIALLY_REFUNDED
+    through a SUCCEEDED refund record.
+    """
+    if value.upper() in REFUND_DERIVED_PAYMENT_STATUSES:
+        raise ValueError(
+            "Status "
+            + " / ".join(REFUND_DERIVED_PAYMENT_STATUSES)
+            + f" is set automatically by refunds and cannot be used when {action}"
+        )
+    return value
+
+
 def _normalize_required_text(value: Optional[str], label: str) -> Optional[str]:
     if value is None or not isinstance(value, str):
         return value
@@ -58,16 +74,8 @@ class PaymentCreate(BaseModel):
     def reject_refund_derived_status(cls, value: str) -> str:
         # TASK 18.1.1 (owner decision): the refund-derived values are written
         # only by the refund service when a refund SUCCEEDS; a new payment
-        # cannot start in them. Compared case-insensitively. No default and no
-        # other enum is introduced; PATCH /status is unchanged.
-        if value.upper() in REFUND_DERIVED_PAYMENT_STATUSES:
-            raise ValueError(
-                "Status "
-                + " / ".join(REFUND_DERIVED_PAYMENT_STATUSES)
-                + " is set automatically by refunds and cannot be used "
-                "when creating a payment"
-            )
-        return value
+        # cannot start in them. No default and no other enum is introduced.
+        return _reject_refund_derived(value, "creating a payment")
 
 
 class PaymentStatusUpdate(BaseModel):
@@ -81,6 +89,15 @@ class PaymentStatusUpdate(BaseModel):
     @classmethod
     def normalize_status(cls, value: Optional[str]) -> Optional[str]:
         return _normalize_required_text(value, "Status")
+
+    @field_validator("status")
+    @classmethod
+    def reject_refund_derived_status(cls, value: str) -> str:
+        # TASK 18 BUG-01: an operator must not mark a payment refunded without
+        # a refund record. Other operator values stay free text, and moving a
+        # refund-derived status to another operator value keeps its existing
+        # behaviour (see test_payment_status_recalculated_only_from_succeeded).
+        return _reject_refund_derived(value, "changing a payment status")
 
 
 class PaymentResponse(BaseModel):

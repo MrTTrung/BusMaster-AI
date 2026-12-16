@@ -569,12 +569,14 @@ def test_create_rejects_refund_derived_status(factory, db):
         assert created.status_code == 201, created.text
         assert created.json()["status"] == status
 
-    # PATCH /status keeps its previous behaviour (operator values allowed).
+    # TASK 18 BUG-01: PATCH /status rejects the same values (it used to
+    # accept them, which let a payment look refunded without any refund).
     payment = factory["make_payment"](booking, status="PAID")
     patched = client.patch(
         f"{BASE}/{payment.id}/status",
         json={"status": "REFUNDED"},
         headers=headers,
     )
-    assert patched.status_code == 200, patched.text
-    assert patched.json()["status"] == "REFUNDED"
+    assert patched.status_code == 422, patched.text
+    db.refresh(payment)
+    assert payment.status == "PAID"
