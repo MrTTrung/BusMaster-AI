@@ -743,10 +743,16 @@ def test_update_schedule(factory):
 def test_update_validation_and_authorization(factory):
     staff = factory["make_user"]("STAFF")
     _, _, vehicle, driver, _ = _stack(factory)
-    schedule = factory["make_schedule"](vehicle, driver)
+    # Store the schedule on the same fixed-hour window the assertions below
+    # use. The factory default starts at "now + 1 day", so whether the partial
+    # update further down (start = end + 1h) passed the stored end_time used to
+    # depend on the time of day the suite ran.
+    start, end = _base_times(1)
+    schedule = factory["make_schedule"](
+        vehicle, driver, start_time=start, end_time=end
+    )
     customer_user = factory["make_user"]("CUSTOMER")
     headers = _headers(staff)
-    start, end = _base_times(1)
 
     assert (
         client.put(
