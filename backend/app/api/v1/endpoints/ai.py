@@ -34,8 +34,11 @@ AI_ROLES = ("ADMIN", "STAFF")
 def parse_booking(
     request: AIParseRequest,
     db: Session = Depends(get_db),
-    llm: LLMClient = Depends(get_llm_client),
+    # FastAPI resolves dependencies in parameter order: authenticate and
+    # authorise first, so an anonymous or unauthorised caller gets 401/403 and
+    # never learns whether the AI provider is configured (TASK 18 BUG-03).
     _: User = Depends(require_roles(*AI_ROLES)),
+    llm: LLMClient = Depends(get_llm_client),
 ) -> AIParseResponse:
     """Read a natural-language request, check real fleet data, propose a plan."""
     return parse_booking_request(db, llm, request.text)

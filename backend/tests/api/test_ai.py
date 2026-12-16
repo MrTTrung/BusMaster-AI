@@ -484,3 +484,35 @@ def test_confirm_requires_admin_or_staff(env):
     assert client.post(f"{BASE}/confirm", json=payload, headers=_headers(env["user"]("DRIVER"))).status_code == 403
     assert client.post(f"{BASE}/confirm", json=payload, headers=_headers(env["user"]("CUSTOMER"))).status_code in (403, 422)
     assert _counts(env["db"]) == before
+
+
+def test_ai_auth_is_checked_before_provider_configuration(env, monkeypatch):
+    """TASK 18 BUG-03: without AI_API_KEY the provider is unusable, but callers
+    must still be authenticated and authorised first. get_llm_client is NOT
+    overridden here, so the real provider dependency runs (no network call:
+    the missing key stops it before any request)."""
+    monkeypatch.setattr(settings, "AI_API_KEY", None)
+    app.dependency_overrides.pop(get_llm_client, None)
+    url = f"{BASE}/parse-booking"
+    body = {"text": "Tạo chuyến đi Hà Nội"}
+
+    no_token = client.post(url, json=body)
+    assert no_token.status_code == 401, no_token.text
+    assert "AI_API_KEY" not in no_token.text
+
+    bad_token = client.post(url, json=body, headers={"Authorization": "Bearer not-a-jwt"})
+    assert bad_token.status_code == 401, bad_token.text
+    assert "AI_API_KEY" not in bad_token.text
+
+    invalid_body_no_token = client.post(url, json={})
+    assert invalid_body_no_token.status_code == 401, invalid_body_no_token.text
+
+    for role in ("DRIVER", "CUSTOMER"):
+        forbidden = client.post(url, json=body, headers=_headers(env["user"](role)))
+        assert forbidden.status_code == 403, (role, forbidden.text)
+        assert "AI_API_KEY" not in forbidden.text
+
+    for role in ("STAFF", "ADMIN"):
+        unconfigured = client.post(url, json=body, headers=_headers(env["user"](role)))
+        assert unconfigured.status_code == 503, (role, unconfigured.text)
+        assert "AI_API_KEY" in unconfigured.json()["detail"]
