@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Bus, MapPin, Users, Info, CheckCircle2, Phone, LogIn, AlertCircle, Loader2 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { bookingService } from '@/services/bookings';
+import { businessInputToIso } from '@/lib/utils';
 
 export const BookingRequestPage: React.FC = () => {
   const { user, isAuthenticated } = useAuth();
@@ -39,10 +40,16 @@ export const BookingRequestPage: React.FC = () => {
       return;
     }
 
+    // D-09: the typed wall time is Asia/Ho_Chi_Minh, whatever the browser timezone.
+    const departureIso = businessInputToIso(formData.departure);
+    const returnIso = formData.returnTime ? businessInputToIso(formData.returnTime) : undefined;
+    if (!departureIso || returnIso === null) {
+      setErrorMessage('Thời gian không hợp lệ.');
+      return;
+    }
+
     setIsSubmitting(true);
     try {
-      const departureIso = new Date(formData.departure).toISOString();
-      const returnIso = formData.returnTime ? new Date(formData.returnTime).toISOString() : undefined;
 
       const created = await bookingService.createBooking({
         pickupAddress: formData.pickup,
@@ -214,7 +221,7 @@ export const BookingRequestPage: React.FC = () => {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1">
-                <label htmlFor="f-bookingrequest-6" className="text-xs font-medium text-foreground">Ngày & Giờ khởi hành *</label>
+                <label htmlFor="f-bookingrequest-6" className="text-xs font-medium text-foreground">Ngày & Giờ khởi hành * <span className="font-normal text-muted-foreground">(giờ Việt Nam)</span></label>
                 <Input id="f-bookingrequest-6"
                   required
                   type="datetime-local"
@@ -223,7 +230,7 @@ export const BookingRequestPage: React.FC = () => {
                 />
               </div>
               <div className="space-y-1">
-                <label htmlFor="f-bookingrequest-7" className="text-xs font-medium text-foreground">Ngày & Giờ về (Nếu đi khứ hồi)</label>
+                <label htmlFor="f-bookingrequest-7" className="text-xs font-medium text-foreground">Ngày & Giờ về (Nếu đi khứ hồi) <span className="font-normal text-muted-foreground">(giờ Việt Nam)</span></label>
                 <Input id="f-bookingrequest-7"
                   type="datetime-local"
                   value={formData.returnTime}
