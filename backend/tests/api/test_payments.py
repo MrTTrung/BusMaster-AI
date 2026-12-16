@@ -530,3 +530,51 @@ def test_regressions_previous_modules(factory):
         ).status_code
         == 200
     )
+
+
+def test_create_rejects_refund_derived_status(factory, db):
+    """TASK 18.1.1: a new payment cannot start as REFUNDED/PARTIALLY_REFUNDED.
+
+    Those values are written only by the refund service; the refund workflow,
+    PATCH /status and the absence of a default/enum are unchanged.
+    """
+    staff = factory["make_user"]("STAFF")
+    headers = _headers(staff)
+    booking = factory["make_booking"](factory["make_customer"]())
+    valid = _payload(booking)
+
+    for status in (
+        "REFUNDED",
+        "PARTIALLY_REFUNDED",
+        "refunded",
+        "  Partially_Refunded  ",
+    ):
+        response = client.post(
+            BASE, json=valid | {"status": status}, headers=headers
+        )
+        assert response.status_code == 422, (status, response.text)
+        locs = [tuple(e["loc"]) for e in response.json()["detail"]]
+        assert ("body", "status") in locs
+    # Nothing was written for the rejected requests.
+    assert (
+        db.query(Payment).filter(Payment.booking_id == booking.id).count()
+        == 0
+    )
+
+    # Other free-text values are still accepted as-is (no enum, no default).
+    for status in ("PAID", "Đã thu", "REFUND_PENDING"):
+        created = client.post(
+            BASE, json=valid | {"status": status}, headers=headers
+        )
+        assert created.status_code == 201, created.text
+        assert created.json()["status"] == status
+
+    # PATCH /status keeps its previous behaviour (operator values allowed).
+    payment = factory["make_payment"](booking, status="PAID")
+    patched = client.patch(
+        f"{BASE}/{payment.id}/status",
+        json={"status": "REFUNDED"},
+        headers=headers,
+    )
+    assert patched.status_code == 200, patched.text
+    assert patched.json()["status"] == "REFUNDED"

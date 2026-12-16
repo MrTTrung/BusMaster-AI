@@ -5,6 +5,17 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+# Single source of truth: the values the refund service writes on success.
+from app.services.refund import (
+    PAYMENT_STATUS_PARTIALLY_REFUNDED,
+    PAYMENT_STATUS_REFUNDED,
+)
+
+REFUND_DERIVED_PAYMENT_STATUSES = (
+    PAYMENT_STATUS_PARTIALLY_REFUNDED,
+    PAYMENT_STATUS_REFUNDED,
+)
+
 
 def _normalize_required_text(value: Optional[str], label: str) -> Optional[str]:
     if value is None or not isinstance(value, str):
@@ -41,6 +52,22 @@ class PaymentCreate(BaseModel):
         return _normalize_required_text(
             value, info.field_name.replace("_", " ").title()
         )
+
+    @field_validator("status")
+    @classmethod
+    def reject_refund_derived_status(cls, value: str) -> str:
+        # TASK 18.1.1 (owner decision): the refund-derived values are written
+        # only by the refund service when a refund SUCCEEDS; a new payment
+        # cannot start in them. Compared case-insensitively. No default and no
+        # other enum is introduced; PATCH /status is unchanged.
+        if value.upper() in REFUND_DERIVED_PAYMENT_STATUSES:
+            raise ValueError(
+                "Status "
+                + " / ".join(REFUND_DERIVED_PAYMENT_STATUSES)
+                + " is set automatically by refunds and cannot be used "
+                "when creating a payment"
+            )
+        return value
 
 
 class PaymentStatusUpdate(BaseModel):
