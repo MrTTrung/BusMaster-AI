@@ -1,0 +1,1 @@
+"""Server-side maintenance commands (run with ``python -m app.cli.<name>``)."""
