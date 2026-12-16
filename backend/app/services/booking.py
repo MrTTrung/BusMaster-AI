@@ -198,6 +198,8 @@ class BookingService:
                 start=start,
                 end=end,
                 exclude_trip_ids=own_trip_ids,
+                # D-03: schedules linked to these trips are not a conflict.
+                exclude_schedules_of_trip_ids=own_trip_ids,
             )
 
     def update_status(

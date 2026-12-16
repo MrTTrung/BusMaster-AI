@@ -1,9 +1,17 @@
 """Shared Trip rules: allowed status values and vehicle/driver overlap guard.
 
-Every write path that creates a Trip or changes the time window, vehicle or
-driver of a Trip goes through this module (POST/PUT /trips, PUT /bookings when
-the booking already has trips, POST /ai/confirm). That makes the conflict rule
-the same everywhere and serialises concurrent writers on the same resource.
+Every write path that creates a Trip or Schedule, or changes the time window,
+vehicle or driver of one, goes through this module (POST/PUT /trips, PUT
+/bookings when the booking already has trips, POST /ai/confirm, POST/PUT
+/schedules, PATCH /schedules/{id}/status when leaving CANCELLED). That makes
+the conflict rule the same everywhere and serialises concurrent writers on the
+same resource with the same advisory-lock keys.
+
+Self-exclusion (Module 7.1, D-03): a Trip and a Schedule linked to it
+(schedule.trip_id == trip.id) describe the same occupancy and are not a
+conflict with each other. A Trip check excludes the trip itself and the
+schedules linked to it; a Schedule check excludes the schedule itself and the
+trip it is linked to. Other schedules of that same trip are still checked.
 
 Status values: the only documented set is the recommendation in DATABASE.md:502
 (also BUSINESS_DECISION_MATRIX.md §5.2). It is enforced here as the allowed
@@ -48,6 +56,11 @@ def normalize_trip_status(value: object) -> str:
     return normalized
 
 
+def is_occupying(status: Optional[str]) -> bool:
+    """Same test as the SQL filter: upper(status) != 'CANCELLED'."""
+    return (status or "").upper() != NON_OCCUPYING_STATUS
+
+
 def lock_resources(db: Session, vehicle_ids: Iterable[UUID] = (), driver_ids: Iterable[UUID] = ()) -> None:
     """Transaction-level advisory locks, released at commit/rollback.
 
@@ -70,9 +83,20 @@ def find_conflicts(
     start: datetime,
     end: datetime,
     exclude_trip_ids: Iterable[UUID] = (),
+    exclude_schedule_ids: Iterable[UUID] = (),
+    exclude_schedules_of_trip_ids: Iterable[UUID] = (),
 ) -> list[str]:
-    """Human-readable descriptions of trips/schedules that overlap the window."""
+    """Human-readable descriptions of trips/schedules that overlap the window.
+
+    exclude_trip_ids: trips not counted (the trip being written, or the trip a
+        schedule being written is linked to).
+    exclude_schedule_ids: schedules not counted (the schedule being written).
+    exclude_schedules_of_trip_ids: schedules linked to these trips are not
+        counted (D-03: a trip does not conflict with its own schedules).
+    """
     exclude = [t for t in exclude_trip_ids if t]
+    exclude_schedules = [s for s in exclude_schedule_ids if s]
+    exclude_linked = [t for t in exclude_schedules_of_trip_ids if t]
     resource_filters_trip = []
     resource_filters_schedule = []
     if vehicle_id:
@@ -102,6 +126,13 @@ def find_conflicts(
         .filter(func.upper(Schedule.status) != NON_OCCUPYING_STATUS)
         .filter(Schedule.start_time <= end, Schedule.end_time >= start)
     )
+    if exclude_schedules:
+        schedule_query = schedule_query.filter(Schedule.id.notin_(exclude_schedules))
+    if exclude_linked:
+        # NULL trip_id must stay included: NOT IN alone would drop those rows.
+        schedule_query = schedule_query.filter(
+            or_(Schedule.trip_id.is_(None), Schedule.trip_id.notin_(exclude_linked))
+        )
 
     messages: list[str] = []
     for trip_id, v_id, d_id, t_start, t_end, plate in trip_query.all():
@@ -121,9 +152,18 @@ def ensure_no_conflict(
     start: datetime,
     end: datetime,
     exclude_trip_ids: Iterable[UUID] = (),
+    exclude_schedule_ids: Iterable[UUID] = (),
+    exclude_schedules_of_trip_ids: Iterable[UUID] = (),
 ) -> None:
     conflicts = find_conflicts(
-        db, vehicle_id=vehicle_id, driver_id=driver_id, start=start, end=end, exclude_trip_ids=exclude_trip_ids
+        db,
+        vehicle_id=vehicle_id,
+        driver_id=driver_id,
+        start=start,
+        end=end,
+        exclude_trip_ids=exclude_trip_ids,
+        exclude_schedule_ids=exclude_schedule_ids,
+        exclude_schedules_of_trip_ids=exclude_schedules_of_trip_ids,
     )
     if conflicts:
         raise HTTPException(

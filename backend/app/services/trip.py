@@ -169,6 +169,8 @@ class TripService:
                     start=start,
                     end=end,
                     exclude_trip_ids=[trip.id],
+                    # D-03: schedules linked to this trip are not a conflict.
+                    exclude_schedules_of_trip_ids=[trip.id],
                 )
             return trip_repo.update(db, trip, obj_data)
         except IntegrityError as exc:

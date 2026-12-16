@@ -320,10 +320,19 @@ def _stack(factory):
 def test_create_schedule_without_trip_or_booking(factory):
     staff, _, vehicle, driver, _ = _stack(factory)
     status = f"S{_token()[:8]}"
+    # Module 7.1 (D-01): the stack's trip occupies this vehicle/driver during
+    # its booking window (days 1-2), so the schedule is placed after it.
+    start, end = _base_times(offset_days=5)
 
     response = client.post(
         BASE,
-        json=_payload(vehicle, driver, status=status),
+        json=_payload(
+            vehicle,
+            driver,
+            status=status,
+            start_time=start.isoformat(),
+            end_time=end.isoformat(),
+        ),
         headers=_headers(staff),
     )
     assert response.status_code == 201, response.text

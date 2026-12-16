@@ -10,8 +10,12 @@ from app.models.schedule import Schedule
 from app.models.user import User
 from app.repositories.schedule import schedule_repo
 from app.schemas.schedule import ScheduleCreate, ScheduleUpdate
+from app.services.trip_guard import ensure_no_conflict, is_occupying, lock_resources
 
 MANAGEMENT_ROLES = frozenset({"ADMIN", "STAFF"})
+# Fields whose change can create or remove an overlap (trip_id changes which
+# trip is excluded as "own trip").
+_GUARDED_FIELDS = frozenset({"vehicle_id", "driver_id", "start_time", "end_time", "trip_id"})
 
 
 def _day_bounds(day: date) -> tuple[datetime, datetime]:
@@ -88,11 +92,26 @@ class ScheduleService:
             schedule_in.booking_id,
         )
 
-        # No overlap / rest-gap enforcement is performed here. The confirmed
-        # need exists, but the occupancy status semantics, cancelled-schedule
-        # handling, buffer rules and the DB enforcement technique are still
-        # unconfirmed (DATABASE.md §4.3/§9, API_SPEC.md §5, OPEN Q6).
-        return self._persist_create(db, schedule_in.model_dump())
+        # Module 7.1 (D-01/D-02): same overlap guard and advisory locks as
+        # every Trip writer. A schedule created as CANCELLED occupies nothing
+        # and is not checked. No buffer is added (OPEN Q6).
+        obj_data = schedule_in.model_dump()
+        try:
+            if is_occupying(obj_data["status"]):
+                lock_resources(db, [obj_data["vehicle_id"]], [obj_data["driver_id"]])
+                self._ensure_no_conflict(
+                    db,
+                    vehicle_id=obj_data["vehicle_id"],
+                    driver_id=obj_data["driver_id"],
+                    start=obj_data["start_time"],
+                    end=obj_data["end_time"],
+                    schedule_id=None,
+                    trip_id=obj_data["trip_id"],
+                )
+            return self._persist_create(db, obj_data)
+        except Exception:
+            db.rollback()  # releases the advisory locks
+            raise
 
     def update(
         self,
@@ -121,9 +140,34 @@ class ScheduleService:
         self._validate_merged_window(schedule, changes)
 
         try:
+            if _GUARDED_FIELDS & changes.keys():
+                # Lock the current and the new resources, so this write is
+                # serialised with any other writer touching either of them
+                # (including a concurrent PATCH that re-activates this row),
+                # then re-read the row and check the merged result.
+                lock_resources(
+                    db,
+                    [schedule.vehicle_id, changes.get("vehicle_id")],
+                    [schedule.driver_id, changes.get("driver_id")],
+                )
+                db.refresh(schedule)
+                self._validate_merged_window(schedule, changes)
+                if is_occupying(schedule.status):
+                    self._ensure_no_conflict(
+                        db,
+                        vehicle_id=changes.get("vehicle_id", schedule.vehicle_id),
+                        driver_id=changes.get("driver_id", schedule.driver_id),
+                        start=changes.get("start_time", schedule.start_time),
+                        end=changes.get("end_time", schedule.end_time),
+                        schedule_id=schedule.id,
+                        trip_id=changes["trip_id"] if "trip_id" in changes else schedule.trip_id,
+                    )
             return schedule_repo.update(db, schedule, changes)
         except IntegrityError as exc:
             raise self._integrity_error(exc) from exc
+        except Exception:
+            db.rollback()  # releases the advisory locks
+            raise
 
     def update_status(
         self,
@@ -143,11 +187,55 @@ class ScheduleService:
 
         normalized = self._normalize_status(new_status)
         try:
+            if is_occupying(normalized):
+                # Leaving CANCELLED makes the row occupy again: re-run the
+                # guard. Lock first and re-read so the decision uses the
+                # latest committed status and window. Moving to CANCELLED, or
+                # between two non-cancelled values, is not re-checked (the
+                # window does not change; no transition rules exist).
+                lock_resources(db, [schedule.vehicle_id], [schedule.driver_id])
+                db.refresh(schedule)
+                if not is_occupying(schedule.status):
+                    self._ensure_no_conflict(
+                        db,
+                        vehicle_id=schedule.vehicle_id,
+                        driver_id=schedule.driver_id,
+                        start=schedule.start_time,
+                        end=schedule.end_time,
+                        schedule_id=schedule.id,
+                        trip_id=schedule.trip_id,
+                    )
             return schedule_repo.update(
                 db, schedule, {"status": normalized}
             )
         except IntegrityError as exc:
             raise self._integrity_error(exc) from exc
+        except Exception:
+            db.rollback()  # releases the advisory locks
+            raise
+
+    @staticmethod
+    def _ensure_no_conflict(
+        db: Session,
+        *,
+        vehicle_id: UUID,
+        driver_id: UUID,
+        start: datetime,
+        end: datetime,
+        schedule_id: Optional[UUID],
+        trip_id: Optional[UUID],
+    ) -> None:
+        # The schedule itself and the trip it is linked to (D-03) are not a
+        # conflict. Other schedules of that trip are still checked.
+        ensure_no_conflict(
+            db,
+            vehicle_id=vehicle_id,
+            driver_id=driver_id,
+            start=start,
+            end=end,
+            exclude_trip_ids=[trip_id] if trip_id else [],
+            exclude_schedule_ids=[schedule_id] if schedule_id else [],
+        )
 
     def _persist_create(self, db: Session, obj_data: dict) -> Schedule:
         try:
