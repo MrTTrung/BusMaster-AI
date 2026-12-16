@@ -12,6 +12,9 @@ from app.repositories.refund import refund_repo
 from app.schemas.refund import RefundCreate
 
 REFUND_ROLES = frozenset({"ADMIN", "STAFF"})
+# TASK 18.2 (owner decision Q1): only ADMIN may move a refund through the
+# workflow (APPROVED, REJECTED, SUCCEEDED, FAILED). STAFF keeps read/create.
+REFUND_PROCESS_ROLES = frozenset({"ADMIN"})
 
 INITIAL_REFUND_STATUS = "PENDING"
 SUCCEEDED_STATUS = "SUCCEEDED"
@@ -130,7 +133,8 @@ class RefundService:
         new_status: str,
         current_user: User,
     ) -> Refund:
-        self._ensure_can_manage_finance(current_user)
+        # Checked before any row is read or locked.
+        self._ensure_can_process_refund(current_user)
 
         preview = refund_repo.get(db, refund_id)
         if not preview:
@@ -207,6 +211,14 @@ class RefundService:
     @staticmethod
     def _ensure_can_manage_finance(current_user: User) -> None:
         if current_user.role not in REFUND_ROLES:
+            raise HTTPException(
+                status_code=http_status.HTTP_403_FORBIDDEN,
+                detail="Insufficient permissions",
+            )
+
+    @staticmethod
+    def _ensure_can_process_refund(current_user: User) -> None:
+        if (current_user.role or "").upper() not in REFUND_PROCESS_ROLES:
             raise HTTPException(
                 status_code=http_status.HTTP_403_FORBIDDEN,
                 detail="Insufficient permissions",

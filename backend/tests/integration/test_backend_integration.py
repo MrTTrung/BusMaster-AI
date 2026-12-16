@@ -1540,7 +1540,7 @@ def test_payment_and_refund_full_workflow(world):
     approved = client.patch(
         f"{API}/refunds/{first_refund['id']}/status",
         json={"status": "APPROVED"},
-        headers=stack.staff["headers"],
+        headers=stack.admin["headers"],
     )
     assert approved.status_code == 200, approved.text
     assert approved.json()["status"] == "APPROVED"
@@ -1548,7 +1548,7 @@ def test_payment_and_refund_full_workflow(world):
     succeeded = client.patch(
         f"{API}/refunds/{first_refund['id']}/status",
         json={"status": "SUCCEEDED"},
-        headers=stack.staff["headers"],
+        headers=stack.admin["headers"],
     )
     assert succeeded.status_code == 200, succeeded.text
     assert succeeded.json()["status"] == "SUCCEEDED"
@@ -1566,7 +1566,7 @@ def test_payment_and_refund_full_workflow(world):
     repeat = client.patch(
         f"{API}/refunds/{first_refund['id']}/status",
         json={"status": "SUCCEEDED"},
-        headers=stack.staff["headers"],
+        headers=stack.admin["headers"],
     )
     assert repeat.status_code == 409, repeat.text
 
@@ -1581,12 +1581,12 @@ def test_payment_and_refund_full_workflow(world):
     client.patch(
         f"{API}/refunds/{second_refund['id']}/status",
         json={"status": "APPROVED"},
-        headers=stack.staff["headers"],
+        headers=stack.admin["headers"],
     )
     final = client.patch(
         f"{API}/refunds/{second_refund['id']}/status",
         json={"status": "SUCCEEDED"},
-        headers=stack.staff["headers"],
+        headers=stack.admin["headers"],
     )
     assert final.status_code == 200, final.text
 
@@ -1616,7 +1616,7 @@ def test_payment_and_refund_full_workflow(world):
     bad_target = client.patch(
         f"{API}/refunds/{second_refund['id']}/status",
         json={"status": "PENDING"},
-        headers=stack.staff["headers"],
+        headers=stack.admin["headers"],
     )
     assert bad_target.status_code == 422, bad_target.text
 
@@ -1641,28 +1641,28 @@ def test_refund_state_machine_rejects_skipped_transitions(world):
     skip_to_success = client.patch(
         f"{API}/refunds/{refund['id']}/status",
         json={"status": "SUCCEEDED"},
-        headers=stack.staff["headers"],
+        headers=stack.admin["headers"],
     )
     assert skip_to_success.status_code == 409, skip_to_success.text
 
     skip_to_failed = client.patch(
         f"{API}/refunds/{refund['id']}/status",
         json={"status": "FAILED"},
-        headers=stack.staff["headers"],
+        headers=stack.admin["headers"],
     )
     assert skip_to_failed.status_code == 409, skip_to_failed.text
 
     rejected = client.patch(
         f"{API}/refunds/{refund['id']}/status",
         json={"status": "REJECTED"},
-        headers=stack.staff["headers"],
+        headers=stack.admin["headers"],
     )
     assert rejected.status_code == 200, rejected.text
 
     terminal = client.patch(
         f"{API}/refunds/{refund['id']}/status",
         json={"status": "APPROVED"},
-        headers=stack.staff["headers"],
+        headers=stack.admin["headers"],
     )
     assert terminal.status_code == 409, terminal.text
 

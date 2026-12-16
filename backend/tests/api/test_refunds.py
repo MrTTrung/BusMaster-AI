@@ -825,11 +825,25 @@ def test_authorization_and_customer_isolation(factory):
         client.post(BASE, json=valid, headers=_headers(staff)).status_code
         == 201
     )
+    # TASK 18.2 (owner decision Q1): STAFF may create refund requests but may
+    # not process them; only ADMIN changes refund status.
     assert (
         client.patch(
             f"{BASE}/{refund['id']}/status",
             json={"status": "APPROVED"},
             headers=_headers(staff),
+        ).status_code
+        == 403
+    )
+    assert (
+        client.get(f"{BASE}/{refund['id']}", headers=headers).json()["status"]
+        == "PENDING"
+    )
+    assert (
+        client.patch(
+            f"{BASE}/{refund['id']}/status",
+            json={"status": "APPROVED"},
+            headers=headers,
         ).status_code
         == 200
     )
@@ -873,3 +887,193 @@ def test_regressions_previous_modules(factory):
         == 200
     )
     assert client.get(BASE, headers=_headers(admin)).status_code == 200
+
+
+# ----------------------------------------------------------------------
+# TASK 18.2 - refund RBAC (owner decision Q1)
+# ----------------------------------------------------------------------
+REFUND_TARGETS = ("APPROVED", "REJECTED", "SUCCEEDED", "FAILED")
+
+
+def test_refund_rbac_matrix_by_role(factory, db):
+    admin = factory["make_user"]("ADMIN")
+    staff = factory["make_user"]("STAFF")
+    driver = factory["make_user"]("DRIVER")
+    customer_user = factory["make_user"]("CUSTOMER")
+    booking = factory["make_booking"](factory["make_customer"](customer_user))
+    payment = factory["make_payment"](booking, amount=Decimal("1000.00"))
+    admin_h, staff_h = _headers(admin), _headers(staff)
+
+    # STAFF and ADMIN: list, detail and create.
+    by_staff = _create_refund(payment, "100.00", staff_h)
+    assert by_staff["status"] == "PENDING"
+    by_admin = _create_refund(payment, "100.00", admin_h)
+    assert by_admin["status"] == "PENDING"
+    for headers in (staff_h, admin_h):
+        listing = client.get(
+            BASE, params={"payment_id": str(payment.id)}, headers=headers
+        )
+        assert listing.status_code == 200, listing.text
+        assert listing.json()["total"] == 2
+        detail = client.get(f"{BASE}/{by_staff['id']}", headers=headers)
+        assert detail.status_code == 200, detail.text
+
+    # STAFF: every status target is 403, from PENDING and from APPROVED, and
+    # nothing changes (refund status, payment status, refund totals).
+    for target in REFUND_TARGETS:
+        response = _patch_status(by_staff["id"], target, staff_h)
+        assert response.status_code == 403, (target, response.text)
+        assert response.json()["detail"] == "Insufficient permissions"
+    assert _patch_status(by_staff["id"], "APPROVED", admin_h).status_code == 200
+    for target in REFUND_TARGETS:
+        response = _patch_status(by_staff["id"], target, staff_h)
+        assert response.status_code == 403, (target, response.text)
+    # Lowercase role or malformed body still cannot bypass the role check.
+    assert _patch_status(by_staff["id"], "succeeded", staff_h).status_code == 403
+    assert _patch_status(by_staff["id"], "PENDING", staff_h).status_code == 403
+    assert (
+        client.patch(
+            f"{BASE}/{uuid.uuid4()}/status",
+            json={"status": "APPROVED"},
+            headers=staff_h,
+        ).status_code
+        == 403
+    )
+    db.expire_all()
+    assert db.query(Refund).filter(Refund.id == by_staff["id"]).one().status == (
+        "APPROVED"
+    )
+    body = _payment_body(payment, admin_h)
+    assert body["status"] == "PAID"
+    assert Decimal(body["refunded_amount"]) == Decimal("0.00")
+    assert Decimal(body["committed_refund_amount"]) == Decimal("200.00")
+
+    # DRIVER and CUSTOMER: everything is 403 and nothing is written.
+    before = db.query(Refund).filter(Refund.payment_id == payment.id).count()
+    valid = {"payment_id": str(payment.id), "amount": "10.00"}
+    for user in (driver, customer_user):
+        h = _headers(user)
+        assert client.get(BASE, headers=h).status_code == 403
+        assert client.get(f"{BASE}/{by_staff['id']}", headers=h).status_code == 403
+        assert client.post(BASE, json=valid, headers=h).status_code == 403
+        for target in REFUND_TARGETS:
+            assert _patch_status(by_admin["id"], target, h).status_code == 403
+    db.expire_all()
+    assert (
+        db.query(Refund).filter(Refund.payment_id == payment.id).count()
+        == before
+    )
+
+    # No token: 401 for every operation.
+    assert client.get(BASE).status_code == 401
+    assert client.get(f"{BASE}/{by_staff['id']}").status_code == 401
+    assert client.post(BASE, json=valid).status_code == 401
+    assert (
+        client.patch(
+            f"{BASE}/{by_staff['id']}/status", json={"status": "SUCCEEDED"}
+        ).status_code
+        == 401
+    )
+
+    # ADMIN: every transition of the confirmed workflow, created by STAFF.
+    assert _patch_status(by_staff["id"], "SUCCEEDED", admin_h).status_code == 200
+    assert _patch_status(by_admin["id"], "REJECTED", admin_h).status_code == 200
+    failed = _create_refund(payment, "50.00", staff_h)
+    assert _patch_status(failed["id"], "APPROVED", admin_h).status_code == 200
+    assert _patch_status(failed["id"], "FAILED", admin_h).status_code == 200
+    body = _payment_body(payment, staff_h)
+    assert body["status"] == "PARTIALLY_REFUNDED"
+    assert Decimal(body["refunded_amount"]) == Decimal("100.00")
+    assert Decimal(body["committed_refund_amount"]) == Decimal("100.00")
+    assert Decimal(body["remaining_refundable_amount"]) == Decimal("900.00")
+
+    # ADMIN still obeys the workflow: terminal states cannot move.
+    for refund_id in (by_staff["id"], by_admin["id"], failed["id"]):
+        for target in REFUND_TARGETS:
+            assert _patch_status(refund_id, target, admin_h).status_code == 409
+
+
+def test_refund_processing_role_comes_from_db_user(factory):
+    """Role comes from the authenticated DB user, not from the token claim."""
+    admin = factory["make_user"]("ADMIN")
+    staff = factory["make_user"]("STAFF")
+    booking = factory["make_booking"](factory["make_customer"]())
+    payment = factory["make_payment"](booking, amount=Decimal("1000.00"))
+    refund = _create_refund(payment, "100.00", _headers(staff))
+
+    # A token minted with an ADMIN claim for a STAFF user is still STAFF.
+    forged = {
+        "Authorization": f"Bearer {create_access_token(staff.id, 'ADMIN')}"
+    }
+    assert _patch_status(refund["id"], "APPROVED", forged).status_code == 403
+
+    inactive_admin = factory["make_user"]("ADMIN", is_active=False)
+    assert (
+        _patch_status(
+            refund["id"], "APPROVED", _headers(inactive_admin)
+        ).status_code
+        == 403  # get_current_user: "Account is inactive"
+    )
+    assert (
+        _patch_status(refund["id"], "APPROVED", _headers(admin)).status_code
+        == 200
+    )
+
+
+def test_concurrent_staff_create_and_admin_approval(factory, db):
+    """STAFF requests racing ADMIN approval keep the committed cap."""
+    admin = factory["make_user"]("ADMIN")
+    staff = factory["make_user"]("STAFF")
+    booking = factory["make_booking"](factory["make_customer"]())
+    payment = factory["make_payment"](booking, amount=Decimal("1000.00"))
+    first = _create_refund(payment, "400.00", _headers(staff))
+    staff_token = create_access_token(staff.id, staff.role)
+    admin_token = create_access_token(admin.id, admin.role)
+    barrier = Barrier(4)
+
+    def run(index):
+        barrier.wait(timeout=20)
+        with TestClient(app) as thread_client:
+            if index == 0:
+                return (
+                    "approve",
+                    thread_client.patch(
+                        f"{BASE}/{first['id']}/status",
+                        json={"status": "APPROVED"},
+                        headers={"Authorization": f"Bearer {admin_token}"},
+                    ).status_code,
+                )
+            if index == 1:
+                return (
+                    "staff-approve",
+                    thread_client.patch(
+                        f"{BASE}/{first['id']}/status",
+                        json={"status": "APPROVED"},
+                        headers={"Authorization": f"Bearer {staff_token}"},
+                    ).status_code,
+                )
+            return (
+                "create",
+                thread_client.post(
+                    BASE,
+                    json={"payment_id": str(payment.id), "amount": "400.00"},
+                    headers={"Authorization": f"Bearer {staff_token}"},
+                ).status_code,
+            )
+
+    with ThreadPoolExecutor(max_workers=4) as executor:
+        results = list(executor.map(run, range(4)))
+
+    codes = dict()
+    for kind, code in results:
+        codes.setdefault(kind, []).append(code)
+    assert codes["approve"] == [200], results
+    assert codes["staff-approve"] == [403], results
+    # 400 committed + one 400 fits (800 <= 1000); the second would be 1200.
+    assert sorted(codes["create"]) == [201, 409], results
+
+    db.expire_all()
+    rows = db.query(Refund).filter(Refund.payment_id == payment.id).all()
+    assert len(rows) == 2
+    assert sum(r.amount for r in rows) == Decimal("800.00")
+    assert {r.id: r.status for r in rows}[uuid.UUID(first["id"])] == "APPROVED"

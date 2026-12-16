@@ -19,6 +19,9 @@ from app.services.refund import refund_service
 router = APIRouter()
 
 FINANCE_ROLES = ("ADMIN", "STAFF")
+# TASK 18.2 (owner decision Q1): STAFF may list, view and create refund
+# requests; only ADMIN may approve, reject or mark them succeeded/failed.
+REFUND_PROCESS_ROLES = ("ADMIN",)
 
 
 def _refund_response(refund: Refund) -> RefundResponse:
@@ -96,7 +99,7 @@ def update_refund_status(
     refund_id: UUID,
     status_update: RefundStatusUpdate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles(*FINANCE_ROLES)),
+    current_user: User = Depends(require_roles(*REFUND_PROCESS_ROLES)),
 ):
     refund = refund_service.update_status(
         db, refund_id, status_update.status, current_user
