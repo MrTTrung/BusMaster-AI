@@ -56,7 +56,7 @@ Roles: `ADMIN`, `STAFF`, `DRIVER`, `CUSTOMER`.
 | Schedules | ADMIN, STAFF | ADMIN, STAFF |
 | Price rules | ADMIN, STAFF | ADMIN only |
 | Payments | ADMIN, STAFF | ADMIN, STAFF |
-| Refunds | ADMIN, STAFF | ADMIN, STAFF |
+| Refunds | ADMIN, STAFF | Create: ADMIN, STAFF; Status (approve/reject/succeed/fail): ADMIN only |
 | Incidents | ADMIN, STAFF | Create/update: ADMIN, STAFF; Trip report: DRIVER, ADMIN, STAFF |
 | Reports / dashboard / AI / users | Not implemented | Not implemented |
 
@@ -395,18 +395,18 @@ All: ADMIN, STAFF.
 
 `PaymentResponse` includes computed refund fields: `refunded_amount`, `committed_refund_amount`, `remaining_refundable_amount`. The internal `totals` aggregate is not exposed as a top-level field.
 
-Payment status transitions are not enforced; values are free-form up to 30 characters.
+Payment status transitions are not enforced; values are free-form up to 30 characters. Exception (TASK 18.1.1): `POST /payments` rejects `REFUNDED` and `PARTIALLY_REFUNDED` (case-insensitive) with `422` at `body.status`, because only the refund service writes those values when a refund succeeds. `PATCH /payments/{id}/status` is unchanged; the frontend does not use it.
 
 ### 2.11 Refunds (4)
 
-All: ADMIN, STAFF.
+List, detail and create: ADMIN, STAFF. Status transitions (`PATCH .../status`): ADMIN only — STAFF receives `403` (owner decision, TASK 18.2). DRIVER and CUSTOMER receive `403` on every refund endpoint. The role is read from the authenticated database user, never from token claims.
 
 | # | Method | Path | Purpose | Body / params | Response |
 | --- | --- | --- | --- | --- | --- |
 | 43 | GET | `/api/v1/refunds` | List | `skip`, `limit`, `payment_id`, `booking_id`, `status` | `RefundListResponse` |
 | 44 | POST | `/api/v1/refunds` | Create | `RefundCreate` | `RefundResponse`, `201` |
 | 45 | GET | `/api/v1/refunds/{refund_id}` | Detail | UUID | `RefundResponse` |
-| 46 | PATCH | `/api/v1/refunds/{refund_id}/status` | Transition | `RefundStatusUpdate` | `RefundResponse` |
+| 46 | PATCH | `/api/v1/refunds/{refund_id}/status` | Transition (ADMIN only) | `RefundStatusUpdate` | `RefundResponse` |
 
 `RefundCreate` requires `payment_id`, `amount`. New refunds start `PENDING`.
 
@@ -719,7 +719,7 @@ Status definitions:
 | CustomersPage | F55 — Lịch sử đơn/chuyến của khách | — | — | — | Booking list has no `customer_id` filter; no customer history endpoint | MISSING API |
 | Public portal / Customer | F56 — Khách tự xem hồ sơ | — | — | — | No customer self-profile endpoint; `me` returns account only | OPEN |
 | FinancePage | F57 — CRUD quy tắc giá | `/api/v1/price-rules`, `/api/v1/price-rules/{price_rule_id}` | GET/POST/PUT/PATCH | Read ADMIN/STAFF; write ADMIN | `rule_payload` is free-form; no calculation semantics | READY |
-| FinancePage | F58 — Sổ thanh toán/hoàn tiền | `/api/v1/payments`, `/api/v1/refunds` (+ detail/status) | GET/POST/PATCH | ADMIN, STAFF | Decimal strings; refund state machine enforced | READY |
+| FinancePage | F58 — Sổ thanh toán/hoàn tiền | `/api/v1/payments`, `/api/v1/refunds` (+ detail/status) | GET/POST/PATCH | ADMIN, STAFF (refund status: ADMIN only) | Decimal strings; refund state machine enforced | READY |
 | FinancePage | F59 — Chi phí vận hành | — | — | — | No expense endpoint; only maintenance cost exists | MISSING API |
 | FinancePage | F60 — Công nợ khách hàng | — | — | — | No receivable/debt endpoint or aggregate | MISSING API |
 | AIAssistantPage | F61 — Chat với AI | — | — | — | No AI chat endpoint | MISSING API |

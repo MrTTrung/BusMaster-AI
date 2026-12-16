@@ -28,3 +28,20 @@ uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 alembic upgrade head
 alembic revision --autogenerate -m "message"
 ```
+
+## First account
+There is no user-management API yet. Create the first ADMIN on the server
+(the password is asked with a hidden prompt and never printed):
+```bash
+python -m app.cli.create_user --email admin@your-company.vn --full-name "Admin" --role ADMIN
+```
+
+## Tests
+Tests run only against a dedicated `*_test` database given in `TEST_DATABASE_URL`;
+`tests/conftest.py` exits with code 4 otherwise (missing URL, the development
+database from `.env`, or an `aura*` database).
+```bash
+export TEST_DATABASE_URL="postgresql+psycopg://USER:PASSWORD@localhost:5432/ai_smart_bus_test"
+python -m pytest -q
+```
+See the root [README.md](../README.md) for the full setup.
