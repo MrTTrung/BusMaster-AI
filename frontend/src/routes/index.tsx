@@ -1,3 +1,4 @@
+import { lazy, Suspense, type ReactNode } from 'react';
 import { createBrowserRouter, Navigate } from 'react-router-dom';
 
 // Layout Shells
@@ -5,29 +6,40 @@ import { AdminLayout } from '@/components/layout/AdminLayout';
 import { PublicLayout } from '@/components/layout/PublicLayout';
 import { DriverLayout } from '@/components/layout/DriverLayout';
 
-// Public Pages
-import { HomePage } from '@/pages/public/HomePage';
-import { BookingRequestPage } from '@/pages/public/BookingRequestPage';
-import { BookingLookupPage } from '@/pages/public/BookingLookupPage';
+// Pages are loaded on demand (route-level code splitting, TASK 18 BUG-08):
+// each page becomes its own chunk, so the first load only downloads the
+// shell and the page being opened. Layouts and the route guard stay eager.
+// Pages use named exports, so each loader maps the export to `default`.
+const HomePage = lazy(() => import('@/pages/public/HomePage').then(m => ({ default: m.HomePage })));
+const BookingRequestPage = lazy(() => import('@/pages/public/BookingRequestPage').then(m => ({ default: m.BookingRequestPage })));
+const BookingLookupPage = lazy(() => import('@/pages/public/BookingLookupPage').then(m => ({ default: m.BookingLookupPage })));
 
-// Admin Pages
-import { DashboardPage } from '@/pages/admin/DashboardPage';
-import { VehiclesPage } from '@/pages/admin/VehiclesPage';
-import { DriversPage } from '@/pages/admin/DriversPage';
-import { BookingsPage } from '@/pages/admin/BookingsPage';
-import { SchedulePage } from '@/pages/admin/SchedulePage';
-import { TripsPage } from '@/pages/admin/TripsPage';
-import { FinancePage } from '@/pages/admin/FinancePage';
-import { OperationsPage } from '@/pages/admin/OperationsPage';
-import { CustomersPage } from '@/pages/admin/CustomersPage';
-import { DeferredPage } from '@/pages/admin/DeferredPage';
-import { AIAssistantPage } from '@/pages/admin/AIAssistantPage';
+const DashboardPage = lazy(() => import('@/pages/admin/DashboardPage').then(m => ({ default: m.DashboardPage })));
+const VehiclesPage = lazy(() => import('@/pages/admin/VehiclesPage').then(m => ({ default: m.VehiclesPage })));
+const DriversPage = lazy(() => import('@/pages/admin/DriversPage').then(m => ({ default: m.DriversPage })));
+const BookingsPage = lazy(() => import('@/pages/admin/BookingsPage').then(m => ({ default: m.BookingsPage })));
+const SchedulePage = lazy(() => import('@/pages/admin/SchedulePage').then(m => ({ default: m.SchedulePage })));
+const TripsPage = lazy(() => import('@/pages/admin/TripsPage').then(m => ({ default: m.TripsPage })));
+const FinancePage = lazy(() => import('@/pages/admin/FinancePage').then(m => ({ default: m.FinancePage })));
+const OperationsPage = lazy(() => import('@/pages/admin/OperationsPage').then(m => ({ default: m.OperationsPage })));
+const CustomersPage = lazy(() => import('@/pages/admin/CustomersPage').then(m => ({ default: m.CustomersPage })));
+const DeferredPage = lazy(() => import('@/pages/admin/DeferredPage').then(m => ({ default: m.DeferredPage })));
+const AIAssistantPage = lazy(() => import('@/pages/admin/AIAssistantPage').then(m => ({ default: m.AIAssistantPage })));
 
-// Driver Pages
-import { DriverTripsPage } from '@/pages/driver/DriverTripsPage';
+const DriverTripsPage = lazy(() => import('@/pages/driver/DriverTripsPage').then(m => ({ default: m.DriverTripsPage })));
+
+const LoginPage = lazy(() => import('@/pages/auth/LoginPage').then(m => ({ default: m.LoginPage })));
+
+// Shown inside the current layout while a page chunk downloads.
+const PageFallback = () => (
+  <div role="status" aria-live="polite" className="flex min-h-[40vh] items-center justify-center text-sm text-muted-foreground">
+    Đang tải trang…
+  </div>
+);
+
+const page = (element: ReactNode) => <Suspense fallback={<PageFallback />}>{element}</Suspense>;
 
 // Auth & Fallback
-import { LoginPage } from '@/pages/auth/LoginPage';
 import { NotFoundPage } from '@/pages/NotFoundPage';
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
 
@@ -37,9 +49,9 @@ export const router = createBrowserRouter([
     path: '/',
     element: <PublicLayout />,
     children: [
-      { index: true, element: <HomePage /> },
-      { path: 'book', element: <BookingRequestPage /> },
-      { path: 'lookup', element: <BookingLookupPage /> },
+      { index: true, element: page(<HomePage />) },
+      { path: 'book', element: page(<BookingRequestPage />) },
+      { path: 'lookup', element: page(<BookingLookupPage />) },
     ],
   },
 
@@ -53,19 +65,19 @@ export const router = createBrowserRouter([
     ),
     children: [
       { index: true, element: <Navigate to="/admin/dashboard" replace /> },
-      { path: 'dashboard', element: <DashboardPage /> },
-      { path: 'vehicles', element: <VehiclesPage /> },
-      { path: 'drivers', element: <DriversPage /> },
-      { path: 'bookings', element: <BookingsPage /> },
-      { path: 'schedule', element: <SchedulePage /> },
-      { path: 'routes', element: <DeferredPage title="Tuyến đường và nhiên liệu" /> },
-      { path: 'trips', element: <TripsPage /> },
-      { path: 'finance', element: <FinancePage /> },
-      { path: 'operations', element: <OperationsPage /> },
-      { path: 'customers', element: <CustomersPage /> },
-      { path: 'ai-assistant', element: <AIAssistantPage /> },
-      { path: 'reports', element: <DeferredPage title="Báo cáo" /> },
-      { path: 'users', element: <DeferredPage title="Tài khoản và phân quyền" /> },
+      { path: 'dashboard', element: page(<DashboardPage />) },
+      { path: 'vehicles', element: page(<VehiclesPage />) },
+      { path: 'drivers', element: page(<DriversPage />) },
+      { path: 'bookings', element: page(<BookingsPage />) },
+      { path: 'schedule', element: page(<SchedulePage />) },
+      { path: 'routes', element: page(<DeferredPage title="Tuyến đường và nhiên liệu" />) },
+      { path: 'trips', element: page(<TripsPage />) },
+      { path: 'finance', element: page(<FinancePage />) },
+      { path: 'operations', element: page(<OperationsPage />) },
+      { path: 'customers', element: page(<CustomersPage />) },
+      { path: 'ai-assistant', element: page(<AIAssistantPage />) },
+      { path: 'reports', element: page(<DeferredPage title="Báo cáo" />) },
+      { path: 'users', element: page(<DeferredPage title="Tài khoản và phân quyền" />) },
     ],
   },
 
@@ -79,14 +91,14 @@ export const router = createBrowserRouter([
     ),
     children: [
       { index: true, element: <Navigate to="/driver/trips" replace /> },
-      { path: 'trips', element: <DriverTripsPage /> },
+      { path: 'trips', element: page(<DriverTripsPage />) },
     ],
   },
 
   // 4. Standalone Authentication
   {
     path: '/login',
-    element: <LoginPage />,
+    element: page(<LoginPage />),
   },
 
   // 5. Fallback 404
