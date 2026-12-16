@@ -16,7 +16,7 @@ import { useToast } from '@/components/ui/toast';
 import { useAuth } from '@/context/AuthContext';
 import { getErrorMessage } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
-import { TRIP_STATUS_LABELS } from '@/lib/mock-data';
+import { TRIP_STATUS_LABELS } from '@/lib/status-labels';
 import {
   aiService, describeAIError, formatVnDateTime, isoToVn, vnToIso,
   type AIAvailability, type AIConfirmRequest, type AIConfirmResponse, type AIErrorInfo,

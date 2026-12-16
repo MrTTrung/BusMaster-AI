@@ -17,7 +17,7 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter
 } from '@/components/ui/dialog';
 import { Select } from '@/components/ui/select';
-import { VEHICLE_STATUS_LABELS } from '@/lib/mock-data';
+import { VEHICLE_STATUS_LABELS } from '@/lib/status-labels';
 import { formatDate, isExpiringSoon, isExpired, cn } from '@/lib/utils';
 import type { Vehicle, VehicleStatus } from '@/types';
 import { vehicleService } from '@/services/vehicles';

@@ -15,7 +15,7 @@ import { StatCard } from '@/components/domain/stat-card';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { TRIP_STATUS_LABELS } from '@/lib/mock-data';
+import { TRIP_STATUS_LABELS } from '@/lib/status-labels';
 import { formatDateTime, cn, businessInputToIso, isoToBusinessInput } from '@/lib/utils';
 import { ApiError, getErrorMessage } from '@/lib/api-client';
 import type { Booking, Trip } from '@/types';
