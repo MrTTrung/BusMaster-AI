@@ -141,11 +141,11 @@ Validation errors (`422`) use:
 
 | HTTP | Meaning in this backend |
 | --- | --- |
-| `400` | Business/domain validation or duplicate business key (e.g. duplicate plate, invalid vehicle status, empty status) |
+| `400` | Business/domain validation (e.g. invalid vehicle status, empty status) |
 | `401` | Missing/invalid/expired token |
 | `403` | Authenticated but wrong role or wrong owner |
 | `404` | Unknown id |
-| `409` | Conflict, including duplicate unique values and booking assignment conflicts |
+| `409` | Conflict, including duplicate unique values (e.g. duplicate license plate, since TASK 18 BUG-04) and booking assignment conflicts |
 | `422` | Pydantic validation, or specific business validations such as `return_time` earlier than `departure_time` |
 
 There is **no** `code` field, no error envelope, and no machine-readable error identifier. The frontend can branch on HTTP status, but must not depend on `detail` text being stable.

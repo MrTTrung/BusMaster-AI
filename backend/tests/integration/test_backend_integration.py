@@ -832,7 +832,7 @@ def test_vehicle_lifecycle_and_duplicate_plate(world):
         },
         headers=staff["headers"],
     )
-    assert duplicate.status_code == 400, duplicate.text
+    assert duplicate.status_code == 409, duplicate.text  # TASK 18 BUG-04
 
 
 def test_internal_endpoints_enforce_documented_roles(world):

@@ -236,3 +236,92 @@ def test_forged_role_claim_cannot_grant_vehicle_access(actor):
     )
     assert response.status_code == 403, response.text
     assert response.json()["detail"] == "Insufficient permissions"
+
+
+# ---------------------------------------------------------------------------
+# TASK 18 BUG-04: duplicate license plate is a 409 conflict, never a 400/500.
+# ---------------------------------------------------------------------------
+
+
+def _cleanup_plate(db: Session, plate: str) -> None:
+    db.rollback()
+    db.query(Vehicle).filter(Vehicle.license_plate == plate.upper()).delete(
+        synchronize_session=False
+    )
+    db.commit()
+
+
+def test_duplicate_license_plate_returns_409(db, actor, vehicle_factory):
+    _, headers = actor("STAFF")
+    first = vehicle_factory()
+    plate = first["license_plate"]
+
+    for variant in (plate, plate.lower(), f"  {plate}  "):
+        duplicate = client.post(
+            BASE + "/", json=_vehicle_payload(license_plate=variant), headers=headers
+        )
+        assert duplicate.status_code == 409, (variant, duplicate.text)
+        assert duplicate.json()["detail"] == "License plate already exists"
+    assert db.query(Vehicle).filter(Vehicle.license_plate == plate).count() == 1
+
+    # Updating a vehicle while keeping its own plate is not a conflict.
+    same = client.put(
+        f"{BASE}/{first['id']}", json={"license_plate": plate, "brand": "Kept"}, headers=headers
+    )
+    assert same.status_code == 200, same.text
+    assert same.json()["brand"] == "Kept"
+
+    # Moving another vehicle onto that plate is.
+    second = vehicle_factory()
+    taken = client.put(
+        f"{BASE}/{second['id']}", json={"license_plate": plate}, headers=headers
+    )
+    assert taken.status_code == 409, taken.text
+    db.expire_all()
+    assert db.get(Vehicle, uuid.UUID(second["id"])).license_plate == second["license_plate"]
+
+
+def test_unique_index_is_the_final_guard(db, actor, vehicle_factory, monkeypatch):
+    """If the pre-check is bypassed (as in a race), the database unique index
+    still rejects the row and the API answers 409 instead of 500."""
+    from app.services import vehicle as vehicle_module
+
+    _, headers = actor("ADMIN")
+    first = vehicle_factory()
+    monkeypatch.setattr(vehicle_module.vehicle_repo, "get_by_plate", lambda db, plate: None)
+
+    created = client.post(
+        BASE + "/", json=_vehicle_payload(license_plate=first["license_plate"]), headers=headers
+    )
+    assert created.status_code == 409, created.text
+
+    second = vehicle_factory()
+    updated = client.put(
+        f"{BASE}/{second['id']}", json={"license_plate": first["license_plate"]}, headers=headers
+    )
+    assert updated.status_code == 409, updated.text
+    assert (
+        db.query(Vehicle).filter(Vehicle.license_plate == first["license_plate"]).count() == 1
+    )
+
+
+def test_concurrent_creation_with_the_same_plate(db, actor):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    _, headers = actor("STAFF")
+    plate = f"PYC{_token()[:7]}"
+    barrier = Barrier(2)
+
+    def create():
+        barrier.wait()
+        return client.post(BASE + "/", json=_vehicle_payload(license_plate=plate), headers=headers)
+
+    try:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            responses = list(pool.map(lambda _: create(), range(2)))
+        assert sorted(r.status_code for r in responses) == [201, 409], [r.text for r in responses]
+        db.expire_all()
+        assert db.query(Vehicle).filter(Vehicle.license_plate == plate).count() == 1
+    finally:
+        _cleanup_plate(db, plate)
