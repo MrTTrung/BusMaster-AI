@@ -267,3 +267,38 @@ def test_role_claim_cannot_elevate_a_user(make_user):
 
     denied = protected_client.get("/admin-only", headers=_auth_header(forged))
     assert denied.status_code == 403, denied.text
+
+
+def test_failed_logins_are_throttled(make_user):
+    """TASK 19: after LOGIN_MAX_FAILURES failures the pair gets 429."""
+    user = make_user(role="STAFF")
+    limit = settings.LOGIN_MAX_FAILURES
+    assert limit > 0
+    for _ in range(limit):
+        assert _login(user.email, password="definitely-wrong").status_code == 401
+
+    blocked = _login(user.email)  # correct password, still refused
+    assert blocked.status_code == 429, blocked.text
+    assert int(blocked.headers["Retry-After"]) >= 1
+    assert "password" not in blocked.text.lower()
+    assert _login(user.email.upper(), password="definitely-wrong").status_code == 429
+
+    # Another account from the same client is not affected.
+    other = make_user(role="CUSTOMER")
+    assert _login(other.email).status_code == 200
+
+
+def test_successful_login_resets_the_counter(make_user):
+    user = make_user(role="STAFF")
+    for _ in range(settings.LOGIN_MAX_FAILURES - 1):
+        assert _login(user.email, password="definitely-wrong").status_code == 401
+    assert _login(user.email).status_code == 200
+    for _ in range(settings.LOGIN_MAX_FAILURES - 1):
+        assert _login(user.email, password="definitely-wrong").status_code == 401
+    assert _login(user.email).status_code == 200
+
+
+def test_inactive_account_attempts_are_not_counted_as_failures(make_user):
+    user = make_user(is_active=False)
+    for _ in range(settings.LOGIN_MAX_FAILURES + 2):
+        assert _login(user.email).status_code == 403

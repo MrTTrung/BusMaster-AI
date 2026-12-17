@@ -27,6 +27,7 @@ This document describes the **actual implemented contract**, not the aspirationa
 ### 1.2 Authentication
 
 - `POST /api/v1/auth/login` accepts `{ "email": string, "password": string }`.
+- Failed logins are throttled (TASK 19): after `LOGIN_MAX_FAILURES` (default 5) wrong passwords for one e-mail from one client IP, or `LOGIN_MAX_FAILURES_PER_IP` (default 50) from one IP, within `LOGIN_FAILURE_WINDOW_SECONDS` (default 900), login answers `429` with a `Retry-After` header (seconds), even for a correct password. A successful login clears the e-mail's counter. Inactive accounts (`403`) are not counted. Counters are per backend process.
 - Response: `{ "access_token": string, "token_type": "bearer", "expires_in": int, "user": UserResponse }`.
 - `expires_in` is seconds; the backend default is 30 minutes (`ACCESS_TOKEN_EXPIRE_MINUTES=30`).
 - Protected requests use `Authorization: Bearer <access_token>`.
@@ -147,6 +148,7 @@ Validation errors (`422`) use:
 | `404` | Unknown id |
 | `409` | Conflict, including duplicate unique values (e.g. duplicate license plate, since TASK 18 BUG-04) and booking assignment conflicts |
 | `422` | Pydantic validation, or specific business validations such as `return_time` earlier than `departure_time` |
+| `429` | Too many failed logins (`POST /auth/login` only); see `Retry-After` |
 
 There is **no** `code` field, no error envelope, and no machine-readable error identifier. The frontend can branch on HTTP status, but must not depend on `detail` text being stable.
 

@@ -120,3 +120,13 @@ def pytest_sessionstart(session):
         actual = connection.execute(text("select current_database()")).scalar()
     if actual != expected:
         _abort(f"app engine connected to {actual!r}, expected {expected!r}")
+
+
+@pytest.fixture(autouse=True)
+def _reset_login_limiter():
+    """Failed-login counters are process-wide; isolate every test from the others."""
+    from app.core.rate_limit import login_limiter
+
+    login_limiter.clear()
+    yield
+    login_limiter.clear()

@@ -4,6 +4,17 @@ import { Bus, ArrowRight, ShieldCheck } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/context/AuthContext';
+import { ApiError } from '@/lib/api-client';
+
+// Login errors shown in Vietnamese; other errors keep the backend detail.
+const loginErrorMessage = (err: unknown): string => {
+  if (err instanceof ApiError) {
+    if (err.status === 401) return 'Email hoặc mật khẩu không đúng.';
+    if (err.status === 403) return 'Tài khoản đã bị vô hiệu hóa. Vui lòng liên hệ quản trị viên.';
+    if (err.status === 429) return 'Bạn đã đăng nhập sai quá nhiều lần. Vui lòng thử lại sau ít phút.';
+  }
+  return err instanceof Error ? err.message : 'Đăng nhập thất bại';
+};
 
 const routeForRole = (role: string): string => {
   const normalized = role.trim().toUpperCase();
@@ -48,7 +59,7 @@ export const LoginPage: React.FC = () => {
       const authenticatedUser = await login(email, password);
       navigate(safeDestination(authenticatedUser.role, redirect), { replace: true });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Đăng nhập thất bại');
+      setError(loginErrorMessage(err));
     } finally {
       setSubmitting(false);
     }
