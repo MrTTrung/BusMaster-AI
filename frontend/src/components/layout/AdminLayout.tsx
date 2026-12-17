@@ -17,6 +17,7 @@ import {
   Menu,
   LogOut,
   Sparkles,
+  KeyRound,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { SimpleTooltip } from '@/components/ui/tooltip';
@@ -60,6 +61,10 @@ export const AdminLayout: React.FC = () => {
     { title: 'Khách hàng', href: '/admin/customers', icon: Users },
     { title: 'Thanh toán & giá', href: '/admin/finance', icon: CircleDollarSign },
     { title: 'Sự cố & bảo dưỡng', href: '/admin/operations', icon: Shield },
+    // ADMIN only (the backend refuses other roles; this only hides the link).
+    ...(user?.role?.toUpperCase() === 'ADMIN'
+      ? [{ title: 'Tài khoản & phân quyền', href: '/admin/users', icon: KeyRound }]
+      : []),
   ];
 
   // Only real account data is shown; no placeholder name or role.

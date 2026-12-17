@@ -1,99 +1,441 @@
-import React from 'react';
-import { Shield, Plus } from 'lucide-react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Shield, Plus, Search, Edit2, UserX, UserCheck, Users } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
+import { Input } from '@/components/ui/input';
+import { Select } from '@/components/ui/select';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/table';
+import { TableSkeleton } from '@/components/ui/skeleton';
+import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorState } from '@/components/ui/error-state';
+import { Pagination } from '@/components/ui/pagination';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import { useToast } from '@/components/ui/toast';
+import { useAuth } from '@/context/AuthContext';
+import { ApiError, getErrorMessage } from '@/lib/api-client';
+import { cn, formatDateTime } from '@/lib/utils';
+import {
+  ASSIGNABLE_ROLES,
+  ALL_ROLES,
+  ROLE_LABELS,
+  userService,
+  type ManagedUser,
+  type UserUpdateInput,
+} from '@/services/users';
+
+// User management (TASK 19, D-14). ADMIN only: the route is guarded and the
+// backend returns 403 for any other role. CUSTOMER accounts are listed but not
+// created or re-roled here (customer registration is an open decision).
+
+const PAGE_SIZE = 20;
+const MIN_PASSWORD = 8;
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const normalizePhone = (value: string): string => value.replace(/[\s.\-()]/g, '');
+const isValidPhone = (value: string): boolean => {
+  const cleaned = normalizePhone(value);
+  return /^0\d{9,10}$/.test(cleaned) || /^\+84\d{9,10}$/.test(cleaned);
+};
+
+type FormState = { fullName: string; email: string; phone: string; role: string; password: string; confirm: string };
+type FormErrors = Partial<Record<keyof FormState, string>>;
+const emptyForm: FormState = { fullName: '', email: '', phone: '', role: 'STAFF', password: '', confirm: '' };
+
+const ROLE_STYLES: Record<string, string> = {
+  ADMIN: 'bg-violet-50 text-violet-700 border-violet-200 dark:bg-violet-950/40 dark:text-violet-300 dark:border-violet-900',
+  STAFF: 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/40 dark:text-sky-300 dark:border-sky-900',
+  DRIVER: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-900',
+  CUSTOMER: 'bg-muted text-foreground border-border',
+};
+
+const RoleBadge: React.FC<{ role: string }> = ({ role }) => (
+  <span className={cn('inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium border', ROLE_STYLES[role] ?? ROLE_STYLES.CUSTOMER)}>
+    {ROLE_LABELS[role] ?? role}
+  </span>
+);
+
+const StatusBadge: React.FC<{ active: boolean }> = ({ active }) => (
+  <span className={cn(
+    'inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium border',
+    active
+      ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-900'
+      : 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-900',
+  )}>
+    {active ? 'Đang hoạt động' : 'Đã vô hiệu hóa'}
+  </span>
+);
 
 export const UsersPage: React.FC = () => {
-  const users = [
-    {
-      id: 'usr-01',
-      name: 'Nguyễn Quản Trị (Admin)',
-      email: 'admin@aismartbus.vn',
-      phone: '0912 345 678',
-      role: 'ADMIN',
-      status: 'ACTIVE',
-      lastLogin: 'Hôm nay 08:30',
-    },
-    {
-      id: 'usr-02',
-      name: 'Lê Điều Hành (Staff)',
-      email: 'staff@aismartbus.vn',
-      phone: '0988 112 233',
-      role: 'STAFF',
-      status: 'ACTIVE',
-      lastLogin: 'Hôm nay 07:45',
-    },
-    {
-      id: 'usr-03',
-      name: 'Trần Văn Bình (Tài xế)',
-      email: 'binh.tran@aismartbus.vn',
-      phone: '0912 345 678',
-      role: 'DRIVER',
-      status: 'ACTIVE',
-      lastLogin: 'Hôm nay 06:05 (App PWA)',
-    },
-  ];
+  const { toast } = useToast();
+  const { user: me } = useAuth();
+
+  const [users, setUsers] = useState<ManagedUser[]>([]);
+  const [total, setTotal] = useState(0);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [roleFilter, setRoleFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+  const [page, setPage] = useState(0);
+
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [editing, setEditing] = useState<ManagedUser | null>(null);
+  const [form, setForm] = useState<FormState>(emptyForm);
+  const [errors, setErrors] = useState<FormErrors>({});
+  const [isSaving, setIsSaving] = useState(false);
+
+  const [confirmTarget, setConfirmTarget] = useState<ManagedUser | null>(null);
+  const [isToggling, setIsToggling] = useState(false);
+
+  useEffect(() => {
+    const id = window.setTimeout(() => setDebouncedSearch(search.trim()), 300);
+    return () => window.clearTimeout(id);
+  }, [search]);
+  useEffect(() => { setPage(0); }, [debouncedSearch, roleFilter, statusFilter]);
+
+  const loadData = useCallback(async () => {
+    setIsLoading(true);
+    setLoadError(null);
+    try {
+      const response = await userService.getUsers({
+        search: debouncedSearch || undefined,
+        role: roleFilter || undefined,
+        isActive: statusFilter === '' ? undefined : statusFilter === 'active',
+        skip: page * PAGE_SIZE,
+        limit: PAGE_SIZE,
+      });
+      setUsers(response.items);
+      setTotal(response.total);
+    } catch (err) {
+      setLoadError(getErrorMessage(err, 'Không thể tải danh sách tài khoản'));
+    } finally {
+      setIsLoading(false);
+    }
+  }, [debouncedSearch, roleFilter, statusFilter, page]);
+
+  useEffect(() => { void loadData(); }, [loadData]);
+
+  const isSelf = (u: ManagedUser) => u.id === me?.id;
+
+  // ---------- Create / edit ----------
+  const openAdd = () => {
+    setEditing(null);
+    setForm(emptyForm);
+    setErrors({});
+    setDialogOpen(true);
+  };
+
+  const openEdit = (u: ManagedUser) => {
+    setEditing(u);
+    setForm({ fullName: u.fullName, email: u.email, phone: u.phone ?? '', role: u.role, password: '', confirm: '' });
+    setErrors({});
+    setDialogOpen(true);
+  };
+
+  const validate = (): boolean => {
+    const e: FormErrors = {};
+    const fullName = form.fullName.trim();
+    const email = form.email.trim();
+    const phone = form.phone.trim();
+    if (!fullName || fullName.length > 255) e.fullName = 'Vui lòng nhập họ tên (tối đa 255 ký tự)';
+    if (!email || !EMAIL_PATTERN.test(email)) e.email = 'Email không hợp lệ';
+    if (phone && !isValidPhone(phone)) e.phone = 'Số điện thoại không hợp lệ (0xxxxxxxxx hoặc +84xxxxxxxxx)';
+    if (!editing || editing.role !== 'CUSTOMER') {
+      if (!(ASSIGNABLE_ROLES as readonly string[]).includes(form.role)) e.role = 'Vai trò không hợp lệ';
+    }
+    if (!editing) {
+      if (form.password.length < MIN_PASSWORD) e.password = `Mật khẩu tối thiểu ${MIN_PASSWORD} ký tự`;
+      else if (!form.password.trim()) e.password = 'Mật khẩu không được chỉ gồm khoảng trắng';
+      else if (new TextEncoder().encode(form.password).length > 72) e.password = 'Mật khẩu tối đa 72 byte';
+      if (form.confirm !== form.password) e.confirm = 'Mật khẩu nhập lại không khớp';
+    }
+    setErrors(e);
+    return Object.keys(e).length === 0;
+  };
+
+  const applyServerErrors = (err: unknown) => {
+    if (!(err instanceof ApiError) || !err.isValidationError) return;
+    const map: Record<string, keyof FormState> = { fullName: 'fullName', full_name: 'fullName', email: 'email', phone: 'phone', role: 'role', password: 'password' };
+    const next: FormErrors = {};
+    Object.entries(err.fieldErrors).forEach(([k, v]) => { const key = map[k]; if (key) next[key] = v; });
+    if (Object.keys(next).length > 0) setErrors(next);
+  };
+
+  const buildChanges = (u: ManagedUser): UserUpdateInput => {
+    const c: UserUpdateInput = {};
+    const fullName = form.fullName.trim();
+    const email = form.email.trim();
+    const phone = form.phone.trim() ? normalizePhone(form.phone.trim()) : null;
+    if (fullName !== u.fullName) c.fullName = fullName;
+    if (email.toLowerCase() !== u.email.toLowerCase()) c.email = email;
+    if (phone !== u.phone) c.phone = phone;
+    if (u.role !== 'CUSTOMER' && form.role !== u.role) c.role = form.role;
+    return c;
+  };
+
+  const handleSave = async () => {
+    if (!validate()) return;
+    setIsSaving(true);
+    try {
+      if (editing) {
+        const changes = buildChanges(editing);
+        if (Object.keys(changes).length === 0) {
+          toast('info', 'Không có thay đổi nào để lưu');
+          setDialogOpen(false);
+          return;
+        }
+        const updated = await userService.updateUser(editing.id, changes);
+        setUsers(list => list.map(u => (u.id === updated.id ? updated : u)));
+        toast('success', `Đã cập nhật tài khoản ${updated.fullName}`);
+      } else {
+        const created = await userService.createUser({
+          fullName: form.fullName,
+          email: form.email,
+          phone: form.phone.trim() ? normalizePhone(form.phone.trim()) : null,
+          role: form.role,
+          password: form.password,
+        });
+        toast('success', `Đã tạo tài khoản ${created.email} (${ROLE_LABELS[created.role] ?? created.role})`);
+        void loadData();
+      }
+      setDialogOpen(false);
+    } catch (err) {
+      applyServerErrors(err);
+      toast('error', getErrorMessage(err, 'Không lưu được tài khoản'));
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  // ---------- Activate / deactivate ----------
+  const confirmToggle = async () => {
+    if (!confirmTarget) return;
+    setIsToggling(true);
+    try {
+      const updated = await userService.setActive(confirmTarget.id, !confirmTarget.isActive);
+      setUsers(list => list.map(u => (u.id === updated.id ? updated : u)));
+      toast('success', updated.isActive ? `Đã kích hoạt ${updated.email}` : `Đã vô hiệu hóa ${updated.email}`);
+      setConfirmTarget(null);
+    } catch (err) {
+      toast('error', getErrorMessage(err, 'Không đổi được trạng thái tài khoản'));
+    } finally {
+      setIsToggling(false);
+    }
+  };
+
+  const field = (id: keyof FormState) => ({
+    'aria-invalid': errors[id] ? true : undefined,
+    'aria-describedby': errors[id] ? `f-users-${id}-error` : undefined,
+    className: errors[id] ? 'border-rose-500' : '',
+  });
+  const FieldError: React.FC<{ id: keyof FormState }> = ({ id }) =>
+    errors[id] ? <p id={`f-users-${id}-error`} className="text-xs text-rose-600 mt-1">{errors[id]}</p> : null;
+
+  const editingCustomer = editing?.role === 'CUSTOMER';
+  const editingSelf = editing ? isSelf(editing) : false;
+  const roleLocked = editingCustomer || editingSelf || Boolean(editing?.driverId);
 
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-foreground flex items-center gap-2">
-            <Shield className="w-5 h-5 text-primary" />
-            <span>Tài Khoản & Phân Quyền (RBAC)</span>
+          <h1 className="text-xl font-bold tracking-tight flex items-center gap-2">
+            <Shield className="w-5 h-5 text-primary" aria-hidden="true" />
+            Tài khoản và phân quyền
           </h1>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            Quản trị viên (ADMIN), Nhân viên điều hành (STAFF), Tài xế (DRIVER) và Khách hàng (CUSTOMER)
+          <p className="text-sm text-muted-foreground">
+            Tạo tài khoản quản trị, điều hành, tài xế; gán vai trò và khóa/mở khóa tài khoản.
           </p>
         </div>
-
-        <Button size="sm" className="text-xs gap-1.5">
-          <Plus className="w-4 h-4" />
-          <span>Thêm tài khoản</span>
+        <Button onClick={openAdd} className="gap-2">
+          <Plus className="w-4 h-4" aria-hidden="true" /> Thêm tài khoản
         </Button>
       </div>
 
       <Card>
-        <CardContent className="p-0 overflow-x-auto">
-          <table className="w-full text-xs text-left">
-            <thead className="bg-muted/40 border-b text-muted-foreground uppercase text-[10px]">
-              <tr>
-                <th className="p-3 font-semibold">Họ tên</th>
-                <th className="p-3 font-semibold">Tài khoản & Email</th>
-                <th className="p-3 font-semibold">Số điện thoại</th>
-                <th className="p-3 font-semibold text-center">Vai trò (Role)</th>
-                <th className="p-3 font-semibold text-center">Trạng thái</th>
-                <th className="p-3 font-semibold text-right">Đăng nhập gần nhất</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y">
-              {users.map((u) => (
-                <tr key={u.id} className="hover:bg-muted/30 transition-colors">
-                  <td className="p-3 font-bold text-foreground">{u.name}</td>
-                  <td className="p-3 text-muted-foreground font-mono">{u.email}</td>
-                  <td className="p-3 text-muted-foreground font-mono">{u.phone}</td>
-                  <td className="p-3 text-center">
-                    <Badge
-                      variant={u.role === 'ADMIN' ? 'default' : u.role === 'STAFF' ? 'info' : 'secondary'}
-                      className="text-[10px]"
-                    >
-                      {u.role}
-                    </Badge>
-                  </td>
-                  <td className="p-3 text-center">
-                    <span className="inline-flex items-center gap-1 text-[11px] text-emerald-600 font-medium">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                      Hoạt động
-                    </span>
-                  </td>
-                  <td className="p-3 text-right text-muted-foreground font-mono text-[11px]">{u.lastLogin}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <CardContent className="p-4 grid gap-3 sm:grid-cols-[1fr_180px_180px]">
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" aria-hidden="true" />
+            <Input
+              type="search"
+              aria-label="Tìm tài khoản theo tên, email hoặc số điện thoại"
+              placeholder="Tìm theo tên, email, số điện thoại..."
+              value={search}
+              maxLength={100}
+              onChange={e => setSearch(e.target.value)}
+              className="pl-9"
+            />
+          </div>
+          <Select aria-label="Lọc theo vai trò" value={roleFilter} onChange={e => setRoleFilter(e.target.value)}>
+            <option value="">Mọi vai trò</option>
+            {ALL_ROLES.map(r => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
+          </Select>
+          <Select aria-label="Lọc theo trạng thái" value={statusFilter} onChange={e => setStatusFilter(e.target.value)}>
+            <option value="">Mọi trạng thái</option>
+            <option value="active">Đang hoạt động</option>
+            <option value="inactive">Đã vô hiệu hóa</option>
+          </Select>
         </CardContent>
       </Card>
+
+      {isLoading ? (
+        <TableSkeleton columns={5} label="Đang tải danh sách tài khoản..." />
+      ) : loadError ? (
+        <ErrorState title="Không tải được danh sách tài khoản" message={loadError} onRetry={() => void loadData()} />
+      ) : users.length === 0 ? (
+        <EmptyState
+          icon={Users}
+          title="Không có tài khoản phù hợp"
+          description={debouncedSearch || roleFilter || statusFilter ? 'Thử bỏ bớt bộ lọc hoặc đổi từ khóa.' : 'Tạo tài khoản đầu tiên.'}
+        />
+      ) : (
+        <Card>
+          <CardContent className="p-0 overflow-x-auto">
+            <Table>
+              <caption className="sr-only">Danh sách tài khoản, trang {page + 1}</caption>
+              <TableHeader>
+                <TableRow className="hover:bg-transparent">
+                  <TableHead>Tài khoản</TableHead>
+                  <TableHead>Vai trò</TableHead>
+                  <TableHead>Trạng thái</TableHead>
+                  <TableHead>Cập nhật</TableHead>
+                  <TableHead className="text-right">Thao tác</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {users.map(u => (
+                  <TableRow key={u.id}>
+                    <TableCell>
+                      <p className="font-semibold text-foreground break-words">
+                        {u.fullName}
+                        {isSelf(u) && <span className="ml-2 text-xs font-normal text-muted-foreground">(bạn)</span>}
+                      </p>
+                      <p className="text-xs text-muted-foreground break-all">{u.email}</p>
+                      {u.phone && <p className="text-xs text-muted-foreground">{u.phone}</p>}
+                    </TableCell>
+                    <TableCell>
+                      <RoleBadge role={u.role} />
+                      {u.driverId && <p className="text-[11px] text-muted-foreground mt-1">Có hồ sơ tài xế</p>}
+                    </TableCell>
+                    <TableCell><StatusBadge active={u.isActive} /></TableCell>
+                    <TableCell className="text-xs text-muted-foreground">{formatDateTime(u.updatedAt)}</TableCell>
+                    <TableCell>
+                      <div className="flex items-center justify-end gap-1">
+                        <Button size="sm" variant="ghost" className="h-8 w-8 p-0" title="Chỉnh sửa" aria-label={`Chỉnh sửa ${u.email}`} onClick={() => openEdit(u)}>
+                          <Edit2 className="w-3.5 h-3.5" aria-hidden="true" />
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="h-8 w-8 p-0"
+                          disabled={isSelf(u)}
+                          title={isSelf(u) ? 'Không thể tự khóa tài khoản của mình' : u.isActive ? 'Vô hiệu hóa' : 'Kích hoạt'}
+                          aria-label={`${u.isActive ? 'Vô hiệu hóa' : 'Kích hoạt'} ${u.email}`}
+                          onClick={() => setConfirmTarget(u)}
+                        >
+                          {u.isActive
+                            ? <UserX className="w-3.5 h-3.5 text-rose-600" aria-hidden="true" />
+                            : <UserCheck className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />}
+                        </Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
+      )}
+
+      {!loadError && (
+        <Pagination page={page} pageSize={PAGE_SIZE} total={total} onPageChange={setPage} disabled={isLoading} itemLabel="tài khoản" />
+      )}
+
+      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>{editing ? 'Chỉnh sửa tài khoản' : 'Thêm tài khoản mới'}</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3 py-2">
+            <div>
+              <label htmlFor="f-users-fullName" className="block text-xs font-medium mb-1">Họ và tên *</label>
+              <Input id="f-users-fullName" maxLength={255} value={form.fullName} onChange={e => setForm(f => ({ ...f, fullName: e.target.value }))} {...field('fullName')} />
+              <FieldError id="fullName" />
+            </div>
+            <div>
+              <label htmlFor="f-users-email" className="block text-xs font-medium mb-1">Email đăng nhập *</label>
+              <Input id="f-users-email" type="email" maxLength={255} autoComplete="off" value={form.email} onChange={e => setForm(f => ({ ...f, email: e.target.value }))} {...field('email')} />
+              <FieldError id="email" />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label htmlFor="f-users-phone" className="block text-xs font-medium mb-1">Số điện thoại</label>
+                <Input id="f-users-phone" inputMode="tel" maxLength={20} value={form.phone} onChange={e => setForm(f => ({ ...f, phone: e.target.value }))} {...field('phone')} />
+                <FieldError id="phone" />
+              </div>
+              <div>
+                <label htmlFor="f-users-role" className="block text-xs font-medium mb-1">Vai trò *</label>
+                <Select id="f-users-role" value={form.role} disabled={roleLocked} onChange={e => setForm(f => ({ ...f, role: e.target.value }))} {...field('role')}>
+                  {editingCustomer && <option value="CUSTOMER">{ROLE_LABELS.CUSTOMER}</option>}
+                  {ASSIGNABLE_ROLES.map(r => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
+                </Select>
+                <FieldError id="role" />
+              </div>
+            </div>
+            {editing && roleLocked && (
+              <p className="text-xs text-muted-foreground">
+                {editingSelf
+                  ? 'Bạn không thể tự đổi vai trò của chính mình.'
+                  : editingCustomer
+                    ? 'Chưa hỗ trợ đổi vai trò tài khoản khách hàng (chính sách đăng ký khách hàng chưa được quyết định).'
+                    : 'Tài khoản đang gắn với hồ sơ tài xế nên phải giữ vai trò Tài xế.'}
+              </p>
+            )}
+            {!editing && (
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor="f-users-password" className="block text-xs font-medium mb-1">Mật khẩu *</label>
+                  <Input id="f-users-password" type="password" autoComplete="new-password" value={form.password} onChange={e => setForm(f => ({ ...f, password: e.target.value }))} {...field('password')} />
+                  <FieldError id="password" />
+                </div>
+                <div>
+                  <label htmlFor="f-users-confirm" className="block text-xs font-medium mb-1">Nhập lại *</label>
+                  <Input id="f-users-confirm" type="password" autoComplete="new-password" value={form.confirm} onChange={e => setForm(f => ({ ...f, confirm: e.target.value }))} {...field('confirm')} />
+                  <FieldError id="confirm" />
+                </div>
+              </div>
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDialogOpen(false)} disabled={isSaving}>Hủy</Button>
+            <Button onClick={() => void handleSave()} isLoading={isSaving}>{editing ? 'Lưu thay đổi' : 'Tạo tài khoản'}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={Boolean(confirmTarget)} onOpenChange={open => { if (!open) setConfirmTarget(null); }}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>{confirmTarget?.isActive ? 'Vô hiệu hóa tài khoản?' : 'Kích hoạt tài khoản?'}</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground py-2">
+            {confirmTarget?.isActive
+              ? `${confirmTarget?.email} sẽ không đăng nhập được và mọi phiên đang mở sẽ bị từ chối ngay.`
+              : `${confirmTarget?.email} sẽ đăng nhập lại được.`}
+          </p>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setConfirmTarget(null)} disabled={isToggling}>Hủy</Button>
+            <Button
+              variant={confirmTarget?.isActive ? 'destructive' : 'default'}
+              onClick={() => void confirmToggle()}
+              isLoading={isToggling}
+            >
+              {confirmTarget?.isActive ? 'Vô hiệu hóa' : 'Kích hoạt'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

@@ -5,6 +5,7 @@ from fastapi import HTTPException, status as http_status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.models.user import User
 from app.repositories.driver import driver_repo
 from app.schemas.driver import DriverCreate, DriverUpdate
 
@@ -37,7 +38,11 @@ class DriverService:
         return driver
 
     def create(self, db: Session, driver_in: DriverCreate):
-        user = driver_repo.get_user(db, driver_in.user_id)
+        # Locked so a concurrent role change (PUT /users) cannot slip between
+        # the role check below and the insert.
+        user = (
+            db.query(User).filter(User.id == driver_in.user_id).with_for_update().first()
+        )
         if not user:
             raise HTTPException(
                 status_code=http_status.HTTP_404_NOT_FOUND,

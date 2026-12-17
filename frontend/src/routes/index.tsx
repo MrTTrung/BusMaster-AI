@@ -24,6 +24,7 @@ const FinancePage = lazy(() => import('@/pages/admin/FinancePage').then(m => ({ 
 const OperationsPage = lazy(() => import('@/pages/admin/OperationsPage').then(m => ({ default: m.OperationsPage })));
 const CustomersPage = lazy(() => import('@/pages/admin/CustomersPage').then(m => ({ default: m.CustomersPage })));
 const DeferredPage = lazy(() => import('@/pages/admin/DeferredPage').then(m => ({ default: m.DeferredPage })));
+const UsersPage = lazy(() => import('@/pages/admin/UsersPage').then(m => ({ default: m.UsersPage })));
 const AIAssistantPage = lazy(() => import('@/pages/admin/AIAssistantPage').then(m => ({ default: m.AIAssistantPage })));
 
 const DriverTripsPage = lazy(() => import('@/pages/driver/DriverTripsPage').then(m => ({ default: m.DriverTripsPage })));
@@ -77,7 +78,10 @@ export const router = createBrowserRouter([
       { path: 'customers', element: page(<CustomersPage />) },
       { path: 'ai-assistant', element: page(<AIAssistantPage />) },
       { path: 'reports', element: page(<DeferredPage title="Báo cáo" />) },
-      { path: 'users', element: page(<DeferredPage title="Tài khoản và phân quyền" />) },
+      {
+        path: 'users',
+        element: <ProtectedRoute allowedRoles={['ADMIN']}>{page(<UsersPage />)}</ProtectedRoute>,
+      },
     ],
   },
 

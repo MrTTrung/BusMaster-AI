@@ -297,7 +297,7 @@ Vehicle object fields: `id`, `license_plate`, `vehicle_type`, `seat_capacity`, `
 | 12 | PUT | `/api/v1/drivers/{driver_id}` | Update | ADMIN, STAFF | `DriverUpdate` | `DriverResponse` |
 | 13 | PATCH | `/api/v1/drivers/{driver_id}/status` | Status | ADMIN, STAFF | `DriverStatusUpdate` | `DriverResponse` |
 
-`DriverCreate` requires `user_id` (existing user), `license_number`, `license_class`, `license_expiry`; optional `status`, `phone`. There is no user-creation endpoint, so creating a driver requires a pre-existing user account.
+`DriverCreate` requires `user_id` (existing user), `license_number`, `license_class`, `license_expiry`; optional `status`, `phone`. Since TASK 19 the user must have role `DRIVER` (approved decision); any other role answers `409`. Create the account first with `POST /api/v1/users`.
 
 ### 2.5 Customers (4)
 
@@ -444,6 +444,24 @@ All: ADMIN, STAFF.
 | 56 | PUT | `/api/v1/maintenance/{maintenance_id}` | Update | `MaintenanceUpdate` | `MaintenanceResponse` |
 
 `MaintenanceCreate` requires `maintenance_type`, `start_date`, `end_date`; optional `odometer`, `cost`, `description`, `next_due_date`. Money fields serialize as strings.
+
+### 2.14 Users (5) – TASK 19
+
+All: **ADMIN** only (D-14). Other roles `403`, no token `401`.
+
+| # | Method | Path | Purpose | Body / params | Response |
+| --- | --- | --- | --- | --- | --- |
+| 57 | GET | `/api/v1/users` | List | `skip`, `limit` (1–200), `search` (name/email/phone), `role`, `is_active` | `UserListResponse` |
+| 58 | GET | `/api/v1/users/{user_id}` | Detail | UUID | `UserAdminResponse` |
+| 59 | POST | `/api/v1/users` | Create | `UserCreate` | `UserAdminResponse`, `201` |
+| 60 | PUT | `/api/v1/users/{user_id}` | Partial update | `UserUpdate` | `UserAdminResponse` |
+| 61 | PATCH | `/api/v1/users/{user_id}/status` | Activate / deactivate | `{ "is_active": bool }` | `UserAdminResponse` |
+
+- `UserCreate`: `full_name`, `email` (stored lower-case), optional `phone`, `role` in `ADMIN`/`STAFF`/`DRIVER`, `password` (8 characters to 72 bytes), optional `is_active` (default true). `CUSTOMER` → `422` (customer registration is OPEN, D-14). Duplicate e-mail (any case) → `409`.
+- `UserUpdate`: any of `full_name`, `email`, `phone` (`null` clears), `role`. `null` for the other fields → `422`. The password is not changed here.
+- `UserAdminResponse`: user fields plus `driver_id` and `customer_id` (linked profiles, or `null`). Never contains the password hash.
+- Guards (`409` unless noted): own role change; own deactivation; demoting or deactivating the last active ADMIN; moving a user with a driver profile away from `DRIVER`; any role change to or from `CUSTOMER` (`422`). User writes are serialised with a transaction advisory lock.
+- Role and active state are re-read from the database on every request, so changes apply to existing tokens immediately.
 
 ---
 
