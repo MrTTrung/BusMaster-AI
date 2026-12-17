@@ -527,23 +527,25 @@ def test_payment_status_recalculated_only_from_succeeded(factory):
         _payment_body(payment, headers)["status"] == "PARTIALLY_REFUNDED"
     )
 
-    # A manual operator value is allowed and is only replaced again when a
-    # refund actually succeeds.
-    assert (
-        client.patch(
-            f"{PAYMENTS}/{payment.id}/status",
-            json={"status": "SETTLED"},
-            headers=headers,
-        ).status_code
-        == 200
+    # TASK 19 (approved): a refund-derived status cannot be replaced by an
+    # operator value; only a succeeded refund changes it again.
+    manual = client.patch(
+        f"{PAYMENTS}/{payment.id}/status",
+        json={"status": "SETTLED"},
+        headers=headers,
     )
+    assert manual.status_code == 409, manual.text
     second = _create_refund(payment, "600.00", headers)
-    assert _payment_body(payment, headers)["status"] == "SETTLED"
+    assert (
+        _payment_body(payment, headers)["status"] == "PARTIALLY_REFUNDED"
+    )
 
     assert (
         _patch_status(second["id"], "APPROVED", headers).status_code == 200
     )
-    assert _payment_body(payment, headers)["status"] == "SETTLED"
+    assert (
+        _payment_body(payment, headers)["status"] == "PARTIALLY_REFUNDED"
+    )
 
     assert (
         _patch_status(second["id"], "SUCCEEDED", headers).status_code == 200
@@ -1167,3 +1169,77 @@ def test_refunded_payment_status_requires_a_refund_record(factory, db):
     assert (
         db.query(Refund).filter(Refund.payment_id == payment.id).count() == 3
     )
+
+
+@pytest.mark.parametrize("target", ["SETTLED", "PAID", "PENDING", "FAILED"])
+def test_refund_derived_payment_status_is_locked(factory, target):
+    """TASK 19 (approved): REFUNDED / PARTIALLY_REFUNDED cannot be PATCHed away."""
+    admin = factory["make_user"]("ADMIN")
+    staff = factory["make_user"]("STAFF")
+    booking = factory["make_booking"](factory["make_customer"]())
+    payment = factory["make_payment"](booking, amount=Decimal("1000.00"))
+    headers = _headers(admin)
+
+    partial = _create_refund(payment, "300.00", headers)
+    _patch_status(partial["id"], "APPROVED", headers)
+    _patch_status(partial["id"], "SUCCEEDED", headers)
+    assert _payment_body(payment, headers)["status"] == "PARTIALLY_REFUNDED"
+
+    for who in (admin, staff):
+        response = client.patch(
+            f"{PAYMENTS}/{payment.id}/status",
+            json={"status": target},
+            headers=_headers(who),
+        )
+        assert response.status_code == 409, response.text
+    assert _payment_body(payment, headers)["status"] == "PARTIALLY_REFUNDED"
+
+    rest = _create_refund(payment, "700.00", headers)
+    _patch_status(rest["id"], "APPROVED", headers)
+    _patch_status(rest["id"], "SUCCEEDED", headers)
+    body = _payment_body(payment, headers)
+    assert body["status"] == "REFUNDED"
+    assert Decimal(body["refunded_amount"]) == Decimal("1000.00")
+
+    response = client.patch(
+        f"{PAYMENTS}/{payment.id}/status",
+        json={"status": target},
+        headers=headers,
+    )
+    assert response.status_code == 409, response.text
+    body = _payment_body(payment, headers)
+    assert body["status"] == "REFUNDED"
+    assert Decimal(body["refunded_amount"]) == Decimal("1000.00")
+
+
+def test_concurrent_manual_status_and_refund_success_end_refunded(factory):
+    """A manual PATCH racing a refund SUCCEEDED can never leave SETTLED."""
+    admin = factory["make_user"]("ADMIN")
+    booking = factory["make_booking"](factory["make_customer"]())
+    payment = factory["make_payment"](
+        booking, amount=Decimal("1000.00"), status="SETTLED"
+    )
+    headers = _headers(admin)
+    refund = _create_refund(payment, "1000.00", headers)
+    _patch_status(refund["id"], "APPROVED", headers)
+    token = create_access_token(admin.id, admin.role)
+    auth = {"Authorization": f"Bearer {token}"}
+    barrier = Barrier(2)
+
+    def act(kind):
+        barrier.wait(timeout=20)
+        with TestClient(app) as thread_client:
+            if kind == "refund":
+                url, status = f"{BASE}/{refund['id']}/status", "SUCCEEDED"
+            else:
+                url, status = f"{PAYMENTS}/{payment.id}/status", "PAID"
+            return kind, thread_client.patch(
+                url, json={"status": status}, headers=auth
+            ).status_code
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        codes = dict(executor.map(act, ["refund", "manual"]))
+
+    assert codes["refund"] == 200, codes
+    assert codes["manual"] in (200, 409), codes
+    assert _payment_body(payment, headers)["status"] == "REFUNDED"

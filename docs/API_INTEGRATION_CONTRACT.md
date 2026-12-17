@@ -395,7 +395,7 @@ All: ADMIN, STAFF.
 
 `PaymentResponse` includes computed refund fields: `refunded_amount`, `committed_refund_amount`, `remaining_refundable_amount`. The internal `totals` aggregate is not exposed as a top-level field.
 
-Payment status transitions are not enforced; values are free-form up to 30 characters. Exception (TASK 18.1.1): `POST /payments` rejects `REFUNDED` and `PARTIALLY_REFUNDED` (case-insensitive) with `422` at `body.status`, because only the refund service writes those values when a refund succeeds. `PATCH /payments/{id}/status` is unchanged; the frontend does not use it.
+Payment status transitions are not enforced; values are free-form up to 30 characters. Exception (TASK 18.1.1): `POST /payments` rejects `REFUNDED` and `PARTIALLY_REFUNDED` (case-insensitive) with `422` at `body.status`, because only the refund service writes those values when a refund succeeds. `PATCH /payments/{id}/status` also rejects these two values with `422` (TASK 18 BUG-01). Since TASK 19 it answers `409` when the payment is already `PARTIALLY_REFUNDED` or `REFUNDED`: those statuses change only when a refund succeeds, never through this endpoint. The frontend does not use this endpoint.
 
 ### 2.11 Refunds (4)
 

@@ -10,6 +10,11 @@ from app.models.payment import Payment
 from app.models.user import User
 from app.repositories.payment import payment_repo
 from app.repositories.refund import ZERO, refund_repo
+from app.schemas.payment import REFUND_DERIVED_PAYMENT_STATUSES
+
+REFUND_MANAGED_STATUS = (
+    "Payment status is managed by the refund workflow and cannot be changed manually"
+)
 from app.schemas.payment import PaymentCreate
 
 PAYMENT_ROLES = frozenset({"ADMIN", "STAFF"})
@@ -108,6 +113,18 @@ class PaymentService:
             raise HTTPException(
                 status_code=http_status.HTTP_404_NOT_FOUND,
                 detail="Payment not found",
+            )
+
+        # Approved decision (TASK 19): once the refund workflow has set
+        # PARTIALLY_REFUNDED or REFUNDED, an ordinary status update must not
+        # move the payment back (for example to SETTLED). Only a succeeded
+        # refund changes these statuses, so refund history and the payment
+        # status stay consistent. Checked under the row lock above.
+        if (payment.status or "").strip().upper() in REFUND_DERIVED_PAYMENT_STATUSES:
+            db.rollback()
+            raise HTTPException(
+                status_code=http_status.HTTP_409_CONFLICT,
+                detail=REFUND_MANAGED_STATUS,
             )
 
         try:
