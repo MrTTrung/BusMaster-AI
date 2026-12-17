@@ -494,3 +494,45 @@ def test_search_pagination_and_status_filter(db, auth):
     finally:
         _cleanup_user(db, first_user.id)
         _cleanup_user(db, second_user.id)
+
+
+@pytest.mark.parametrize("role", ["STAFF", "ADMIN", "CUSTOMER"])
+def test_driver_profile_requires_driver_role(db, auth, role):
+    """TASK 19 (approved): only a DRIVER account may own a driver profile."""
+    _, admin_headers = auth("ADMIN")
+    user = _new_user(db, role=role)
+    try:
+        response = client.post(
+            BASE, json=_driver_payload(user), headers=admin_headers
+        )
+        assert response.status_code == 409, response.text
+        assert response.json()["detail"] == (
+            "Only a user with role DRIVER can be linked to a driver profile"
+        )
+        db.expire_all()
+        assert db.query(Driver).filter(Driver.user_id == user.id).count() == 0
+    finally:
+        _cleanup_user(db, user.id)
+
+
+def test_staff_cannot_create_driver_profile_for_staff_user(db, auth):
+    _, staff_headers = auth("STAFF")
+    user = _new_user(db, role="STAFF")
+    try:
+        response = client.post(
+            BASE, json=_driver_payload(user), headers=staff_headers
+        )
+        assert response.status_code == 403, response.text
+        db.expire_all()
+        assert db.query(Driver).filter(Driver.user_id == user.id).count() == 0
+    finally:
+        _cleanup_user(db, user.id)
+
+
+def test_driver_role_user_can_still_be_linked(driver_user, auth):
+    _, admin_headers = auth("ADMIN")
+    response = client.post(
+        BASE, json=_driver_payload(driver_user), headers=admin_headers
+    )
+    assert response.status_code == 201, response.text
+    assert response.json()["user_id"] == str(driver_user.id)

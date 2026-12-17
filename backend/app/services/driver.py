@@ -8,6 +8,9 @@ from sqlalchemy.orm import Session
 from app.repositories.driver import driver_repo
 from app.schemas.driver import DriverCreate, DriverUpdate
 
+DRIVER_ROLE = "DRIVER"
+DRIVER_ROLE_REQUIRED = "Only a user with role DRIVER can be linked to a driver profile"
+
 
 class DriverService:
     def get_multi(
@@ -39,6 +42,14 @@ class DriverService:
             raise HTTPException(
                 status_code=http_status.HTTP_404_NOT_FOUND,
                 detail="User not found",
+            )
+
+        # Approved decision (TASK 19, D-14 / BUG-02 option A): only an account
+        # whose role is DRIVER may be linked to a Driver profile.
+        if (user.role or "").strip().upper() != DRIVER_ROLE:
+            raise HTTPException(
+                status_code=http_status.HTTP_409_CONFLICT,
+                detail=DRIVER_ROLE_REQUIRED,
             )
 
         if driver_repo.get_by_user_id(db, driver_in.user_id):
