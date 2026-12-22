@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.models.price_rule import PriceRule
 from app.models.user import User
+from app.services import audit
 from app.repositories.price_rule import price_rule_repo
 from app.schemas.price_rule import PriceRuleCreate, PriceRuleUpdate
 
@@ -62,6 +63,10 @@ class PriceRuleService:
         # uniqueness and conflict policy are not confirmed (Q5); enforcing an
         # invented rule would be guessing.
         try:
+            audit.stage(
+                db, current_user, "price_rule.create", new_of=PriceRule,
+                after=rule_in.model_dump(),
+            )
             return price_rule_repo.create(db, rule_in.model_dump())
         except IntegrityError as exc:
             raise self._integrity_error(exc) from exc
@@ -87,6 +92,10 @@ class PriceRuleService:
         self._validate_merged_window(price_rule, changes)
 
         try:
+            audit.stage(
+                db, current_user, "price_rule.update", target=price_rule,
+                before=audit.snapshot(price_rule, changes.keys()), after=changes,
+            )
             return price_rule_repo.update(db, price_rule, changes)
         except IntegrityError as exc:
             raise self._integrity_error(exc) from exc
@@ -107,6 +116,10 @@ class PriceRuleService:
                 detail="Price rule not found",
             )
 
+        audit.stage(
+            db, current_user, "price_rule.status_change", target=price_rule,
+            before={"is_active": price_rule.is_active}, after={"is_active": is_active},
+        )
         try:
             return price_rule_repo.update(
                 db, price_rule, {"is_active": is_active}

@@ -10,6 +10,12 @@ from sqlalchemy.orm import Session
 from app.models.booking import Booking
 from app.models.trip import Trip
 from app.models.user import User
+from app.services import audit
+
+BOOKING_AUDIT_FIELDS = (
+    "customer_id", "pickup_address", "destination", "departure_time", "return_time",
+    "passenger_count", "requested_seat_capacity", "quoted_price", "confirmed_price", "status",
+)
 from app.repositories.booking import booking_repo
 from app.schemas.booking import BookingCreate, BookingUpdate
 from app.services.trip_guard import (
@@ -136,6 +142,10 @@ class BookingService:
         obj_data["status"] = INITIAL_BOOKING_STATUS
 
         try:
+            audit.stage(
+                db, current_user, "booking.create", new_of=Booking,
+                after=lambda b: audit.snapshot(b, BOOKING_AUDIT_FIELDS),
+            )
             return booking_repo.create(db, obj_data)
         except IntegrityError as exc:
             raise self._integrity_error(exc) from exc
@@ -166,6 +176,11 @@ class BookingService:
         try:
             if {"departure_time", "return_time"} & obj_data.keys():
                 self._ensure_trips_still_fit(db, booking, obj_data)
+            audit.stage(
+                db, current_user, "booking.update", target=booking,
+                before=audit.snapshot(booking, obj_data.keys()),
+                after=lambda b, keys=tuple(obj_data.keys()): audit.snapshot(b, keys),
+            )
             return booking_repo.update(db, booking, obj_data)
         except IntegrityError as exc:
             db.rollback()
@@ -238,6 +253,11 @@ class BookingService:
             )
 
         try:
+            # Booking status history (D-16): every status change is audited.
+            audit.stage(
+                db, current_user, "booking.status_change", target=booking,
+                before={"status": booking.status}, after={"status": normalized},
+            )
             return booking_repo.update(db, booking, {"status": normalized})
         except IntegrityError as exc:
             raise self._integrity_error(exc) from exc

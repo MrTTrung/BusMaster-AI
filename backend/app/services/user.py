@@ -29,6 +29,9 @@ from app.models.customer import Customer
 from app.models.driver import Driver
 from app.models.user import User
 from app.schemas.user import UserAdminResponse, UserCreate, UserUpdate
+from app.services import audit
+
+USER_AUDIT_FIELDS = ("full_name", "email", "phone", "role", "is_active")
 
 ADMIN = "ADMIN"
 DRIVER = "DRIVER"
@@ -101,7 +104,7 @@ class UserService:
         }
 
     # ---- writes ------------------------------------------------------------
-    def create(self, db: Session, user_in: UserCreate) -> User:
+    def create(self, db: Session, user_in: UserCreate, actor: Optional[User] = None) -> User:
         self._serialize_writes(db)
         self._ensure_email_free(db, user_in.email, exclude_id=None)
         user = User(
@@ -113,6 +116,10 @@ class UserService:
             is_active=user_in.is_active,
         )
         db.add(user)
+        audit.stage(
+            db, actor, "user.create", target=user,
+            after=lambda u: audit.snapshot(u, USER_AUDIT_FIELDS),
+        )
         return self._commit(db, user)
 
     def update(self, db: Session, user_id: UUID, user_in: UserUpdate, actor: User) -> User:
@@ -130,8 +137,13 @@ class UserService:
         if "email" in data and data["email"].lower() != user.email.lower():
             self._ensure_email_free(db, data["email"], exclude_id=user.id)
 
+        before = audit.snapshot(user, data.keys())
         for field, value in data.items():
             setattr(user, field, value)
+        audit.stage(
+            db, actor, "user.role_change" if "role" in data and before.get("role") != data["role"] else "user.update",
+            target=user, before=before, after=lambda u, keys=tuple(data.keys()): audit.snapshot(u, keys),
+        )
         user.updated_at = func.now()
         return self._commit(db, user)
 
@@ -145,6 +157,10 @@ class UserService:
                 raise _conflict("You cannot deactivate your own account")
             if user.role == ADMIN:
                 self._ensure_other_active_admin(db, user)
+        audit.stage(
+            db, actor, "user.activate" if is_active else "user.deactivate", target=user,
+            before={"is_active": user.is_active}, after={"is_active": is_active},
+        )
         user.is_active = is_active
         user.updated_at = func.now()
         return self._commit(db, user)

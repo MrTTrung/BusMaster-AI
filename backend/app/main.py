@@ -6,6 +6,7 @@ from sqlalchemy import text
 from app.core.config import settings
 from app.api.v1.router import api_router
 from app.db.session import engine
+from app.services.audit import configure_audit
 
 app = FastAPI(
     title=settings.APP_NAME,
@@ -45,4 +46,7 @@ async def startup_event():
         with engine.connect() as conn:
             conn.execute(text("SELECT 1"))
     except Exception:
-        pass
+        return
+    # Audit trail (D-16): enabled when the audit_logs table exists; production
+    # refuses to start without it (see app/services/audit.py).
+    configure_audit(engine, settings.APP_ENV)

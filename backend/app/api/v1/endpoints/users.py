@@ -50,9 +50,9 @@ def get_user(
 def create_user(
     user_in: UserCreate,
     db: Session = Depends(get_db),
-    _: User = Depends(require_roles(*USER_ADMIN_ROLES)),
+    actor: User = Depends(require_roles(*USER_ADMIN_ROLES)),
 ):
-    return user_service.to_response(db, user_service.create(db, user_in))
+    return user_service.to_response(db, user_service.create(db, user_in, actor))
 
 
 @router.put("/{user_id}", response_model=UserAdminResponse)

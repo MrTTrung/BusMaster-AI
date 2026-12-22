@@ -7,6 +7,8 @@ from sqlalchemy.orm import Session
 
 from app.models.user import User
 from app.repositories.driver import driver_repo
+from app.services import audit
+from app.models.driver import Driver
 from app.schemas.driver import DriverCreate, DriverUpdate
 
 DRIVER_ROLE = "DRIVER"
@@ -37,7 +39,7 @@ class DriverService:
             )
         return driver
 
-    def create(self, db: Session, driver_in: DriverCreate):
+    def create(self, db: Session, driver_in: DriverCreate, actor=None):
         # Locked so a concurrent role change (PUT /users) cannot slip between
         # the role check below and the insert.
         user = (
@@ -77,6 +79,11 @@ class DriverService:
             user.phone = driver_in.phone
 
         try:
+            audit.stage(
+                db, actor, "driver.create", new_of=Driver,
+                after={"user_id": driver_in.user_id, "license_number": driver_in.license_number,
+                       "license_class": driver_in.license_class},
+            )
             return driver_repo.create(db, obj_data)
         except IntegrityError as exc:
             raise self._integrity_error(exc) from exc

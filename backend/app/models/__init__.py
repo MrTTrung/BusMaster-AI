@@ -11,6 +11,7 @@ from app.models.trip import Trip
 from app.models.trip_stop import TripStop
 from app.models.incident import Incident
 from app.models.maintenance import Maintenance
+from app.models.audit_log import AuditLog
 
 __all__ = [
     "User",
@@ -26,4 +27,5 @@ __all__ = [
     "PriceRule",
     "Incident",
     "Maintenance",
+    "AuditLog",
 ]

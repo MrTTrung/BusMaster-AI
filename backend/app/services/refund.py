@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.models.refund import Refund
 from app.models.user import User
+from app.services import audit
 from app.repositories.payment import payment_repo
 from app.repositories.refund import refund_repo
 from app.schemas.refund import RefundCreate
@@ -112,6 +113,10 @@ class RefundService:
                 ),
             )
 
+        audit.stage(
+            db, current_user, "refund.create", new_of=Refund,
+            after=lambda r: audit.snapshot(r, ("payment_id", "amount", "status", "reason")),
+        )
         try:
             return refund_repo.create(
                 db,
@@ -199,6 +204,12 @@ class RefundService:
             )
             db.add(payment)
 
+        audit.stage(
+            db, current_user, "refund.status_change", target=refund,
+            before={"status": current},
+            after={"status": target, "payment_status": payment.status},
+            payment_id=payment.id,
+        )
         try:
             db.commit()
         except IntegrityError as exc:

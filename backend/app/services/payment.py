@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.models.payment import Payment
 from app.models.user import User
+from app.services import audit
 from app.repositories.payment import payment_repo
 from app.repositories.refund import ZERO, refund_repo
 from app.schemas.payment import REFUND_DERIVED_PAYMENT_STATUSES
@@ -92,6 +93,10 @@ class PaymentService:
             )
 
         try:
+            audit.stage(
+                db, current_user, "payment.create", new_of=Payment,
+                after=lambda p: audit.snapshot(p, ("booking_id", "amount", "method", "status")),
+            )
             return payment_repo.create(db, payment_in.model_dump())
         except IntegrityError as exc:
             raise self._integrity_error(exc) from exc
@@ -127,6 +132,10 @@ class PaymentService:
                 detail=REFUND_MANAGED_STATUS,
             )
 
+        audit.stage(
+            db, current_user, "payment.status_change", target=payment,
+            before={"status": payment.status}, after={"status": new_status},
+        )
         try:
             return payment_repo.update(
                 db, payment, {"status": new_status}

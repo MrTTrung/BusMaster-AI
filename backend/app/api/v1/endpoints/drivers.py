@@ -75,7 +75,7 @@ def create_driver(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_roles("ADMIN")),
 ):
-    driver = driver_service.create(db, driver_in)
+    driver = driver_service.create(db, driver_in, actor=current_user)
     return _driver_response(driver)
 
 

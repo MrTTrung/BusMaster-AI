@@ -121,6 +121,34 @@ def pytest_sessionstart(session):
     if actual != expected:
         _abort(f"app engine connected to {actual!r}, expected {expected!r}")
 
+    # Module-level TestClient instances do not run the startup hook, so the
+    # audit trail is configured here (requires the test DB at alembic head).
+    from app.services.audit import configure_audit
+
+    configure_audit(engine, "test")
+    with engine.connect() as connection:
+        session.config._audit_started_at = connection.execute(
+            text("select clock_timestamp()")
+        ).scalar()
+
+
+def pytest_sessionfinish(session, exitstatus):
+    """Remove audit rows this run wrote, so the test DB returns to its baseline.
+
+    This clean-up only ever runs against the verified test database; the
+    application itself has no API that deletes audit rows (D-16).
+    """
+    started_at = getattr(session.config, "_audit_started_at", None)
+    if started_at is None:
+        return
+    from app.db.session import engine
+
+    with engine.begin() as connection:
+        if connection.execute(text("select to_regclass('public.audit_logs')")).scalar():
+            connection.execute(
+                text("delete from audit_logs where occurred_at >= :t"), {"t": started_at}
+            )
+
 
 @pytest.fixture(autouse=True)
 def _reset_login_limiter():
