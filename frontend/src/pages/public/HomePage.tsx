@@ -1,140 +1,177 @@
 import React from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Bus, Users, Shield, Clock, ArrowRight, CheckCircle2 } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { ArrowRight, CalendarCheck2, ClipboardCheck, IdCard, LogIn, ShieldCheck, Sparkles, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
+import { CoachIllustration } from '@/components/brand/coach-illustration';
+import { useAuth } from '@/context/AuthContext';
+
+/*
+ * Landing page. Every statement describes what the platform actually does
+ * (docs/ui/FULL_UI_AUDIT.md §4: the previous amenities, vehicle models and
+ * service promises were unverified and have been removed until the owner
+ * approves a list). Vehicle sizes 29/35/45 come from docs/BUSINESS_ANALYSIS.md.
+ */
+
+const STEPS = [
+  { icon: LogIn, title: 'Đăng nhập hoặc đăng ký', text: 'Tài khoản khách hàng giúp bạn gửi yêu cầu và theo dõi đơn.' },
+  { icon: ClipboardCheck, title: 'Gửi yêu cầu thuê xe', text: 'Điền điểm đón, điểm đến, thời gian và số khách, hoặc nhờ trợ lý AI soạn nháp từ tin nhắn của bạn.' },
+  { icon: CalendarCheck2, title: 'Nhà xe xác nhận', text: 'Nhà xe kiểm tra lịch xe, tài xế và xác nhận đơn. Đơn chỉ được chốt khi nhà xe xác nhận.' },
+  { icon: Users, title: 'Theo dõi đơn', text: 'Xem trạng thái và thông tin đơn bất cứ lúc nào trong mục “Đơn của tôi”.' },
+];
+
+const SIZES = [
+  { seats: 29, text: 'Cho nhóm tối đa 29 khách.' },
+  { seats: 35, text: 'Cho nhóm tối đa 35 khách.' },
+  { seats: 45, text: 'Cho nhóm tối đa 45 khách.' },
+];
+
+const PRINCIPLES = [
+  {
+    icon: ShieldCheck,
+    title: 'Không trùng lịch',
+    text: 'Hệ thống chặn việc xếp cùng một xe hoặc một tài xế vào hai chuyến trùng thời gian.',
+  },
+  {
+    icon: Sparkles,
+    title: 'AI chỉ hỗ trợ',
+    text: 'Trợ lý AI soạn nháp yêu cầu. Bạn kiểm tra và tự gửi; AI không tự đặt, hủy đơn hay xử lý thanh toán.',
+  },
+  {
+    icon: ClipboardCheck,
+    title: 'Trạng thái rõ ràng',
+    text: 'Mỗi đơn có trạng thái do nhà xe cập nhật, hiển thị ngay trong tài khoản của bạn.',
+  },
+];
 
 export const HomePage: React.FC = () => {
-  const navigate = useNavigate();
-
-  const fleetTypes = [
-    {
-      capacity: '29 Chỗ',
-      model: 'Hyundai County / Thaco TB82',
-      suitableFor: 'Phù hợp đoàn gia đình, cơ quan nhỏ, rước dâu',
-      features: ['Ghế ngả cao cấp', 'Điều hòa 2 chiều', 'Cốp hành lý rộng', 'Wifi & Nước uống'],
-      badge: 'Phổ biến nhất',
-    },
-    {
-      capacity: '35 Chỗ',
-      model: 'Thaco Meadow / Samco Felix',
-      suitableFor: 'Đoàn học sinh, du lịch cơ quan, công tác dài ngày',
-      features: ['Bầu hơi êm ái', 'Màn hình TV LCD', 'Micro hướng dẫn viên', 'Cổng sạc USB'],
-      badge: 'Êm ái & Tiện nghi',
-    },
-    {
-      capacity: '45 Chỗ',
-      model: 'Hyundai Universe / Thaco Bluesky',
-      suitableFor: 'Đoàn đông người, tour du lịch liên tỉnh, đại hội',
-      features: ['Đẳng cấp Universe', 'Động cơ mạnh mẽ', 'Hầm hàng cực lớn', 'Ghế bọc da VIP'],
-      badge: 'Sang trọng & Rộng rãi',
-    },
-  ];
+  const { user, isAuthenticated } = useAuth();
+  const role = user?.role?.toUpperCase();
+  const isCustomer = isAuthenticated && role === 'CUSTOMER';
+  const trackHref = isCustomer ? '/my-bookings' : '/login?redirect=/my-bookings';
 
   return (
-    <div className="space-y-16 pb-16">
-      {/* Hero Section */}
-      <section className="relative bg-gradient-to-b from-primary/10 via-background to-background py-16 px-4">
-        <div className="max-w-5xl mx-auto text-center space-y-6">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/10 text-primary text-xs font-semibold">
-            <Bus className="w-3.5 h-3.5" />
-            <span>Nền tảng đặt xe thông minh AI Smart Bus</span>
+    <div className="pb-20">
+      {/* Hero */}
+      <section className="relative overflow-hidden bg-brand-navy text-white">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,rgba(56,189,248,0.18),transparent_55%)]"
+        />
+        <div className="relative mx-auto grid max-w-7xl items-center gap-10 px-4 py-14 sm:px-6 md:py-20 lg:grid-cols-2 lg:px-8">
+          <div className="space-y-6 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 motion-safe:duration-500">
+            <p className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-3 py-1 text-xs font-medium text-slate-200">
+              Thuê xe khách theo đoàn · 29 – 35 – 45 chỗ
+            </p>
+            <h1 className="text-4xl font-semibold leading-tight tracking-tight sm:text-5xl">
+              Đặt xe khách cho đoàn của bạn, <span className="text-brand-sky">rõ ràng từng bước</span>
+            </h1>
+            <p className="max-w-xl text-base leading-relaxed text-slate-300">
+              Gửi yêu cầu trực tuyến, nhà xe kiểm tra lịch và xác nhận. Theo dõi trạng thái đơn ngay trong tài khoản của bạn.
+            </p>
+            <div className="flex flex-col gap-3 sm:flex-row">
+              <Button asChild size="lg" className="bg-white text-brand-navy hover:bg-slate-100">
+                <Link to="/book">
+                  Gửi yêu cầu đặt xe <ArrowRight className="ml-2 h-4 w-4" aria-hidden="true" />
+                </Link>
+              </Button>
+              <Button asChild size="lg" variant="outline" className="border-white/30 bg-transparent text-white hover:bg-white/10 hover:text-white">
+                <Link to={trackHref}>Theo dõi đơn của tôi</Link>
+              </Button>
+            </div>
           </div>
-
-          <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight text-foreground leading-tight">
-            Thuê Xe Du Lịch 29 – 35 – 45 Chỗ <br />
-            <span className="text-primary">Minh Bạch Giá & Đúng Giờ Tuyệt Đối</span>
-          </h1>
-
-          <p className="text-muted-foreground text-sm sm:text-base max-w-2xl mx-auto">
-            Hệ thống đặt xe trực tuyến 24/7. Nhận báo giá ước tính ngay lập tức. Điều phối xe chuyên nghiệp, không lo trùng lịch, tài xế kinh nghiệm phục vụ tận tâm.
-          </p>
-
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
-            <Button size="lg" onClick={() => navigate('/book')} className="w-full sm:w-auto font-semibold">
-              Gửi yêu cầu đặt xe ngay
-              <ArrowRight className="w-4 h-4 ml-2" />
-            </Button>
-            <Button size="lg" variant="outline" onClick={() => navigate('/lookup')} className="w-full sm:w-auto">
-              Tra cứu tiến độ chuyến đi
-            </Button>
+          <div className="relative mx-auto w-full max-w-xl motion-safe:animate-in motion-safe:fade-in motion-safe:duration-700">
+            <div aria-hidden="true" className="absolute inset-x-8 bottom-2 h-10 rounded-full bg-black/30 blur-2xl" />
+            <CoachIllustration className="relative" />
           </div>
         </div>
       </section>
 
-      {/* Fleet Showcase */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
-        <div className="text-center space-y-2">
-          <h2 className="text-2xl font-bold tracking-tight text-foreground">Đội Xe Đời Mới Phục Vụ Quý Khách</h2>
-          <p className="text-sm text-muted-foreground">Toàn bộ xe được kiểm định định kỳ, bảo hiểm hành khách đầy đủ</p>
+      {/* How it works */}
+      <section aria-labelledby="how-title" className="mx-auto max-w-7xl px-4 pt-16 sm:px-6 lg:px-8">
+        <div className="max-w-2xl space-y-2">
+          <h2 id="how-title" className="text-2xl font-semibold tracking-tight text-foreground">Cách đặt xe</h2>
+          <p className="text-sm text-muted-foreground">Bốn bước, đúng như quy trình nhà xe đang vận hành.</p>
         </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {fleetTypes.map((bus) => (
-            <Card key={bus.capacity} className="overflow-hidden border hover:border-primary/50 transition-all shadow-xs">
-              <div className="p-6 space-y-4">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-xl font-bold text-foreground">{bus.capacity}</h3>
-                  <span className="text-xs px-2.5 py-0.5 rounded-full bg-primary/10 text-primary font-semibold">
-                    {bus.badge}
-                  </span>
-                </div>
-
-                <p className="font-medium text-sm text-primary">{bus.model}</p>
-                <p className="text-xs text-muted-foreground">{bus.suitableFor}</p>
-
-                <div className="pt-2 border-t space-y-2">
-                  {bus.features.map((f, i) => (
-                    <div key={i} className="flex items-center gap-2 text-xs text-foreground">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                      <span>{f}</span>
-                    </div>
-                  ))}
-                </div>
-
-                <Button className="w-full mt-4" variant="secondary" onClick={() => navigate('/book')}>
-                  Đặt xe {bus.capacity}
-                </Button>
+        <ol className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {STEPS.map(({ icon: Icon, title, text }, i) => (
+            <li key={title} className="relative rounded-xl border bg-card p-5 shadow-xs">
+              <div className="flex items-center gap-3">
+                <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                  <Icon className="h-5 w-5" aria-hidden="true" />
+                </span>
+                <span className="text-xs font-semibold text-muted-foreground">Bước {i + 1}</span>
               </div>
-            </Card>
+              <h3 className="mt-4 text-sm font-semibold text-foreground">{title}</h3>
+              <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{text}</p>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      {/* Vehicle sizes */}
+      <section aria-labelledby="fleet-title" className="mx-auto max-w-7xl px-4 pt-16 sm:px-6 lg:px-8">
+        <div className="max-w-2xl space-y-2">
+          <h2 id="fleet-title" className="text-2xl font-semibold tracking-tight text-foreground">Chọn cỡ xe theo số khách</h2>
+          <p className="text-sm text-muted-foreground">
+            Bạn chọn cỡ xe khi gửi yêu cầu; nhà xe xếp xe cụ thể sau khi kiểm tra lịch.
+          </p>
+        </div>
+        <div className="mt-8 grid gap-4 md:grid-cols-3">
+          {SIZES.map(({ seats, text }) => (
+            <div key={seats} className="group flex items-center justify-between gap-4 rounded-xl border bg-card p-5 shadow-xs transition-colors hover:border-primary/40">
+              <div>
+                <p className="text-3xl font-semibold tracking-tight text-foreground">
+                  {seats}<span className="ml-1 text-base font-medium text-muted-foreground">chỗ</span>
+                </p>
+                <p className="mt-1 text-sm text-muted-foreground">{text}</p>
+              </div>
+              <Button asChild variant="outline" size="sm">
+                <Link to="/book" aria-label={`Đặt xe ${seats} chỗ`}>Đặt xe</Link>
+              </Button>
+            </div>
           ))}
         </div>
       </section>
 
-      {/* Core Values Banner */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 p-8 rounded-2xl bg-muted/40 border">
-          <div className="flex items-start gap-4">
-            <div className="p-3 rounded-xl bg-primary/10 text-primary">
-              <Shield className="w-6 h-6" />
+      {/* Principles */}
+      <section aria-labelledby="principles-title" className="mx-auto max-w-7xl px-4 pt-16 sm:px-6 lg:px-8">
+        <h2 id="principles-title" className="sr-only">Nguyên tắc vận hành</h2>
+        <div className="grid gap-6 rounded-2xl border bg-slate-50 p-6 dark:bg-muted/30 sm:p-8 md:grid-cols-3">
+          {PRINCIPLES.map(({ icon: Icon, title, text }) => (
+            <div key={title} className="flex gap-4">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white text-brand-teal shadow-xs ring-1 ring-border dark:bg-card">
+                <Icon className="h-5 w-5" aria-hidden="true" />
+              </span>
+              <div>
+                <h3 className="text-sm font-semibold text-foreground">{title}</h3>
+                <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{text}</p>
+              </div>
             </div>
-            <div>
-              <h4 className="font-bold text-sm text-foreground">An toàn là trên hết</h4>
-              <p className="text-xs text-muted-foreground mt-1">Xe đăng kiểm định kỳ, tài xế bằng D/E trên 5 năm kinh nghiệm đường dài.</p>
-            </div>
-          </div>
-
-          <div className="flex items-start gap-4">
-            <div className="p-3 rounded-xl bg-emerald-500/10 text-emerald-600">
-              <Clock className="w-6 h-6" />
-            </div>
-            <div>
-              <h4 className="font-bold text-sm text-foreground">Đúng giờ & Cam kết</h4>
-              <p className="text-xs text-muted-foreground mt-1">Xe có mặt trước giờ đón 30 phút. Tránh xung đột lịch bằng hệ thống thông minh.</p>
-            </div>
-          </div>
-
-          <div className="flex items-start gap-4">
-            <div className="p-3 rounded-xl bg-violet-500/10 text-violet-600">
-              <Users className="w-6 h-6" />
-            </div>
-            <div>
-              <h4 className="font-bold text-sm text-foreground">Báo giá rõ ràng</h4>
-              <p className="text-xs text-muted-foreground mt-1">Không phát sinh chi phí ẩn. Hợp đồng rõ ràng, hóa đơn VAT đầy đủ theo yêu cầu.</p>
-            </div>
-          </div>
+          ))}
         </div>
       </section>
+
+      {/* Driver membership */}
+      {(!isAuthenticated || role === 'CUSTOMER') && (
+        <section className="mx-auto max-w-7xl px-4 pt-16 sm:px-6 lg:px-8">
+          <div className="flex flex-col items-start justify-between gap-4 rounded-2xl border p-6 sm:flex-row sm:items-center sm:p-8">
+            <div className="flex gap-4">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                <IdCard className="h-5 w-5" aria-hidden="true" />
+              </span>
+              <div>
+                <h2 className="text-base font-semibold text-foreground">Bạn là tài xế?</h2>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Gửi đơn gia nhập nhà xe từ tài khoản khách hàng. Quản trị viên xem xét và phản hồi trong tài khoản của bạn.
+                </p>
+              </div>
+            </div>
+            <Button asChild variant="outline">
+              <Link to={isAuthenticated ? '/driver-application' : '/login?redirect=/driver-application'}>Đăng ký làm tài xế</Link>
+            </Button>
+          </div>
+        </section>
+      )}
     </div>
   );
 };

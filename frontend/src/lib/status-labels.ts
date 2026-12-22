@@ -16,3 +16,29 @@ export const TRIP_STATUS_LABELS: Record<string, string> = {
   COMPLETED: 'Hoàn thành',
   INCIDENT: 'Sự cố',
 };
+
+// Backend app/schemas/incident.py literals (same values as services/trips.ts).
+export const INCIDENT_TYPE_LABELS: Record<string, string> = {
+  VEHICLE: 'Xe',
+  DRIVER: 'Tài xế',
+  PASSENGER: 'Hành khách',
+  ROUTE: 'Lộ trình',
+  OTHER: 'Khác',
+};
+
+export const INCIDENT_CATEGORY_LABELS: Record<string, string> = {
+  COLLISION: 'Va chạm',
+  BREAKDOWN: 'Hỏng xe',
+  SEVERE_TRAFFIC: 'Kẹt xe nghiêm trọng',
+  CUSTOMER_LATE: 'Khách đến muộn',
+  OTHER: 'Khác',
+};
+
+// Trip stop_type is free text (pickup / drop / intermediate recommended);
+// unknown values are shown as stored.
+export const STOP_TYPE_LABELS: Record<string, string> = {
+  PICKUP: 'Điểm đón',
+  DROP: 'Điểm trả',
+  DROPOFF: 'Điểm trả',
+  INTERMEDIATE: 'Điểm dừng',
+};

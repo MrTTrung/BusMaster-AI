@@ -6,7 +6,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorState } from '@/components/ui/error-state';
 import { CardGridSkeleton } from '@/components/ui/skeleton';
-import { BookingStatusBadge } from '@/components/domain/booking-status-badge';
+import { BookingStatusBadge, BOOKING_STATUS_HINT } from '@/components/domain/booking-status-badge';
 import { bookingService } from '@/services/bookings';
 import { formatVnDateTime } from '@/services/ai';
 import { getErrorMessage } from '@/lib/api-client';
@@ -51,11 +51,13 @@ const BookingList: React.FC = () => {
   useEffect(() => { void load(0); }, [load]);
 
   return (
-    <div className="max-w-4xl mx-auto py-10 px-4 space-y-6">
+    <div className="max-w-4xl mx-auto py-10 px-4 sm:px-6 space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Đơn của tôi</h1>
-          <p className="text-sm text-muted-foreground">Các yêu cầu đặt xe đã gửi bằng tài khoản này.</p>
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">Đơn của tôi</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Các yêu cầu đặt xe đã gửi bằng tài khoản này{!loading && !error ? ` · ${total} đơn` : ''}.
+          </p>
         </div>
         <Link to="/book" className={cn(buttonVariants(), 'gap-1.5')}><Plus className="h-4 w-4" aria-hidden /> Đặt chuyến mới</Link>
       </div>
@@ -72,11 +74,12 @@ const BookingList: React.FC = () => {
           <ul className="space-y-3">
             {items.map((b) => (
               <li key={b.id}>
-                <Link to={`/my-bookings/${b.id}`} className="block rounded-xl border bg-card p-4 transition-colors hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                <Link to={`/my-bookings/${b.id}`} className="block rounded-xl border bg-card p-4 sm:p-5 shadow-xs transition-colors hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <p className="font-medium text-foreground">{b.pickupAddress} → {b.destination}</p>
                     <BookingStatusBadge status={b.status} />
                   </div>
+                  {BOOKING_STATUS_HINT[b.status] && <p className="mt-1 text-xs text-muted-foreground">{BOOKING_STATUS_HINT[b.status]}</p>}
                   <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground">
                     <span className="inline-flex items-center gap-1"><CalendarClock className="h-3.5 w-3.5" aria-hidden />{formatVnDateTime(b.departureTime)}</span>
                     <span className="inline-flex items-center gap-1"><Users className="h-3.5 w-3.5" aria-hidden />{b.passengerCount} khách · xe {b.requestedSeatCapacity} chỗ</span>
@@ -121,7 +124,7 @@ const BookingDetail: React.FC<{ id: string }> = ({ id }) => {
   useEffect(() => { void load(); }, [load]);
 
   return (
-    <div className="max-w-2xl mx-auto py-10 px-4 space-y-5">
+    <div className="max-w-2xl mx-auto py-10 px-4 sm:px-6 space-y-5">
       <Link to="/my-bookings" className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }), 'gap-1 -ml-2')}><ArrowLeft className="h-4 w-4" aria-hidden /> Đơn của tôi</Link>
       {loading ? (
         <CardGridSkeleton cards={1} label="Đang tải đơn" />
@@ -132,11 +135,14 @@ const BookingDetail: React.FC<{ id: string }> = ({ id }) => {
           <CardContent className="space-y-5 p-6">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
-                <h1 className="text-xl font-bold text-foreground">Chi tiết đơn</h1>
+                <h1 className="text-xl font-semibold tracking-tight text-foreground">Chi tiết đơn</h1>
                 <p className="mt-1 font-mono text-xs text-muted-foreground break-all">Mã tham chiếu: {booking.id}</p>
               </div>
               <BookingStatusBadge status={booking.status} />
             </div>
+            {BOOKING_STATUS_HINT[booking.status] && (
+              <p role="status" className="rounded-lg border border-primary/15 bg-primary/5 px-3 py-2.5 text-sm text-foreground">{BOOKING_STATUS_HINT[booking.status]}</p>
+            )}
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2.5 text-sm">
               <dt className="text-muted-foreground inline-flex items-center gap-1"><MapPin className="h-3.5 w-3.5" aria-hidden />Lộ trình</dt>
               <dd>{booking.pickupAddress} → {booking.destination}</dd>

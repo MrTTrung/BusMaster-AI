@@ -42,7 +42,15 @@ export interface ButtonProps
 
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   ({ className, variant, size, asChild = false, isLoading = false, leftIcon, rightIcon, children, disabled, ...props }, ref) => {
-    const Comp = asChild ? Slot : 'button';
+    // Slot merges props onto its single child, so asChild passes the child through untouched.
+    if (asChild) {
+      return (
+        <Slot className={cn(buttonVariants({ variant, size, className }))} ref={ref} {...props}>
+          {children}
+        </Slot>
+      );
+    }
+    const Comp = 'button';
     return (
       <Comp
         className={cn(buttonVariants({ variant, size, className }))}
