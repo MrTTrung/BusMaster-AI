@@ -27,7 +27,7 @@ Baseline screenshots were taken of 21 route/role combinations at 375, 1024 and 1
 | 13 | `/admin/ai-assistant` | Admin | ADMIN, STAFF | `admin/AIAssistantPage.tsx` (882 l.) | `/ai/parse-booking`, `/ai/availability`, `/ai/time-slots`, `/ai/confirm`, `/ai/usage` | Draft → edit → confirm flow; 503 when AI disabled is handled. |
 | 14 | `/admin/schedule` | Admin | ADMIN, STAFF | `admin/SchedulePage.tsx` (807 l.) | `/schedules` CRUD + status | List by day, conflict banner. No calendar grid. |
 | 15 | `/admin/trips` | Admin | ADMIN, STAFF | `admin/TripsPage.tsx` (896 l.) | `/trips` CRUD + status + stops | Card list, create/edit dialogs. |
-| 16 | `/admin/vehicles` | Admin | ADMIN, STAFF | `admin/VehiclesPage.tsx` | `/vehicles` CRUD + status, `/vehicles/{id}/maintenance` | Card grid with KPI strip (KPIs computed from the loaded page). |
+| 16 | `/admin/vehicles` | Admin | ADMIN, STAFF | `admin/VehiclesPage.tsx` | `/vehicles` CRUD + status, `/vehicles/{id}/maintenance` | Card grid with KPI strip (KPIs from API totals; see correction in item 5.6). |
 | 17 | `/admin/drivers` | Admin | ADMIN, STAFF | `admin/DriversPage.tsx` | `/drivers` CRUD + status | Table. |
 | 18 | `/admin/customers` | Admin | ADMIN, STAFF | `admin/CustomersPage.tsx` | `/customers` CRUD | Table. |
 | 19 | `/admin/finance` | Admin | ADMIN, STAFF (writes ADMIN per endpoint) | `admin/FinancePage.tsx` + `domain/payments-section.tsx`, `refunds-section.tsx` | `/payments`, `/refunds`, `/price-rules` | Stacked sections, no tabs. |
@@ -77,7 +77,7 @@ Shared pieces from Phase 1:
 | P1 | Admin layout | 13 flat menu items with no grouping. No page header or breadcrumb pattern. No user menu. Collapsed state is lost on reload. |
 | P1 | Dashboard | 9 equal cards ("too many cards"), no trend, no alerts. The existing analytics API already provides `by_day`, `flags`, `pending_oldest`, `upcoming_without_trip` and `trip_conflicts`. |
 | P1 | Page headers everywhere | `h1` styles differ (`text-xl font-bold` with icon / `text-2xl font-semibold` / `text-2xl font-bold`); each page builds its own header. |
-| P2 | Vehicles | Card grid only, even on desktop where a table scans better. The KPI strip counts only the loaded page; it must say so or use totals. |
+| P2 | Vehicles | Card grid only, even on desktop where a table scans better. The KPI strip already uses API totals (corrected after review). |
 | P2 | Finance, Operations | Long stacked sections. Tabs would reduce scrolling. |
 | P2 | Driver layout | Phone frame on a dark page at desktop width looks like a mock-up. Header shows the raw role code. |
 | P2 | My bookings | Plain list. Status needs badge + description. |
@@ -91,7 +91,7 @@ Shared pieces from Phase 1:
 3. **No shared page header or breadcrumb.** Each page builds its own header, which causes heading drift.
 4. **Admin navigation is flat**, with 13–15 items and no groups. The role code `ADMIN` is shown in monospace instead of a label.
 5. **Dashboard does not use available data.** It does not use the analytics API for a trend chart, alerts or attention lists.
-6. **Vehicle KPIs** are counted from the current page (`limit` 100). This is correct while the fleet is under 100 vehicles, but not labelled.
+6. **Vehicle KPIs** (corrected after review): the first draft said these were counted from the loaded page. Re-reading `VehiclesPage.tsx` showed they already use the totals returned by the API (`total` per status filter), so no change was needed.
 7. **Dark-mode toggle.** It exists, but dark mode is not part of the approved palette; it must keep working.
 8. **Driver shell.** Layout uses `fixed` bottom nav with a single item; a bottom nav with one tab adds no navigation value.
 9. **Recharts is already a dependency.** It is only in the analytics chunk; reusing it on the dashboard puts it in that chunk too (lazy, no main-bundle growth).
