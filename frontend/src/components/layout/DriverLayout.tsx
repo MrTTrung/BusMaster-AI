@@ -1,101 +1,68 @@
 import React from 'react';
-import { Outlet, NavLink } from 'react-router-dom';
-import { Bus, Phone, LogOut } from 'lucide-react';
-import { cn } from '@/lib/utils';
+import { Link, Outlet } from 'react-router-dom';
+import { Bus, LogOut, UserRound } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 
+/**
+ * Driver shell: full width on phones, a centred readable column on larger
+ * screens (no phone mock-up frame). There is one destination today (assigned
+ * trips), so no bottom navigation is rendered; profile and sign-out sit in the
+ * header with 44px touch targets.
+ */
 export const DriverLayout: React.FC = () => {
   const { user, logout } = useAuth();
+  const name = user?.fullName?.trim() || user?.email || '';
 
-  const driverTabs = [
-    { title: 'Chuyến đi', href: '/driver/trips', icon: Bus },
-  ];
-
-  const getInitials = () => {
-    if (user?.fullName) {
-      const parts = user.fullName.trim().split(/\s+/);
-      if (parts.length >= 2) {
-        return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-      }
-      return user.fullName.slice(0, 2).toUpperCase();
-    }
-    return 'TX';
-  };
+  const initials = (() => {
+    const parts = name.split(/\s+/).filter(Boolean);
+    if (parts.length >= 2) return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+    return name.slice(0, 2).toUpperCase();
+  })();
 
   return (
-    <div className="min-h-screen bg-slate-900 text-slate-100 flex justify-center antialiased">
-      {/* Mobile Screen Shell */}
-      <div className="w-full max-w-md min-h-screen bg-background text-foreground flex flex-col shadow-2xl relative border-x border-border">
-        {/* Driver Top Header */}
-        <header className="sticky top-0 z-30 h-14 bg-card border-b px-4 flex items-center justify-between shadow-xs">
-          <div className="flex items-center gap-2.5">
-            <div className="h-8 w-8 rounded-lg bg-primary text-primary-foreground flex items-center justify-center font-bold text-xs uppercase">
-              {getInitials()}
+    <div className="min-h-screen bg-slate-50 dark:bg-background text-foreground antialiased">
+      <a
+        href="#driver-main"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-md focus:bg-primary focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-primary-foreground"
+      >
+        Bỏ qua tới nội dung chính
+      </a>
+      <header className="sticky top-0 z-30 bg-brand-navy text-white shadow-sm">
+        <div className="mx-auto flex h-16 max-w-3xl items-center justify-between gap-3 px-4">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/10 text-sm font-semibold" aria-hidden="true">
+              {initials || <Bus className="h-5 w-5" />}
             </div>
-            <div>
-              <p className="text-xs font-bold leading-tight">{user?.fullName || user?.email || 'Tài xế'}</p>
-              <div className="flex items-center gap-1.5">
-                <span className="font-mono text-[10px] bg-muted px-1 rounded text-muted-foreground">
-                  {user?.role || 'DRIVER'}
-                </span>
-              </div>
+            <div className="min-w-0 leading-tight">
+              <p className="truncate text-sm font-semibold">{name}</p>
+              <p className="text-xs text-slate-300">Tài xế · AI Smart Bus</p>
             </div>
           </div>
-
-          <div className="flex items-center gap-1.5">
-            {user?.phone ? (
-              <a
-                href={`tel:${user.phone}`}
-                className="h-8 w-8 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 flex items-center justify-center border border-emerald-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                title="Gọi số của tài khoản"
-                aria-label="Gọi số điện thoại của tài khoản"
-              >
-                <Phone className="w-3.5 h-3.5" aria-hidden="true" />
-              </a>
-            ) : null}
-            <button
-              onClick={logout}
-              title="Đăng xuất"
-              aria-label="Đăng xuất"
-              type="button"
-              className="h-8 w-8 rounded-md bg-muted text-muted-foreground hover:text-destructive flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          <div className="flex items-center gap-1">
+            <Link
+              to="/profile"
+              aria-label="Hồ sơ của tôi"
+              title="Hồ sơ của tôi"
+              className="flex h-11 w-11 items-center justify-center rounded-lg text-slate-200 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
             >
-              <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+              <UserRound className="h-5 w-5" aria-hidden="true" />
+            </Link>
+            <button
+              type="button"
+              onClick={logout}
+              aria-label="Đăng xuất"
+              title="Đăng xuất"
+              className="flex h-11 w-11 items-center justify-center rounded-lg text-slate-200 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+            >
+              <LogOut className="h-5 w-5" aria-hidden="true" />
             </button>
           </div>
-        </header>
+        </div>
+      </header>
 
-        {/* Driver Main Viewport */}
-        <main className="flex-1 overflow-y-auto p-4 pb-20">
-          <Outlet />
-        </main>
-
-        {/* Fixed Bottom Navigation (Drive-Safe Touch Targets >= 48px) */}
-        <nav className="fixed bottom-0 left-0 right-0 z-40 bg-card border-t max-w-md mx-auto h-16 flex items-center justify-around px-2 shadow-lg">
-          {driverTabs.map((tab) => {
-            const Icon = tab.icon;
-            return (
-              <NavLink
-                key={tab.href}
-                to={tab.href}
-                className={({ isActive }) =>
-                  cn(
-                    'flex flex-col items-center justify-center flex-1 h-full py-1 text-[11px] font-medium transition-colors',
-                    isActive ? 'text-primary font-bold' : 'text-muted-foreground hover:text-foreground'
-                  )
-                }
-              >
-                {({ isActive }) => (
-                  <>
-                    <Icon className={cn('h-5 w-5 mb-1', isActive ? 'text-primary' : 'text-muted-foreground')} />
-                    <span>{tab.title}</span>
-                  </>
-                )}
-              </NavLink>
-            );
-          })}
-        </nav>
-      </div>
+      <main id="driver-main" tabIndex={-1} className="mx-auto w-full max-w-3xl p-4 pb-10 focus:outline-none">
+        <Outlet />
+      </main>
     </div>
   );
 };

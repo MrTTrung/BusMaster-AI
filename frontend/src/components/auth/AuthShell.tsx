@@ -61,7 +61,7 @@ export const AuthShell: React.FC<AuthShellProps> = ({ title, description, childr
             ))}
           </ul>
         </div>
-        <p className="relative text-xs text-slate-400">© 2026 AI Smart Bus · Hotline 0912.345.678</p>
+        <p className="relative text-xs text-slate-400">© {new Date().getFullYear()} AI Smart Bus</p>
       </aside>
 
       {/* Form panel */}

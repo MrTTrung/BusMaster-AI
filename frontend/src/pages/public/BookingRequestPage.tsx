@@ -11,6 +11,7 @@ import { useAuth } from '@/context/AuthContext';
 import { bookingService } from '@/services/bookings';
 import { aiService, describeAIError, formatVnDateTime, isoToVn, vnToIso, type AIDraftContext, type AIExtractedBooking } from '@/services/ai';
 import { getErrorMessage } from '@/lib/api-client';
+import { supportContact } from '@/lib/support-contact';
 import { cn } from '@/lib/utils';
 import type { Booking } from '@/types';
 
@@ -302,7 +303,8 @@ export const BookingRequestPage: React.FC = () => {
             <div>
               <p className="font-semibold text-sm">Quý khách chưa đăng nhập</p>
               <p className="text-amber-700 dark:text-amber-300 mt-0.5">
-                Đặt xe trực tuyến cần tài khoản khách hàng (đặt xe không cần tài khoản chưa được mở, D-03). Quý khách có thể đăng nhập hoặc gọi điều hành.
+                Đặt xe trực tuyến cần tài khoản khách hàng (đặt xe không cần tài khoản chưa được mở, D-03).
+                {supportContact.phone ? ' Quý khách có thể đăng nhập hoặc gọi điều hành.' : ' Quý khách vui lòng đăng nhập hoặc đăng ký.'}
               </p>
             </div>
           </div>
@@ -310,9 +312,15 @@ export const BookingRequestPage: React.FC = () => {
             <Button size="sm" onClick={() => navigate('/login?redirect=/book')} className="text-xs h-8 gap-1.5 w-full sm:w-auto">
               <LogIn className="w-3.5 h-3.5" aria-hidden /> Đăng nhập
             </Button>
-            <a href="tel:0912345678" className="inline-flex items-center justify-center gap-1.5 px-3 h-8 rounded-md bg-amber-600 text-white font-medium hover:bg-amber-700 transition-colors text-xs shrink-0">
-              <Phone className="w-3.5 h-3.5" aria-hidden /> Hotline 24/7
-            </a>
+            {supportContact.phoneHref ? (
+              <a href={supportContact.phoneHref} className="inline-flex items-center justify-center gap-1.5 px-3 h-8 rounded-md bg-amber-700 text-white font-medium hover:bg-amber-800 transition-colors text-xs shrink-0">
+                <Phone className="w-3.5 h-3.5" aria-hidden /> Gọi {supportContact.phone}
+              </a>
+            ) : (
+              <Button size="sm" variant="outline" onClick={() => navigate('/register')} className="text-xs h-8 w-full sm:w-auto">
+                Đăng ký
+              </Button>
+            )}
           </div>
         </div>
       )}
