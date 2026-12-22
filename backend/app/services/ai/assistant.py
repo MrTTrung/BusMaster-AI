@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+from dataclasses import dataclass
 from datetime import date, datetime, time
 from typing import Any, Optional
 
@@ -27,12 +28,16 @@ from sqlalchemy.orm import Session
 from app.models.customer import Customer
 from app.schemas.ai import (
     AIAvailabilityResponse,
+    AICustomerDraftResponse,
     AICustomerMatch,
+    AIDraftContext,
     AIDriverCandidate,
     AIExcludedResource,
     AIExtractedBooking,
     AIParseResponse,
     AIRecommendation,
+    AIScoreComponent,
+    AITimeSlot,
     AIVehicleCandidate,
 )
 from app.services.ai.availability import (
@@ -40,8 +45,10 @@ from app.services.ai.availability import (
     AvailabilityResult,
     check_availability,
     ensure_aware,
+    suggest_time_slots,
 )
-from app.services.ai.llm import LLMClient
+from app.services.ai.guard import UNTRUSTED_INPUT_RULE, wrap_user_input
+from app.services.ai.llm import LLMClient, LLMResult
 
 logger = logging.getLogger(__name__)
 
@@ -56,6 +63,7 @@ REQUIRED_FIELDS = {
     "passenger_count": ("Số khách", "Đoàn có bao nhiêu khách?"),
 }
 CUSTOMER_MISSING = "Khách hàng (chọn trong danh sách khách hàng)"
+SEATS_MISSING = ("Số chỗ xe yêu cầu", "Quý khách cần xe loại bao nhiêu chỗ?")
 
 EXTRACTION_SYSTEM = """Bạn là trợ lý điều hành của một công ty cho thuê xe khách tại Việt Nam.
 Nhiệm vụ: đọc yêu cầu của nhân viên điều hành và trích xuất thông tin lập chuyến thành JSON theo schema.
@@ -70,7 +78,11 @@ Quy tắc bắt buộc:
 - customer_phone chỉ gồm chữ số.
 - is_booking_request = false nếu yêu cầu không phải đặt/tạo chuyến xe; khi đó viết clarification bằng tiếng Việt.
 - clarification_questions: tối đa 3 câu hỏi ngắn bằng tiếng Việt về thông tin còn thiếu hoặc mơ hồ (có thể rỗng).
-- notes: ghi chú ngắn các yêu cầu đặc biệt có trong câu (nếu có), không thêm nội dung mới."""
+- notes: ghi chú ngắn các yêu cầu đặc biệt có trong câu (nếu có), không thêm nội dung mới.
+- Nếu có "Bản nháp hiện tại", tin nhắn mới là phần bổ sung hoặc sửa đổi cho bản nháp đó: chỉ trả giá trị cho các
+  trường mà tin nhắn mới nêu hoặc sửa; trường không được nhắc tới thì trả null (hệ thống tự giữ giá trị cũ).
+  Khi đó is_booking_request = true nếu tin nhắn liên quan tới chuyến đi đang đặt.
+""" + UNTRUSTED_INPUT_RULE
 
 _NULLABLE_STRING = {"type": "STRING", "nullable": True}
 EXTRACTION_SCHEMA: dict[str, Any] = {
@@ -105,7 +117,8 @@ Quy tắc bắt buộc:
 - Chỉ dùng id có trong danh sách. Không bịa id, biển số hay tên.
 - Chỉ dựa vào dữ liệu được cung cấp (số chỗ so với số khách, cảnh báo đăng kiểm/bảo hiểm, hạn bằng lái).
 - Nếu xe có cảnh báo, hãy nêu rõ trong lý do.
-- Đây chỉ là đề xuất; người điều hành sẽ quyết định."""
+- Đây chỉ là đề xuất; người điều hành sẽ quyết định.
+- Mỗi xe có "diem" (0-100) do hệ thống tính; ưu tiên xe điểm cao trừ khi có lý do rõ ràng từ dữ liệu."""
 
 RECOMMEND_SCHEMA: dict[str, Any] = {
     "type": "OBJECT",
@@ -233,7 +246,13 @@ def availability_to_schema(result: AvailabilityResult) -> AIAvailabilityResponse
         window_start=result.window.start,
         window_end=result.window.end,
         required_seats=result.required_seats,
-        vehicle_candidates=[AIVehicleCandidate(**vars(v)) for v in result.vehicles],
+        vehicle_candidates=[
+            AIVehicleCandidate(
+                **{k: val for k, val in vars(v).items() if k != "score_breakdown"},
+                score_breakdown=[AIScoreComponent(**vars(c)) for c in v.score_breakdown],
+            )
+            for v in result.vehicles
+        ],
         driver_candidates=[AIDriverCandidate(**vars(d)) for d in result.drivers],
         excluded_vehicles=[AIExcludedResource(**vars(e)) for e in result.excluded_vehicles],
         excluded_drivers=[AIExcludedResource(**vars(e)) for e in result.excluded_drivers],
@@ -258,14 +277,16 @@ def _match_customers(db: Session, extracted: AIExtractedBooking) -> list[AICusto
 def _rule_recommendation(result: AvailabilityResult, reason_prefix: str) -> Optional[AIRecommendation]:
     if not result.vehicles or not result.drivers:
         return None
-    vehicle = min(result.vehicles, key=lambda v: (bool(v.warnings), v.seat_capacity))
+    # Vehicles are already ordered by score (best first); ties keep the
+    # earlier rule: fewer warnings, then the smallest adequate vehicle.
+    vehicle = min(result.vehicles, key=lambda v: (-v.score, bool(v.warnings), v.seat_capacity))
     driver = result.drivers[0]
     return AIRecommendation(
         vehicle_id=vehicle.id,
         driver_id=driver.id,
         reasoning=(
             f"{reason_prefix} Hệ thống chọn xe {vehicle.license_plate} ({vehicle.seat_capacity} chỗ) "
-            f"là xe nhỏ nhất đủ chỗ, và tài xế {driver.full_name} trong danh sách hợp lệ."
+            f"có điểm phù hợp cao nhất ({vehicle.score}/100), và tài xế {driver.full_name} trong danh sách hợp lệ."
         ),
         source="rule",
     )
@@ -286,7 +307,8 @@ def _ai_recommendation(
             "so_cho_toi_thieu": result.required_seats,
         },
         "xe_hop_le": [
-            {"id": str(v.id), "bien_so": v.license_plate, "loai": v.vehicle_type, "so_cho": v.seat_capacity, "canh_bao": v.warnings}
+            {"id": str(v.id), "bien_so": v.license_plate, "loai": v.vehicle_type, "so_cho": v.seat_capacity,
+             "canh_bao": v.warnings, "diem": v.score}
             for v in result.vehicles[:20]
         ],
         "tai_xe_hop_le": [
@@ -327,47 +349,155 @@ def _no_option_reason(kind: str, excluded: list) -> str:
     return f"Không có {kind} phù hợp trong {len(excluded)} {kind} đã kiểm tra: {detail}."
 
 
-def parse_booking_request(db: Session, llm: LLMClient, text: str) -> AIParseResponse:
+# Draft context field -> extraction (model output) field.
+_CONTEXT_TO_RAW = {
+    "origin": "origin",
+    "destination": "destination",
+    "departure_date": "departure_date",
+    "departure_clock": "departure_time",
+    "return_date": "return_date",
+    "return_clock": "return_time",
+    "passenger_count": "passenger_count",
+    "vehicle_capacity": "vehicle_capacity",
+    "vehicle_class": "vehicle_class",
+    "customer_name": "customer_name",
+    "customer_phone": "customer_phone",
+    "notes": "notes",
+}
+
+
+def _context_as_raw(previous: AIDraftContext, *, include_customer: bool) -> dict[str, Any]:
+    raw: dict[str, Any] = {}
+    for ctx_key, raw_key in _CONTEXT_TO_RAW.items():
+        if not include_customer and ctx_key in ("customer_name", "customer_phone"):
+            continue
+        value = getattr(previous, ctx_key)
+        if value is None or value == "":
+            continue
+        raw[raw_key] = value.isoformat() if isinstance(value, date) else value
+    return raw
+
+
+def _merge_previous(raw: dict[str, Any], previous_raw: dict[str, Any]) -> dict[str, Any]:
+    """Keep every earlier value the new message did not change (backend-side, not trusted to the model)."""
+    merged = dict(raw)
+    for key, value in previous_raw.items():
+        if merged.get(key) in (None, ""):
+            merged[key] = value
+    return merged
+
+
+@dataclass
+class _Extraction:
+    raw: dict[str, Any]
+    extracted: AIExtractedBooking
+    warnings: list[str]
+    is_booking: bool
+    in_conversation: bool
+    result: LLMResult
+
+
+def _extract(
+    llm: LLMClient, text: str, previous: Optional[AIDraftContext], *, speaker: str, include_customer: bool
+) -> _Extraction:
     now = datetime.now(VN_TZ)
-    prompt = (
-        f"Thời điểm hiện tại: {now.isoformat(timespec='minutes')} ({WEEKDAYS_VI[now.weekday()]}, giờ Việt Nam).\n"
-        f"Yêu cầu của nhân viên điều hành:\n\"\"\"{text}\"\"\""
-    )
-    extraction = llm.generate_json(EXTRACTION_SYSTEM, prompt, EXTRACTION_SCHEMA)
-    raw = extraction.data
+    previous_raw = _context_as_raw(previous, include_customer=include_customer) if previous else {}
+    parts = [f"Thời điểm hiện tại: {now.isoformat(timespec='minutes')} ({WEEKDAYS_VI[now.weekday()]}, giờ Việt Nam)."]
+    if previous_raw:
+        parts.append("Bản nháp hiện tại (JSON, người dùng đã xem và có thể đã sửa):\n" + json.dumps(previous_raw, ensure_ascii=False))
+    parts.append(f"Tin nhắn mới của {speaker}:\n{wrap_user_input(text)}")
+    extraction = llm.generate_json(EXTRACTION_SYSTEM, "\n".join(parts), EXTRACTION_SCHEMA)
+    raw = _merge_previous(extraction.data, previous_raw)
+    if not include_customer:
+        raw["customer_name"] = None
+        raw["customer_phone"] = None
     warnings: list[str] = []
     try:
         extracted = _normalize_extraction(raw, warnings)
     except ValidationError as exc:  # defensive: normalisation already type-checks
         raise HTTPException(status_code=502, detail="AI trả về dữ liệu không hợp lệ") from exc
+    return _Extraction(
+        raw=raw,
+        extracted=extracted,
+        warnings=warnings,
+        is_booking=bool(extraction.data.get("is_booking_request", True)),
+        in_conversation=bool(previous_raw),
+        result=extraction,
+    )
 
-    is_booking = bool(raw.get("is_booking_request", True))
-    missing, questions = _clarification_questions(raw, extracted) if is_booking else ([], [])
+
+def _preferences(extracted: AIExtractedBooking) -> dict[str, Any]:
+    return {"vehicle_class": extracted.vehicle_class, "preferred_capacity": extracted.requested_seat_capacity}
+
+
+def parse_booking_request(
+    db: Session, llm: LLMClient, text: str, previous: Optional[AIDraftContext] = None
+) -> AIParseResponse:
+    ex = _extract(llm, text, previous, speaker="nhân viên điều hành", include_customer=True)
+    extracted, warnings, raw = ex.extracted, ex.warnings, ex.raw
+    # In a running conversation an off-topic message must not drop the draft.
+    use_draft = ex.is_booking or ex.in_conversation
+    missing, questions = _clarification_questions(raw, extracted) if use_draft else ([], [])
 
     availability = None
     recommendation = None
-    if is_booking and extracted.departure_time and extracted.passenger_count:
+    slots: list[AITimeSlot] = []
+    if use_draft and extracted.departure_time and extracted.passenger_count:
         required = max(extracted.passenger_count, extracted.requested_seat_capacity or 0)
-        result = check_availability(db, extracted.departure_time, extracted.return_time, required)
+        result = check_availability(db, extracted.departure_time, extracted.return_time, required, **_preferences(extracted))
         availability = availability_to_schema(result)
         if not result.vehicles:
             warnings.append(_no_option_reason("xe", result.excluded_vehicles))
         if not result.drivers:
             warnings.append(_no_option_reason("tài xế", result.excluded_drivers))
+        if not result.vehicles or not result.drivers:
+            slots = [
+                AITimeSlot(**vars(s))
+                for s in suggest_time_slots(db, extracted.departure_time, extracted.return_time, required, **_preferences(extracted))
+            ]
         recommendation = _ai_recommendation(llm, extracted, result)
-    elif is_booking:
+    elif use_draft:
         warnings.append("Thiếu ngày giờ khởi hành hoặc số khách nên chưa kiểm tra được xe và tài xế.")
 
     return AIParseResponse(
         input_text=text,
-        is_booking_request=is_booking,
+        is_booking_request=ex.is_booking,
         clarification=_clean_text(raw.get("clarification"), 500),
         extracted=extracted,
         missing_fields=missing,
         clarification_questions=questions,
         warnings=warnings,
         availability=availability,
-        customer_matches=_match_customers(db, extracted) if is_booking else [],
+        customer_matches=_match_customers(db, extracted) if use_draft else [],
         recommendation=recommendation,
-        model=extraction.model,
+        alternative_slots=slots,
+        model=ex.result.model,
+    )
+
+
+def customer_booking_draft(llm: LLMClient, text: str, previous: Optional[AIDraftContext] = None) -> AICustomerDraftResponse:
+    """One customer conversation turn: extraction only, no database reads.
+
+    The booking belongs to the caller's own customer profile, so no customer
+    is matched, and fleet availability is not disclosed to customers (D-13).
+    """
+    ex = _extract(llm, text, previous, speaker="khách hàng", include_customer=False)
+    use_draft = ex.is_booking or ex.in_conversation
+    missing: list[str] = []
+    questions: list[str] = []
+    if use_draft:
+        missing, questions = _clarification_questions(ex.raw, ex.extracted)
+        missing = [m for m in missing if m != CUSTOMER_MISSING]
+        # POST /bookings requires a seat capacity; it is asked for, never assumed.
+        if ex.extracted.requested_seat_capacity is None:
+            missing.append(SEATS_MISSING[0])
+            questions.insert(len(missing) - 1, SEATS_MISSING[1])
+    return AICustomerDraftResponse(
+        is_booking_request=ex.is_booking,
+        clarification=_clean_text(ex.raw.get("clarification"), 500),
+        extracted=ex.extracted,
+        missing_fields=missing,
+        clarification_questions=questions,
+        warnings=ex.warnings,
+        model=ex.result.model,
     )

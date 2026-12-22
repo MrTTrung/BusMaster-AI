@@ -30,8 +30,10 @@ from uuid import UUID
 from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
 
+from app.core.config import settings
 from app.models.booking import Booking
 from app.models.driver import Driver
+from app.models.maintenance import Maintenance
 from app.models.schedule import Schedule
 from app.models.trip import Trip
 from app.models.vehicle import Vehicle
@@ -65,6 +67,15 @@ def overlaps(a_start: datetime, a_end: datetime, b_start: datetime, b_end: datet
 
 
 @dataclass
+class ScoreComponent:
+    criterion: str
+    label: str
+    weight: int
+    value: float
+    note: str
+
+
+@dataclass
 class VehicleOption:
     id: UUID
     license_plate: str
@@ -74,6 +85,61 @@ class VehicleOption:
     registration_expiry: Optional[date]
     insurance_expiry: Optional[date]
     warnings: list[str] = field(default_factory=list)
+    score: int = 0
+    score_breakdown: list[ScoreComponent] = field(default_factory=list)
+
+
+def score_vehicle(
+    vehicle: VehicleOption,
+    required_seats: int,
+    vehicle_class: Optional[str] = None,
+    preferred_capacity: Optional[int] = None,
+) -> tuple[int, list[ScoreComponent]]:
+    """Transparent 0..100 ranking score (TASK 20).
+
+    Applied only to vehicles that already pass every hard rule (status,
+    seats, no overlap), so a score can never make an ineligible vehicle
+    eligible. Weights come from settings and are PROPOSED defaults, not an
+    approved policy (docs/audit/TASK_20_AI_SMART_BOOKING_IMPLEMENTATION_REPORT.md).
+
+    - capacity_fit: required seats / vehicle seats (1.0 = no empty seat).
+    - documents: 1.0 without warnings, minus 0.5 per warning (expired
+      registration/insurance, maintenance record on the trip dates).
+    - preference: requested class or seat count. 1.0 when matched or when
+      nothing was requested (no effect on ranking), 0.0 when not matched.
+    """
+    fit = min(1.0, required_seats / vehicle.seat_capacity) if vehicle.seat_capacity else 0.0
+    empty = vehicle.seat_capacity - required_seats
+    documents = max(0.0, 1.0 - 0.5 * len(vehicle.warnings))
+
+    wanted: list[str] = []
+    matched: list[str] = []
+    if vehicle_class and vehicle_class.strip():
+        wanted.append(f"loại '{vehicle_class.strip()}'")
+        if vehicle_class.strip().lower() in (vehicle.vehicle_type or "").lower():
+            matched.append("loại xe")
+    if preferred_capacity:
+        wanted.append(f"{preferred_capacity} chỗ")
+        if vehicle.seat_capacity == preferred_capacity:
+            matched.append("số chỗ")
+    if not wanted:
+        preference, pref_note = 1.0, "Không có yêu cầu riêng về loại xe"
+    else:
+        preference = len(matched) / len(wanted)
+        pref_note = f"Yêu cầu {', '.join(wanted)}; " + (f"khớp {', '.join(matched)}" if matched else "không khớp")
+
+    components = [
+        ScoreComponent("capacity_fit", "Độ vừa số chỗ", settings.AI_SCORE_WEIGHT_CAPACITY_FIT, round(fit, 3),
+                       f"{vehicle.seat_capacity} chỗ cho {required_seats} chỗ cần, dư {empty}"),
+        ScoreComponent("documents", "Giấy tờ và bảo dưỡng", settings.AI_SCORE_WEIGHT_DOCUMENTS, round(documents, 3),
+                       "Không có cảnh báo" if not vehicle.warnings else f"{len(vehicle.warnings)} cảnh báo"),
+        ScoreComponent("preference", "Đúng yêu cầu khách", settings.AI_SCORE_WEIGHT_PREFERENCE, round(preference, 3), pref_note),
+    ]
+    total_weight = sum(max(0, c.weight) for c in components)
+    if total_weight <= 0:
+        return 0, components
+    score = sum(max(0, c.weight) * c.value for c in components) / total_weight * 100
+    return int(round(score)), components
 
 
 @dataclass
@@ -123,22 +189,43 @@ def _busy_ids(db: Session, window: Window, column_trip, column_schedule) -> set[
     return {row[0] for row in trip_ids} | {row[0] for row in schedule_ids}
 
 
+def _maintenance_on_dates(db: Session, window: Window) -> dict[UUID, list[str]]:
+    """Maintenance records whose dates touch the trip dates (Asia/Ho_Chi_Minh).
+
+    D-08 (maintenance blocking) is OPEN, so these are warnings for the
+    operator, never exclusions.
+    """
+    first = window.start.astimezone(VN_TZ).date()
+    last = window.end.astimezone(VN_TZ).date()
+    found: dict[UUID, list[str]] = {}
+    rows = db.query(Maintenance).filter(Maintenance.start_date <= last, Maintenance.end_date >= first)
+    for row in rows:
+        found.setdefault(row.vehicle_id, []).append(
+            f"Có lịch bảo dưỡng ({row.maintenance_type}) {row.start_date:%d/%m/%Y}–{row.end_date:%d/%m/%Y} trùng ngày chuyến"
+        )
+    return found
+
+
 def check_availability(
     db: Session,
     departure: datetime,
     return_time: Optional[datetime],
     required_seats: int,
+    vehicle_class: Optional[str] = None,
+    preferred_capacity: Optional[int] = None,
 ) -> AvailabilityResult:
     window = Window.build(departure, return_time)
     departure_day = window.start.astimezone(VN_TZ).date()
     notes: list[str] = [
-        "Kiểm tra trùng giờ chỉ mang tính tư vấn; không áp dụng thời gian đệm (OPEN Q6 chưa chốt)."
+        "Kiểm tra trùng giờ chỉ mang tính tư vấn; không áp dụng thời gian đệm (OPEN Q6 chưa chốt).",
+        "Điểm phù hợp chỉ dùng để sắp xếp các xe đã đạt mọi điều kiện; trọng số là đề xuất, có thể cấu hình.",
     ]
     if window.open_ended:
         notes.append("Chưa có giờ về nên chỉ kiểm tra trùng tại thời điểm khởi hành.")
 
     busy_vehicles = _busy_ids(db, window, Trip.vehicle_id, Schedule.vehicle_id)
     busy_drivers = _busy_ids(db, window, Trip.driver_id, Schedule.driver_id)
+    maintenance = _maintenance_on_dates(db, window)
 
     vehicles: list[VehicleOption] = []
     excluded_vehicles: list[Excluded] = []
@@ -158,18 +245,21 @@ def check_availability(
             warnings.append(f"Đăng kiểm hết hạn {vehicle.registration_expiry:%d/%m/%Y}")
         if vehicle.insurance_expiry and vehicle.insurance_expiry < departure_day:
             warnings.append(f"Bảo hiểm hết hạn {vehicle.insurance_expiry:%d/%m/%Y}")
-        vehicles.append(
-            VehicleOption(
-                id=vehicle.id,
-                license_plate=vehicle.license_plate,
-                vehicle_type=vehicle.vehicle_type,
-                seat_capacity=vehicle.seat_capacity,
-                status=vehicle.status,
-                registration_expiry=vehicle.registration_expiry,
-                insurance_expiry=vehicle.insurance_expiry,
-                warnings=warnings,
-            )
+        warnings.extend(maintenance.get(vehicle.id, []))
+        option = VehicleOption(
+            id=vehicle.id,
+            license_plate=vehicle.license_plate,
+            vehicle_type=vehicle.vehicle_type,
+            seat_capacity=vehicle.seat_capacity,
+            status=vehicle.status,
+            registration_expiry=vehicle.registration_expiry,
+            insurance_expiry=vehicle.insurance_expiry,
+            warnings=warnings,
         )
+        option.score, option.score_breakdown = score_vehicle(option, required_seats, vehicle_class, preferred_capacity)
+        vehicles.append(option)
+    # Best score first; ties keep the previous order (seats, then plate).
+    vehicles.sort(key=lambda v: -v.score)
 
     drivers: list[DriverOption] = []
     excluded_drivers: list[Excluded] = []
@@ -204,3 +294,61 @@ def check_availability(
         excluded_drivers=excluded_drivers,
         notes=notes,
     )
+
+
+# Search offsets for alternative slots (TASK 20). A search parameter, not a
+# business rule: same day ±1..3 h, then the next and the previous day.
+SLOT_OFFSETS_HOURS = (-1, 1, -2, 2, -3, 3, 24, -24)
+MAX_SLOTS = 5
+
+
+@dataclass
+class TimeSlot:
+    departure_time: datetime
+    return_time: Optional[datetime]
+    offset_hours: int
+    vehicle_count: int
+    driver_count: int
+    best_vehicle_score: int
+
+
+def suggest_time_slots(
+    db: Session,
+    departure: datetime,
+    return_time: Optional[datetime],
+    required_seats: int,
+    vehicle_class: Optional[str] = None,
+    preferred_capacity: Optional[int] = None,
+    now: Optional[datetime] = None,
+) -> list[TimeSlot]:
+    """Shift the whole window (same duration) and keep slots where a vehicle AND a driver are free.
+
+    Uses exactly the same rule as check_availability, so a suggested slot is
+    as reliable as the original check, and still advisory: the write paths
+    re-check under locks.
+    """
+    departure = ensure_aware(departure)
+    return_time = ensure_aware(return_time) if return_time else None
+    now = now or datetime.now(VN_TZ)
+    slots: list[TimeSlot] = []
+    for offset in SLOT_OFFSETS_HOURS:
+        shift = timedelta(hours=offset)
+        start = departure + shift
+        if start <= now:
+            continue
+        end = return_time + shift if return_time else None
+        result = check_availability(db, start, end, required_seats, vehicle_class, preferred_capacity)
+        if result.vehicles and result.drivers:
+            slots.append(
+                TimeSlot(
+                    departure_time=start.astimezone(VN_TZ),
+                    return_time=end.astimezone(VN_TZ) if end else None,
+                    offset_hours=offset,
+                    vehicle_count=len(result.vehicles),
+                    driver_count=len(result.drivers),
+                    best_vehicle_score=result.vehicles[0].score,
+                )
+            )
+        if len(slots) >= MAX_SLOTS:
+            break
+    return slots

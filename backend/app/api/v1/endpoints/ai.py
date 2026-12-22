@@ -1,47 +1,88 @@
-"""AI assistant endpoints (TASK 17, API_SPEC.md: POST /api/ai/parse-booking [C]).
+"""AI assistant endpoints (TASK 17, extended in TASK 20).
 
-- parse-booking and availability are read-only: they never write data.
+- parse-booking, customer/booking-draft, availability, time-slots and
+  booking-analytics/ask are read-only: they never write data.
 - confirm is the only write path. It is an explicit ADMIN/STAFF action on the
   operator-reviewed draft; the backend re-checks every condition and writes
   the booking and trip in one transaction (AGENTS.md §5: human approval).
+- Customers create their booking through the normal POST /bookings after an
+  explicit confirmation; the AI draft is never written by itself.
+
+Dependency order matters: authentication and role checks run first, so an
+anonymous or unauthorised caller gets 401/403 and never learns whether the AI
+provider is configured (TASK 18 BUG-03). Endpoints that may call the LLM then
+apply the per-user AI rate limit before the provider is built.
 """
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, status as http_status
 from sqlalchemy.orm import Session
 
 from app.api.deps.auth import require_roles
 from app.api.deps.db import get_db
+from app.core.config import settings
 from app.models.user import User
 from app.schemas.ai import (
     AIAvailabilityRequest,
     AIAvailabilityResponse,
     AIConfirmRequest,
     AIConfirmResponse,
+    AICustomerDraftResponse,
     AIParseRequest,
     AIParseResponse,
+    AITimeSlot,
+    AITimeSlotsResponse,
+    AIUsageResponse,
 )
-from app.services.ai.assistant import availability_to_schema, parse_booking_request
-from app.services.ai.availability import check_availability
+from app.schemas.booking_analytics import BookingAnalyticsAnswer, BookingAnalyticsQuestion
+from app.services.ai.analytics_assistant import answer_booking_question
+from app.services.ai.assistant import availability_to_schema, customer_booking_draft, parse_booking_request
+from app.services.ai.availability import check_availability, ensure_aware, suggest_time_slots
 from app.services.ai.confirm import confirm_draft
+from app.services.ai.guard import TrackedLLM, ai_limiter, usage_tracker
 from app.services.ai.llm import LLMClient, get_llm_client
 
 router = APIRouter()
 
 AI_ROLES = ("ADMIN", "STAFF")
+CUSTOMER_ROLES = ("CUSTOMER",)
+
+
+def rate_limited(*roles: str):
+    """require_roles + the per-user AI request limit (TASK 20)."""
+    role_dependency = require_roles(*roles)
+
+    def dependency(user: User = Depends(role_dependency)) -> User:
+        retry_after = ai_limiter.hit(str(user.id))
+        if retry_after is not None:
+            raise HTTPException(
+                status_code=http_status.HTTP_429_TOO_MANY_REQUESTS,
+                detail=f"Bạn đã gửi quá nhiều yêu cầu tới trợ lý AI. Vui lòng thử lại sau {retry_after} giây.",
+                headers={"Retry-After": str(retry_after)},
+            )
+        return user
+
+    return dependency
 
 
 @router.post("/parse-booking", response_model=AIParseResponse)
 def parse_booking(
     request: AIParseRequest,
     db: Session = Depends(get_db),
-    # FastAPI resolves dependencies in parameter order: authenticate and
-    # authorise first, so an anonymous or unauthorised caller gets 401/403 and
-    # never learns whether the AI provider is configured (TASK 18 BUG-03).
-    _: User = Depends(require_roles(*AI_ROLES)),
+    _: User = Depends(rate_limited(*AI_ROLES)),
     llm: LLMClient = Depends(get_llm_client),
 ) -> AIParseResponse:
-    """Read a natural-language request, check real fleet data, propose a plan."""
-    return parse_booking_request(db, llm, request.text)
+    """Read a natural-language request (or a follow-up), check real fleet data, propose a plan."""
+    return parse_booking_request(db, TrackedLLM(llm, "parse_booking", usage_tracker), request.text, request.previous)
+
+
+@router.post("/customer/booking-draft", response_model=AICustomerDraftResponse)
+def customer_booking_draft_endpoint(
+    request: AIParseRequest,
+    _: User = Depends(rate_limited(*CUSTOMER_ROLES)),
+    llm: LLMClient = Depends(get_llm_client),
+) -> AICustomerDraftResponse:
+    """CUSTOMER conversation turn: returns only the caller's own draft. Writes nothing."""
+    return customer_booking_draft(TrackedLLM(llm, "customer_booking_draft", usage_tracker), request.text, request.previous)
 
 
 @router.post("/availability", response_model=AIAvailabilityResponse)
@@ -52,9 +93,40 @@ def availability(
 ) -> AIAvailabilityResponse:
     """Recheck candidates after the operator edits the time window. No LLM call."""
     result = check_availability(
-        db, request.departure_time, request.return_time, request.required_seats
+        db,
+        request.departure_time,
+        request.return_time,
+        request.required_seats,
+        vehicle_class=request.vehicle_class,
+        preferred_capacity=request.preferred_seat_capacity,
     )
     return availability_to_schema(result)
+
+
+@router.post("/time-slots", response_model=AITimeSlotsResponse)
+def time_slots(
+    request: AIAvailabilityRequest,
+    db: Session = Depends(get_db),
+    _: User = Depends(require_roles(*AI_ROLES)),
+) -> AITimeSlotsResponse:
+    """Nearby windows (same duration) where a vehicle and a driver are free. No LLM call."""
+    slots = suggest_time_slots(
+        db,
+        request.departure_time,
+        request.return_time,
+        request.required_seats,
+        vehicle_class=request.vehicle_class,
+        preferred_capacity=request.preferred_seat_capacity,
+    )
+    return AITimeSlotsResponse(
+        requested_departure=ensure_aware(request.departure_time),
+        requested_return=ensure_aware(request.return_time) if request.return_time else None,
+        slots=[AITimeSlot(**vars(s)) for s in slots],
+        notes=[
+            "Khung giờ được dời nguyên khối (giữ nguyên thời lượng chuyến) trong cùng ngày ±1–3 giờ, rồi ngày trước/sau.",
+            "Cùng quy tắc trùng giờ như kiểm tra xe/tài xế; hệ thống kiểm tra lại khi ghi.",
+        ],
+    )
 
 
 @router.post("/confirm", response_model=AIConfirmResponse, status_code=201)
@@ -65,3 +137,29 @@ def confirm(
 ) -> AIConfirmResponse:
     """Create the booking (PENDING) and trip the operator approved. No LLM call."""
     return confirm_draft(db, request)
+
+
+@router.post("/booking-analytics/ask", response_model=BookingAnalyticsAnswer)
+def ask_booking_analytics(
+    request: BookingAnalyticsQuestion,
+    db: Session = Depends(get_db),
+    _: User = Depends(rate_limited(*AI_ROLES)),
+    llm: LLMClient = Depends(get_llm_client),
+) -> BookingAnalyticsAnswer:
+    """Answer a question from aggregated booking data only. Writes nothing."""
+    return answer_booking_question(db, TrackedLLM(llm, "booking_analytics", usage_tracker), request)
+
+
+@router.get("/usage", response_model=AIUsageResponse)
+def usage(_: User = Depends(require_roles("ADMIN"))) -> AIUsageResponse:
+    """Token usage reported by the provider since the backend process started."""
+    snapshot = usage_tracker.snapshot()
+    return AIUsageResponse(
+        **snapshot,
+        rate_limit_per_user=settings.AI_MAX_REQUESTS_PER_USER,
+        rate_limit_window_seconds=settings.AI_RATE_LIMIT_WINDOW_SECONDS,
+        note=(
+            "Số liệu tính từ lúc tiến trình backend khởi động và mất khi khởi động lại. "
+            "Chi phí tiền chưa được tính vì chưa có bảng giá nhà cung cấp được duyệt."
+        ),
+    )

@@ -53,6 +53,19 @@ class Settings(BaseSettings):
     AI_API_BASE_URL: str = "https://generativelanguage.googleapis.com/v1beta"
     AI_TIMEOUT_SECONDS: float = 45.0
 
+    # AI cost/abuse controls (TASK 20). Every request to an endpoint that may
+    # call the LLM counts, per authenticated user, in a sliding window.
+    # 0 disables the limit. These are security settings, not business rules.
+    AI_MAX_REQUESTS_PER_USER: int = 30
+    AI_RATE_LIMIT_WINDOW_SECONDS: int = 600
+
+    # Vehicle recommendation scoring (TASK 20). PROPOSED defaults, not an
+    # approved business policy: they only order candidates that already pass
+    # every hard rule. Relative weights; 0 switches a criterion off.
+    AI_SCORE_WEIGHT_CAPACITY_FIT: int = 50
+    AI_SCORE_WEIGHT_DOCUMENTS: int = 30
+    AI_SCORE_WEIGHT_PREFERENCE: int = 20
+
     @field_validator("SECRET_KEY")
     @classmethod
     def validate_secret_key(cls, value: str) -> str:
