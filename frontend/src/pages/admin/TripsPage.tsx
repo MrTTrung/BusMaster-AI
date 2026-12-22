@@ -11,7 +11,8 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorState } from '@/components/ui/error-state';
 import { Pagination } from '@/components/ui/pagination';
 import { useToast } from '@/components/ui/toast';
-import { StatCard } from '@/components/domain/stat-card';
+import { PageHeader } from '@/components/layout/PageHeader';
+import { KpiStrip } from '@/components/domain/kpi-strip';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
@@ -201,7 +202,7 @@ export const TripsPage: React.FC = () => {
     void loadKpi();
   };
 
-  const kpiValue = (key: string) => (kpi[key] === undefined || kpi[key] === null ? '—' : `${kpi[key]} chuyến`);
+  const kpiCount = (key: string) => (key in kpi ? kpi[key] ?? null : undefined);
 
   // ---------- Options & booking picker ----------
 
@@ -477,33 +478,35 @@ export const TripsPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-bold tracking-tight flex items-center gap-2">
-            <Navigation className="w-5 h-5 text-primary" aria-hidden="true" /> Chuyến xe
-          </h1>
-          <p className="text-xs text-muted-foreground mt-0.5">Phân xe, tài xế cho đơn và theo dõi trạng thái chuyến · Giờ theo Asia/Ho_Chi_Minh</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" onClick={refreshAll} disabled={isLoading} className="gap-1.5 h-9 text-xs">
-            <RefreshCw className={cn('w-3.5 h-3.5', isLoading && 'animate-spin')} aria-hidden="true" />
-            Làm mới
-          </Button>
-          <Button onClick={openCreate} className="gap-2 shrink-0 h-9">
-            <Plus className="w-4 h-4" aria-hidden="true" /> Tạo chuyến
-          </Button>
-        </div>
-      </div>
+      <PageHeader
+        title="Chuyến xe"
+        breadcrumb={[{ label: 'Vận hành' }]}
+        description="Phân xe, tài xế cho đơn và theo dõi trạng thái chuyến. Giờ theo Asia/Ho_Chi_Minh."
+        actions={
+          <>
+            <Button variant="outline" size="sm" onClick={refreshAll} disabled={isLoading}>
+              <RefreshCw className={cn('mr-1.5 h-4 w-4', isLoading && 'animate-spin')} aria-hidden="true" />
+              Làm mới
+            </Button>
+            <Button size="sm" onClick={openCreate}>
+              <Plus className="mr-1.5 h-4 w-4" aria-hidden="true" /> Tạo chuyến
+            </Button>
+          </>
+        }
+      />
 
-      {/* KPI: API totals */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
-        <StatCard title="Tổng chuyến" value={kpiValue('ALL')} icon={Navigation} variant="primary" />
-        {TRIP_STATUSES.map(s => (
-          <StatCard key={s} title={statusLabel(s)} value={kpiValue(s)} icon={Navigation}
-            variant={s === 'INCIDENT' ? 'danger' : s === 'COMPLETED' ? 'success' : 'default'} />
-        ))}
-      </div>
+      <KpiStrip
+        label="Tổng quan chuyến"
+        items={[
+          { label: 'Tổng chuyến', value: kpiCount('ALL'), icon: Navigation },
+          ...TRIP_STATUSES.map((s) => ({
+            label: statusLabel(s),
+            value: kpiCount(s),
+            icon: Navigation,
+            tone: (s === 'INCIDENT' && kpi[s] ? 'danger' : s === 'COMPLETED' ? 'success' : 'default') as 'danger' | 'success' | 'default',
+          })),
+        ]}
+      />
 
       {/* Filters */}
       <Card>

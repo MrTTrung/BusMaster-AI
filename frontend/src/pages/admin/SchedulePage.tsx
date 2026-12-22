@@ -11,7 +11,8 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorState } from '@/components/ui/error-state';
 import { Pagination } from '@/components/ui/pagination';
 import { useToast } from '@/components/ui/toast';
-import { StatCard } from '@/components/domain/stat-card';
+import { PageHeader } from '@/components/layout/PageHeader';
+import { KpiStrip } from '@/components/domain/kpi-strip';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Select } from '@/components/ui/select';
 import { formatDateTime, cn, businessInputToIso, isoToBusinessInput } from '@/lib/utils';
@@ -247,7 +248,6 @@ export const SchedulePage: React.FC = () => {
     void loadKpi();
   };
 
-  const kpiText = (v: number | null) => (v === null ? '—' : `${v} lịch`);
   const occupying = kpi.all !== null && kpi.cancelled !== null ? kpi.all - kpi.cancelled : null;
 
   // ---------- Create / edit ----------
@@ -460,24 +460,22 @@ export const SchedulePage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-bold tracking-tight flex items-center gap-2">
-            <CalendarDays className="w-5 h-5 text-primary" aria-hidden="true" /> Lịch điều hành
-          </h1>
-          <p className="text-xs text-muted-foreground mt-0.5">Lịch chiếm dụng xe và tài xế · Giờ theo Asia/Ho_Chi_Minh</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" onClick={refreshAll} disabled={isLoading} className="gap-1.5 h-9 text-xs">
-            <RefreshCw className={cn('w-3.5 h-3.5', isLoading && 'animate-spin')} aria-hidden="true" />
-            Làm mới
-          </Button>
-          <Button onClick={openCreate} className="gap-2 shrink-0 h-9">
-            <Plus className="w-4 h-4" aria-hidden="true" /> Tạo lịch
-          </Button>
-        </div>
-      </div>
+      <PageHeader
+        title="Lịch điều hành"
+        breadcrumb={[{ label: 'Vận hành' }]}
+        description="Lịch chiếm dụng xe và tài xế. Giờ theo Asia/Ho_Chi_Minh."
+        actions={
+          <>
+            <Button variant="outline" size="sm" onClick={refreshAll} disabled={isLoading}>
+              <RefreshCw className={cn('mr-1.5 h-4 w-4', isLoading && 'animate-spin')} aria-hidden="true" />
+              Làm mới
+            </Button>
+            <Button size="sm" onClick={openCreate}>
+              <Plus className="mr-1.5 h-4 w-4" aria-hidden="true" /> Tạo lịch
+            </Button>
+          </>
+        }
+      />
 
       {/* Honest notice about what the server checks */}
       <div className="flex gap-2 rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-950/30 px-3 py-2 text-xs text-amber-900 dark:text-amber-200" role="note">
@@ -488,12 +486,14 @@ export const SchedulePage: React.FC = () => {
         </p>
       </div>
 
-      {/* KPI: API totals */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <StatCard title="Tổng lịch" value={kpiText(kpi.all)} icon={CalendarDays} variant="primary" />
-        <StatCard title={`Khác ${NON_OCCUPYING_SCHEDULE_STATUS} (chặn tạo chuyến)`} value={kpiText(occupying)} icon={CalendarDays} />
-        <StatCard title={NON_OCCUPYING_SCHEDULE_STATUS} value={kpiText(kpi.cancelled)} icon={CalendarDays} />
-      </div>
+      <KpiStrip
+        label="Tổng quan lịch"
+        items={[
+          { label: 'Tổng lịch', value: kpi.all, icon: CalendarDays },
+          { label: 'Đang chiếm dụng xe, tài xế', value: occupying, icon: CalendarDays, hint: `Mọi trạng thái trừ ${NON_OCCUPYING_SCHEDULE_STATUS}` },
+          { label: 'Đã hủy', value: kpi.cancelled, icon: CalendarDays, hint: `Trạng thái ${NON_OCCUPYING_SCHEDULE_STATUS}, không chặn tạo chuyến` },
+        ]}
+      />
 
       {/* Filters */}
       <Card>

@@ -27,7 +27,7 @@ export const VehicleStatusBadge: React.FC<VehicleStatusBadgeProps> = ({ status, 
     case 'IN_TRIP':
       return (
         <Badge variant="ai" className="gap-1 font-medium">
-          {showIcon && <Bus className="w-3 h-3 text-violet-600 dark:text-violet-400" />}
+          {showIcon && <Bus className="w-3 h-3 text-teal-600 dark:text-teal-400" />}
           Đang chạy
         </Badge>
       );

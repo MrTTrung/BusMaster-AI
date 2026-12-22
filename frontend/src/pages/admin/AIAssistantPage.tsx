@@ -23,6 +23,7 @@ import {
   type AIExcludedResource, type AIParseResponse, type AIDraftContext, type AITimeSlot, type AIVehicleCandidate,
 } from '@/services/ai';
 import { customerService, type Customer } from '@/services/customers';
+import { PageHeader } from '@/components/layout/PageHeader';
 
 /**
  * TASK 17 – AI booking assistant (Phase 3).
@@ -359,18 +360,14 @@ export const AIAssistantPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-xl font-bold tracking-tight flex items-center gap-2">
-          <Sparkles className="w-5 h-5 text-violet-600" aria-hidden="true" /> Trợ lý AI điều hành
-        </h1>
-        <p className="text-xs text-muted-foreground mt-0.5">
-          Nhập yêu cầu bằng tiếng Việt. AI đọc yêu cầu, hệ thống kiểm tra xe và tài xế thực tế, AI đề xuất phương án.
-          Không có dữ liệu nào được tạo cho tới khi bạn xác nhận. Giờ hiển thị theo giờ Việt Nam (GMT+7).
-        </p>
-      </div>
+      <PageHeader
+        title="Trợ lý AI điều hành"
+        breadcrumb={[{ label: 'Vận hành' }]}
+        description="Nhập yêu cầu bằng tiếng Việt. AI đọc yêu cầu, hệ thống kiểm tra xe và tài xế thực tế, AI đề xuất phương án. Không có dữ liệu nào được tạo cho tới khi bạn xác nhận. Giờ theo giờ Việt Nam (GMT+7)."
+      />
 
       {/* Step 1 – input */}
-      <Card className="border-violet-200 dark:border-violet-900">
+      <Card className="border-teal-200 dark:border-teal-900">
         <CardContent className="p-4 space-y-3">
           <label htmlFor="ai-request" className="text-sm font-medium">Yêu cầu của bạn</label>
           <Textarea
@@ -418,7 +415,7 @@ export const AIAssistantPage: React.FC = () => {
       {isParsing && (
         <Card role="status" aria-live="polite">
           <CardContent className="p-6 flex items-center gap-3 text-sm text-muted-foreground">
-            <Loader2 className="w-5 h-5 animate-spin text-violet-600 motion-reduce:animate-none" aria-hidden="true" />
+            <Loader2 className="w-5 h-5 animate-spin text-teal-600 motion-reduce:animate-none" aria-hidden="true" />
             AI đang đọc yêu cầu, hệ thống đang kiểm tra xe và tài xế thực tế...
           </CardContent>
         </Card>
@@ -548,7 +545,7 @@ export const AIAssistantPage: React.FC = () => {
             </Card>
 
             {/* Step 2/3 – recommendation and availability */}
-            <Card className="border-violet-200 dark:border-violet-900">
+            <Card className="border-teal-200 dark:border-teal-900">
               <CardHeader className="p-4 pb-2 flex flex-row items-center justify-between space-y-0">
                 <CardTitle className="text-sm">2. Đề xuất phương án</CardTitle>
                 <Button variant="outline" size="sm" className="h-8 text-xs gap-1" onClick={() => void recheck()} isLoading={isChecking} disabled={isChecking}>
@@ -557,8 +554,8 @@ export const AIAssistantPage: React.FC = () => {
               </CardHeader>
               <CardContent className="p-4 pt-1 space-y-3 text-sm">
                 {result.recommendation ? (
-                  <div className="rounded-md bg-violet-50 dark:bg-violet-950/30 border border-violet-200 dark:border-violet-900 p-3 space-y-1">
-                    <p className="text-xs font-semibold text-violet-800 dark:text-violet-300 flex items-center gap-1.5">
+                  <div className="rounded-md bg-teal-50 dark:bg-teal-950/30 border border-teal-200 dark:border-teal-900 p-3 space-y-1">
+                    <p className="text-xs font-semibold text-teal-800 dark:text-teal-300 flex items-center gap-1.5">
                       <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
                       {result.recommendation.source === 'ai' ? 'AI đề xuất' : 'Đề xuất theo quy tắc dự phòng (AI không đưa ra phương án hợp lệ)'}
                     </p>

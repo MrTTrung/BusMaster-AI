@@ -12,6 +12,14 @@ export interface KpiItem {
   to?: string;
 }
 
+const COLUMNS: Record<number, string> = {
+  2: '',
+  3: 'sm:grid-cols-3',
+  4: 'lg:grid-cols-4',
+  5: 'sm:grid-cols-3 xl:grid-cols-5',
+  6: 'sm:grid-cols-3 xl:grid-cols-6',
+};
+
 const TONE: Record<NonNullable<KpiItem['tone']>, string> = {
   default: 'text-slate-500 bg-slate-100 dark:bg-muted',
   warning: 'text-amber-700 bg-amber-50 dark:bg-amber-950/40 dark:text-amber-300',
@@ -24,45 +32,45 @@ const TONE: Record<NonNullable<KpiItem['tone']>, string> = {
  * Items with `to` are links to the list behind the number.
  */
 export const KpiStrip: React.FC<{ items: KpiItem[]; className?: string; label?: string }> = ({ items, className, label }) => (
-  <dl
+  <div
+    role="group"
     aria-label={label}
     className={cn(
-      'grid grid-cols-2 overflow-hidden rounded-xl border bg-card shadow-xs',
-      items.length >= 4 ? 'lg:grid-cols-4' : 'sm:grid-cols-3',
+      // gap-px over a border-coloured background draws the inner dividers for any column count.
+      'grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border shadow-xs',
+      COLUMNS[items.length] ?? 'lg:grid-cols-4',
       className
     )}
   >
     {items.map(({ label: l, value, hint, icon: Icon, tone = 'default', to }, i) => {
       const body = (
         <>
-          <dt className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+          <p className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
             {Icon && (
               <span className={cn('flex h-6 w-6 items-center justify-center rounded-md', TONE[tone])}>
                 <Icon className="h-3.5 w-3.5" aria-hidden="true" />
               </span>
             )}
             {l}
-          </dt>
-          <dd className="mt-2 text-2xl font-semibold tracking-tight text-foreground font-tabular">
+          </p>
+          <p className="mt-2 text-2xl font-semibold tracking-tight text-foreground font-tabular">
             {value === undefined ? <span className="inline-block h-7 w-10 animate-pulse rounded bg-muted align-middle" aria-label="Đang tải" /> : value === null ? '—' : value}
-          </dd>
-          {hint && <dd className="mt-0.5 text-xs text-muted-foreground">{hint}</dd>}
+          </p>
+          {hint && <p className="mt-0.5 text-xs text-muted-foreground">{hint}</p>}
         </>
       );
       const cell = cn(
-        'block p-4 sm:p-5 border-border',
-        // Inner dividers for a 2-column (phone) and 4-column (desktop) grid.
-        i % 2 === 1 && 'border-l',
-        i >= 2 && 'border-t lg:border-t-0',
-        items.length >= 4 && i % 4 !== 0 && 'lg:border-l'
+        'block bg-card p-4 sm:p-5',
+        // An odd last item fills the row on the 2-column phone grid.
+        items.length % 2 === 1 && i === items.length - 1 && 'col-span-2 sm:col-span-1'
       );
       return to ? (
-        <Link key={l} to={to} className={cn(cell, 'transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring')}>
+        <Link key={l} to={to} className={cn(cell, 'transition-colors hover:bg-slate-50 dark:hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring')}>
           {body}
         </Link>
       ) : (
         <div key={l} className={cell}>{body}</div>
       );
     })}
-  </dl>
+  </div>
 );

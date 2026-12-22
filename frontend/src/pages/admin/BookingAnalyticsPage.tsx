@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { AlertTriangle, ArrowLeft, BarChart3, Bot, CheckCircle2, Loader2, RefreshCw, Send, ShieldAlert } from 'lucide-react';
-import { Button, buttonVariants } from '@/components/ui/button';
+import { AlertTriangle, Bot, CheckCircle2, Loader2, RefreshCw, Send, ShieldAlert } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
@@ -11,7 +11,7 @@ import { CardGridSkeleton } from '@/components/ui/skeleton';
 import { BookingStatusBadge } from '@/components/domain/booking-status-badge';
 import { useAuth } from '@/context/AuthContext';
 import { getErrorMessage } from '@/lib/api-client';
-import { cn, formatMoney } from '@/lib/utils';
+import { formatMoney } from '@/lib/utils';
 import { aiService, describeAIError, formatVnDateTime, isoToVn, type AIErrorInfo, type AIUsageResponse } from '@/services/ai';
 import {
   bookingAnalyticsService,
@@ -108,33 +108,33 @@ export const BookingAnalyticsPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
-        <div>
-          <Link to="/admin/bookings" className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }), '-ml-2 gap-1 text-xs')}><ArrowLeft className="h-3.5 w-3.5" aria-hidden /> Đơn đặt xe</Link>
-          <h1 className="text-2xl font-bold text-foreground flex items-center gap-2"><BarChart3 className="h-6 w-6 text-primary" aria-hidden /> Phân tích đặt xe</h1>
-          <p className="text-sm text-muted-foreground">Số liệu tổng hợp từ dữ liệu thật, giờ Việt Nam. AI chỉ diễn giải các số liệu này.</p>
-        </div>
-        <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); void load(); }}>
-          <div className="space-y-1">
-            <label htmlFor="ba-from" className="text-xs text-muted-foreground">Từ ngày</label>
-            <Input id="ba-from" type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className="h-9 w-[150px]" />
-          </div>
-          <div className="space-y-1">
-            <label htmlFor="ba-to" className="text-xs text-muted-foreground">Đến ngày</label>
-            <Input id="ba-to" type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="h-9 w-[150px]" />
-          </div>
-          <div className="space-y-1">
-            <label htmlFor="ba-basis" className="text-xs text-muted-foreground">Tính theo</label>
-            <Select id="ba-basis" value={basis} onChange={(e) => setBasis(e.target.value as DateBasis)} className="h-9">
-              <option value="created">Ngày tạo đơn</option>
-              <option value="departure">Ngày khởi hành</option>
-            </Select>
-          </div>
-          <Button type="submit" variant="outline" size="icon" aria-label="Tải lại" disabled={loading || Boolean(periodError)}>
-            <RefreshCw className={loading ? 'h-4 w-4 animate-spin' : 'h-4 w-4'} aria-hidden />
-          </Button>
-        </form>
-      </div>
+      <PageHeader
+        title="Phân tích đặt xe"
+        breadcrumb={[{ label: 'Tổng quan' }, { label: 'Đơn đặt xe', to: '/admin/bookings' }]}
+        description="Số liệu tổng hợp từ dữ liệu thật, giờ Việt Nam. AI chỉ diễn giải các số liệu này."
+        actions={
+          <form className="flex flex-wrap items-end gap-2 sm:justify-end" onSubmit={(e) => { e.preventDefault(); void load(); }}>
+            <div className="space-y-1">
+              <label htmlFor="ba-from" className="text-xs text-muted-foreground">Từ ngày</label>
+              <Input id="ba-from" type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className="h-9 w-[150px]" />
+            </div>
+            <div className="space-y-1">
+              <label htmlFor="ba-to" className="text-xs text-muted-foreground">Đến ngày</label>
+              <Input id="ba-to" type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="h-9 w-[150px]" />
+            </div>
+            <div className="space-y-1">
+              <label htmlFor="ba-basis" className="text-xs text-muted-foreground">Tính theo</label>
+              <Select id="ba-basis" value={basis} onChange={(e) => setBasis(e.target.value as DateBasis)} className="h-9">
+                <option value="created">Ngày tạo đơn</option>
+                <option value="departure">Ngày khởi hành</option>
+              </Select>
+            </div>
+            <Button type="submit" variant="outline" size="icon" aria-label="Tải lại" disabled={loading || Boolean(periodError)}>
+              <RefreshCw className={loading ? 'h-4 w-4 animate-spin' : 'h-4 w-4'} aria-hidden />
+            </Button>
+          </form>
+        }
+      />
       {periodError && <p role="alert" className="text-xs text-rose-600">{periodError}</p>}
 
       {loading && !data ? (

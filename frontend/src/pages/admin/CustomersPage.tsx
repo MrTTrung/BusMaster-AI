@@ -12,7 +12,8 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorState } from '@/components/ui/error-state';
 import { Pagination } from '@/components/ui/pagination';
 import { useToast } from '@/components/ui/toast';
-import { StatCard } from '@/components/domain/stat-card';
+import { PageHeader } from '@/components/layout/PageHeader';
+import { KpiStrip } from '@/components/domain/kpi-strip';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
 import { cn, formatDateTime } from '@/lib/utils';
@@ -255,34 +256,33 @@ export const CustomersPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-bold tracking-tight flex items-center gap-2">
-            <Users className="w-5 h-5 text-primary" aria-hidden="true" /> Khách hàng
-          </h1>
-          <p className="text-xs text-muted-foreground mt-0.5">Danh sách, hồ sơ liên hệ và ghi chú khách hàng</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" onClick={refreshAll} disabled={isLoading} className="gap-1.5 h-9 text-xs">
-            <RefreshCw className={cn('w-3.5 h-3.5', isLoading && 'animate-spin')} aria-hidden="true" />
-            Làm mới
-          </Button>
-          <Button onClick={openAdd} className="gap-2 shrink-0 h-9"><Plus className="w-4 h-4" aria-hidden="true" /> Thêm khách hàng</Button>
-        </div>
-      </div>
+      <PageHeader
+        title="Khách hàng"
+        breadcrumb={[{ label: 'Tài nguyên' }]}
+        description="Hồ sơ liên hệ và ghi chú khách hàng."
+        actions={
+          <>
+            <Button variant="outline" size="sm" onClick={refreshAll} disabled={isLoading}>
+              <RefreshCw className={cn('mr-1.5 h-4 w-4', isLoading && 'animate-spin')} aria-hidden="true" />
+              Làm mới
+            </Button>
+            <Button size="sm" onClick={openAdd}><Plus className="mr-1.5 h-4 w-4" aria-hidden="true" /> Thêm khách hàng</Button>
+          </>
+        }
+      />
 
-      {/* KPI: API totals only */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <StatCard title="Tổng khách hàng" value={overallTotal === null ? '—' : `${overallTotal} khách`} icon={Users} variant="primary" />
-        <StatCard
-          title={debouncedSearch ? 'Khớp tìm kiếm' : 'Đang hiển thị'}
-          value={loadError ? '—' : `${total} khách`}
-          icon={Search}
-          variant="default"
-          subtitle={debouncedSearch ? `Từ khóa: “${debouncedSearch}”` : undefined}
-        />
-      </div>
+      <KpiStrip
+        label="Tổng quan khách hàng"
+        items={[
+          { label: 'Tổng khách hàng', value: overallTotal, icon: Users },
+          {
+            label: debouncedSearch ? 'Khớp tìm kiếm' : 'Đang hiển thị',
+            value: loadError ? null : total,
+            icon: Search,
+            hint: debouncedSearch ? `Từ khóa: “${debouncedSearch}”` : undefined,
+          },
+        ]}
+      />
 
       {/* Search */}
       <Card>

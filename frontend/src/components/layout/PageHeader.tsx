@@ -23,7 +23,7 @@ interface PageHeaderProps {
  */
 export const PageHeader: React.FC<PageHeaderProps> = ({ title, description, breadcrumb, actions, className }) => (
   <header className={cn('flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between', className)}>
-    <div className="min-w-0 space-y-1.5">
+    <div className="min-w-0 space-y-1.5 sm:min-w-[16rem] sm:flex-1">
       {breadcrumb && breadcrumb.length > 0 && (
         <nav aria-label="Breadcrumb">
           <ol className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
@@ -48,6 +48,6 @@ export const PageHeader: React.FC<PageHeaderProps> = ({ title, description, brea
       <h1 className="text-2xl font-semibold tracking-tight text-foreground">{title}</h1>
       {description && <p className="max-w-3xl text-sm text-muted-foreground">{description}</p>}
     </div>
-    {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
+    {actions && <div className="flex min-w-0 flex-wrap items-center gap-2 sm:justify-end">{actions}</div>}
   </header>
 );

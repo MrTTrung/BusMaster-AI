@@ -13,7 +13,8 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorState } from '@/components/ui/error-state';
 import { Pagination } from '@/components/ui/pagination';
 import { useToast } from '@/components/ui/toast';
-import { StatCard } from '@/components/domain/stat-card';
+import { PageHeader } from '@/components/layout/PageHeader';
+import { KpiStrip } from '@/components/domain/kpi-strip';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Select } from '@/components/ui/select';
 import { formatDate, formatDateTime, isExpiringSoon, isExpired, cn } from '@/lib/utils';
@@ -166,7 +167,6 @@ export const DriversPage: React.FC = () => {
     void loadKpi();
   };
 
-  const kpiValue = (count: number | null) => (count === null ? '—' : `${count} người`);
   const otherCount = kpi.total !== null && kpi.active !== null ? kpi.total - kpi.active : null;
 
   // ---------- Create / edit ----------
@@ -324,33 +324,33 @@ export const DriversPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-bold tracking-tight flex items-center gap-2">
-            <UserCheck className="w-5 h-5 text-primary" aria-hidden="true" /> Đội ngũ tài xế
-          </h1>
-          <p className="text-xs text-muted-foreground mt-0.5">Danh sách, hồ sơ, bằng lái và trạng thái tài xế</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" onClick={refreshAll} disabled={isLoading} className="gap-1.5 h-9 text-xs">
-            <RefreshCw className={cn('w-3.5 h-3.5', isLoading && 'animate-spin')} aria-hidden="true" />
-            Làm mới
-          </Button>
-          {canCreate && (
-            <Button onClick={openAdd} className="gap-2 shrink-0 h-9">
-              <Plus className="w-4 h-4" aria-hidden="true" /> Thêm tài xế
+      <PageHeader
+        title="Đội ngũ tài xế"
+        breadcrumb={[{ label: 'Tài nguyên' }]}
+        description="Hồ sơ, bằng lái và trạng thái của tài xế."
+        actions={
+          <>
+            <Button variant="outline" size="sm" onClick={refreshAll} disabled={isLoading}>
+              <RefreshCw className={cn('mr-1.5 h-4 w-4', isLoading && 'animate-spin')} aria-hidden="true" />
+              Làm mới
             </Button>
-          )}
-        </div>
-      </div>
+            {canCreate && (
+              <Button size="sm" onClick={openAdd}>
+                <Plus className="mr-1.5 h-4 w-4" aria-hidden="true" /> Thêm tài xế
+              </Button>
+            )}
+          </>
+        }
+      />
 
-      {/* KPI: API totals for all drivers */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <StatCard title="Tổng tài xế" value={kpiValue(kpi.total)} icon={Users} variant="primary" />
-        <StatCard title={`Trạng thái ${DEFAULT_STATUS}`} value={kpiValue(kpi.active)} icon={CheckCircle2} variant="success" />
-        <StatCard title="Trạng thái khác" value={kpiValue(otherCount)} icon={UserCheck} variant="default" />
-      </div>
+      <KpiStrip
+        label="Tổng quan tài xế"
+        items={[
+          { label: 'Tổng tài xế', value: kpi.total, icon: Users },
+          { label: 'Đang hoạt động', value: kpi.active, icon: CheckCircle2, tone: 'success', hint: `Trạng thái ${DEFAULT_STATUS}` },
+          { label: 'Trạng thái khác', value: otherCount, icon: UserCheck },
+        ]}
+      />
 
       {/* Filters */}
       <Card>

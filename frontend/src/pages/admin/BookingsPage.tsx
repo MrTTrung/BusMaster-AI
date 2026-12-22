@@ -11,7 +11,8 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorState } from '@/components/ui/error-state';
 import { Pagination } from '@/components/ui/pagination';
 import { useToast } from '@/components/ui/toast';
-import { StatCard } from '@/components/domain/stat-card';
+import { PageHeader } from '@/components/layout/PageHeader';
+import { KpiStrip } from '@/components/domain/kpi-strip';
 import { BookingStatusBadge } from '@/components/domain/booking-status-badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Select } from '@/components/ui/select';
@@ -183,7 +184,6 @@ export const BookingsPage: React.FC = () => {
 
   const refreshAll = () => { void loadData(); void loadKpi(); };
 
-  const kpiValue = (n: number | null) => (n === null ? '—' : `${n} đơn`);
   const otherCount = kpi.total !== null && kpi.pending !== null ? kpi.total - kpi.pending : null;
 
   // ---------- Customer picker ----------
@@ -457,31 +457,31 @@ export const BookingsPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-bold tracking-tight flex items-center gap-2">
-            <Clock className="w-5 h-5 text-primary" aria-hidden="true" /> Đơn đặt xe
-          </h1>
-          <p className="text-xs text-muted-foreground mt-0.5">Tiếp nhận, cập nhật và theo dõi đơn đặt xe · Giờ theo Asia/Ho_Chi_Minh</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" onClick={refreshAll} disabled={isLoading} className="gap-1.5 h-9 text-xs">
-            <RefreshCw className={cn('w-3.5 h-3.5', isLoading && 'animate-spin')} aria-hidden="true" />
-            Làm mới
-          </Button>
-          <Button onClick={openCreate} className="gap-2 shrink-0 h-9">
-            <Plus className="w-4 h-4" aria-hidden="true" /> Tạo đơn mới
-          </Button>
-        </div>
-      </div>
+      <PageHeader
+        title="Đơn đặt xe"
+        breadcrumb={[{ label: 'Vận hành' }]}
+        description="Tiếp nhận, cập nhật và theo dõi đơn đặt xe. Giờ theo Asia/Ho_Chi_Minh."
+        actions={
+          <>
+            <Button variant="outline" size="sm" onClick={refreshAll} disabled={isLoading}>
+              <RefreshCw className={cn('mr-1.5 h-4 w-4', isLoading && 'animate-spin')} aria-hidden="true" />
+              Làm mới
+            </Button>
+            <Button size="sm" onClick={openCreate}>
+              <Plus className="mr-1.5 h-4 w-4" aria-hidden="true" /> Tạo đơn mới
+            </Button>
+          </>
+        }
+      />
 
-      {/* KPI: API totals */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <StatCard title="Tổng đơn" value={kpiValue(kpi.total)} icon={Clock} variant="primary" />
-        <StatCard title={`Trạng thái ${INITIAL_STATUS}`} value={kpiValue(kpi.pending)} icon={Clock} variant="warning" />
-        <StatCard title="Trạng thái khác" value={kpiValue(otherCount)} icon={Clock} variant="default" />
-      </div>
+      <KpiStrip
+        label="Tổng quan đơn đặt xe"
+        items={[
+          { label: 'Tổng đơn', value: kpi.total, icon: Clock },
+          { label: 'Chờ xác nhận', value: kpi.pending, icon: Clock, tone: kpi.pending ? 'warning' : 'default', hint: `Trạng thái ${INITIAL_STATUS}` },
+          { label: 'Trạng thái khác', value: otherCount, icon: Clock },
+        ]}
+      />
 
       {/* Filters */}
       <Card>

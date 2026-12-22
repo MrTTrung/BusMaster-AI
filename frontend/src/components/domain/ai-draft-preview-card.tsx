@@ -49,14 +49,14 @@ export const AIDraftPreviewCard: React.FC<AIDraftPreviewCardProps> = ({
   isSubmitting = false,
 }) => {
   return (
-    <Card className="border-violet-300 dark:border-violet-700/60 bg-gradient-to-b from-violet-50/40 to-background dark:from-violet-950/20 dark:to-background shadow-md">
-      <CardHeader className="p-4 pb-2 border-b border-violet-100 dark:border-violet-900/50 flex flex-row items-center justify-between">
+    <Card className="border-teal-300 dark:border-teal-700/60 bg-gradient-to-b from-teal-50/40 to-background dark:from-teal-950/20 dark:to-background shadow-md">
+      <CardHeader className="p-4 pb-2 border-b border-teal-100 dark:border-teal-900/50 flex flex-row items-center justify-between">
         <div className="flex items-center gap-2">
-          <div className="p-1.5 rounded-md bg-violet-600 text-white shadow-xs">
+          <div className="p-1.5 rounded-md bg-teal-600 text-white shadow-xs">
             <Sparkles className="w-4 h-4" />
           </div>
           <div>
-            <h4 className="text-sm font-semibold text-violet-950 dark:text-violet-200">
+            <h4 className="text-sm font-semibold text-teal-950 dark:text-teal-200">
               Bản nháp đặt xe do AI đề xuất
             </h4>
             <p className="text-xs text-muted-foreground">
