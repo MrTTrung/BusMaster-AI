@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Shield, Plus, Search, Edit2, UserX, UserCheck, Users } from 'lucide-react';
+import { AlertTriangle, ArrowRight, ChevronRight, Shield, Plus, Search, Edit2, UserX, UserCheck, Users } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -10,9 +10,11 @@ import { TableSkeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorState } from '@/components/ui/error-state';
 import { Pagination } from '@/components/ui/pagination';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
 import { useToast } from '@/components/ui/toast';
 import { useAuth } from '@/context/AuthContext';
+import { useMediaQuery } from '@/lib/use-media-query';
 import { ApiError, getErrorMessage } from '@/lib/api-client';
 import { cn, formatDateTime } from '@/lib/utils';
 import {
@@ -56,7 +58,7 @@ const roleChangeEffects = (u: ManagedUser, to: string): string[] => {
 };
 
 const ROLE_STYLES: Record<string, string> = {
-  ADMIN: 'bg-violet-50 text-violet-700 border-violet-200 dark:bg-violet-950/40 dark:text-violet-300 dark:border-violet-900',
+  ADMIN: 'bg-slate-900 text-white border-slate-900 dark:bg-slate-100 dark:text-slate-900 dark:border-slate-100',
   STAFF: 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/40 dark:text-sky-300 dark:border-sky-900',
   DRIVER: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-900',
   CUSTOMER: 'bg-muted text-foreground border-border',
@@ -104,6 +106,10 @@ export const UsersPage: React.FC = () => {
   const saveInFlight = useRef(false);
   const [confirmTarget, setConfirmTarget] = useState<ManagedUser | null>(null);
   const [isToggling, setIsToggling] = useState(false);
+  const toggleInFlight = useRef(false);
+  // Detail panel (TASK 22); the table becomes a card list below md.
+  const [detail, setDetail] = useState<ManagedUser | null>(null);
+  const wide = useMediaQuery('(min-width: 768px)');
 
   useEffect(() => {
     const id = window.setTimeout(() => setDebouncedSearch(search.trim()), 300);
@@ -144,6 +150,7 @@ export const UsersPage: React.FC = () => {
   };
 
   const openEdit = (u: ManagedUser) => {
+    setDetail(null);
     setEditing(u);
     setForm({ fullName: u.fullName, email: u.email, phone: u.phone ?? '', role: u.role, password: '', confirm: '', reason: '' });
     setErrors({});
@@ -241,19 +248,43 @@ export const UsersPage: React.FC = () => {
 
   // ---------- Activate / deactivate ----------
   const confirmToggle = async () => {
-    if (!confirmTarget) return;
+    if (!confirmTarget || toggleInFlight.current) return;
+    toggleInFlight.current = true;
     setIsToggling(true);
     try {
       const updated = await userService.setActive(confirmTarget.id, !confirmTarget.isActive);
       setUsers(list => list.map(u => (u.id === updated.id ? updated : u)));
+      setDetail(d => (d && d.id === updated.id ? updated : d));
       toast('success', updated.isActive ? `Đã kích hoạt ${updated.email}` : `Đã vô hiệu hóa ${updated.email}`);
       setConfirmTarget(null);
     } catch (err) {
       toast('error', getErrorMessage(err, 'Không đổi được trạng thái tài khoản'));
     } finally {
+      toggleInFlight.current = false;
       setIsToggling(false);
     }
   };
+
+  const rowActions = (u: ManagedUser) => (
+    <div className="flex items-center justify-end gap-1">
+      <Button size="sm" variant="ghost" className="h-8 w-8 p-0" title="Chỉnh sửa" aria-label={`Chỉnh sửa ${u.email}`} onClick={(e) => { e.stopPropagation(); openEdit(u); }}>
+        <Edit2 className="w-3.5 h-3.5" aria-hidden="true" />
+      </Button>
+      <Button
+        size="sm"
+        variant="ghost"
+        className="h-8 w-8 p-0"
+        disabled={isSelf(u)}
+        title={isSelf(u) ? 'Không thể tự khóa tài khoản của mình' : u.isActive ? 'Vô hiệu hóa' : 'Kích hoạt'}
+        aria-label={`${u.isActive ? 'Vô hiệu hóa' : 'Kích hoạt'} ${u.email}`}
+        onClick={(e) => { e.stopPropagation(); setConfirmTarget(u); }}
+      >
+        {u.isActive
+          ? <UserX className="w-3.5 h-3.5 text-rose-600" aria-hidden="true" />
+          : <UserCheck className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />}
+      </Button>
+    </div>
+  );
 
   const field = (id: keyof FormState) => ({
     'aria-invalid': errors[id] ? true : undefined,
@@ -271,7 +302,7 @@ export const UsersPage: React.FC = () => {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold tracking-tight flex items-center gap-2">
+          <h1 className="text-2xl font-semibold tracking-tight flex items-center gap-2">
             <Shield className="w-5 h-5 text-primary" aria-hidden="true" />
             Tài khoản và phân quyền
           </h1>
@@ -320,6 +351,22 @@ export const UsersPage: React.FC = () => {
           title="Không có tài khoản phù hợp"
           description={debouncedSearch || roleFilter || statusFilter ? 'Thử bỏ bớt bộ lọc hoặc đổi từ khóa.' : 'Tạo tài khoản đầu tiên.'}
         />
+      ) : !wide ? (
+        <ul className="divide-y overflow-hidden rounded-xl border bg-card" aria-label={`Danh sách tài khoản, trang ${page + 1}`}>
+          {users.map(u => (
+            <li key={u.id} className="flex items-center gap-2 pr-2">
+              <button type="button" onClick={() => setDetail(u)} className="flex min-w-0 flex-1 items-start gap-3 px-4 py-3.5 text-left transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
+                <span className="min-w-0 flex-1 space-y-1">
+                  <span className="block font-medium text-foreground break-words">{u.fullName}{isSelf(u) && <span className="ml-1.5 text-xs font-normal text-muted-foreground">(bạn)</span>}</span>
+                  <span className="block text-xs text-muted-foreground break-all">{u.email}</span>
+                  <span className="flex flex-wrap gap-1.5 pt-0.5"><RoleBadge role={u.role} /><StatusBadge active={u.isActive} /></span>
+                </span>
+                <ChevronRight className="mt-1 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+              </button>
+              {rowActions(u)}
+            </li>
+          ))}
+        </ul>
       ) : (
         <Card>
           <CardContent className="p-0 overflow-x-auto">
@@ -336,10 +383,10 @@ export const UsersPage: React.FC = () => {
               </TableHeader>
               <TableBody>
                 {users.map(u => (
-                  <TableRow key={u.id}>
+                  <TableRow key={u.id} onClick={() => setDetail(u)} className="cursor-pointer">
                     <TableCell>
                       <p className="font-semibold text-foreground break-words">
-                        {u.fullName}
+                        <button type="button" onClick={(e) => { e.stopPropagation(); setDetail(u); }} className="rounded-sm text-left hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={`Xem chi tiết ${u.email}`}>{u.fullName}</button>
                         {isSelf(u) && <span className="ml-2 text-xs font-normal text-muted-foreground">(bạn)</span>}
                       </p>
                       <p className="text-xs text-muted-foreground break-all">{u.email}</p>
@@ -351,26 +398,7 @@ export const UsersPage: React.FC = () => {
                     </TableCell>
                     <TableCell><StatusBadge active={u.isActive} /></TableCell>
                     <TableCell className="text-xs text-muted-foreground">{formatDateTime(u.updatedAt)}</TableCell>
-                    <TableCell>
-                      <div className="flex items-center justify-end gap-1">
-                        <Button size="sm" variant="ghost" className="h-8 w-8 p-0" title="Chỉnh sửa" aria-label={`Chỉnh sửa ${u.email}`} onClick={() => openEdit(u)}>
-                          <Edit2 className="w-3.5 h-3.5" aria-hidden="true" />
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          className="h-8 w-8 p-0"
-                          disabled={isSelf(u)}
-                          title={isSelf(u) ? 'Không thể tự khóa tài khoản của mình' : u.isActive ? 'Vô hiệu hóa' : 'Kích hoạt'}
-                          aria-label={`${u.isActive ? 'Vô hiệu hóa' : 'Kích hoạt'} ${u.email}`}
-                          onClick={() => setConfirmTarget(u)}
-                        >
-                          {u.isActive
-                            ? <UserX className="w-3.5 h-3.5 text-rose-600" aria-hidden="true" />
-                            : <UserCheck className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />}
-                        </Button>
-                      </div>
-                    </TableCell>
+                    <TableCell>{rowActions(u)}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -451,16 +479,28 @@ export const UsersPage: React.FC = () => {
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle>Xác nhận đổi vai trò</DialogTitle>
+            <DialogDescription>Kiểm tra lại trước khi lưu. Thay đổi được ghi vào nhật ký kiểm toán.</DialogDescription>
           </DialogHeader>
           {editing && (
-            <div className="space-y-3 text-sm">
-              <p>
-                <span className="font-medium">{editing.email}</span>: {ROLE_LABELS[editing.role] ?? editing.role} → <span className="font-semibold">{ROLE_LABELS[form.role] ?? form.role}</span>
-              </p>
-              <ul className="list-disc pl-5 space-y-1 text-muted-foreground">
-                {roleChangeEffects(editing, form.role).map(effect => <li key={effect}>{effect}</li>)}
-              </ul>
-              <p className="text-xs text-muted-foreground">Lý do: {form.reason.trim()}</p>
+            <div className="space-y-4 text-sm">
+              <div className="rounded-lg border bg-muted/40 p-3">
+                <p className="font-medium text-foreground break-all">{editing.fullName} · {editing.email}</p>
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <span className="text-xs text-muted-foreground">Hiện tại</span><RoleBadge role={editing.role} />
+                  <ArrowRight className="h-4 w-4 text-muted-foreground" aria-label="chuyển sang" />
+                  <span className="text-xs text-muted-foreground">Mới</span><RoleBadge role={form.role} />
+                </div>
+              </div>
+              <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-amber-900 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
+                <p className="flex items-center gap-1.5 font-medium"><AlertTriangle className="h-4 w-4" aria-hidden="true" /> Ảnh hưởng</p>
+                <ul className="mt-1.5 list-disc space-y-1 pl-5">
+                  {roleChangeEffects(editing, form.role).map(effect => <li key={effect}>{effect}</li>)}
+                </ul>
+              </div>
+              <div>
+                <p className="text-xs font-medium text-muted-foreground">Lý do</p>
+                <p className="mt-0.5 whitespace-pre-line break-words">{form.reason.trim()}</p>
+              </div>
             </div>
           )}
           <DialogFooter>
@@ -470,7 +510,39 @@ export const UsersPage: React.FC = () => {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={Boolean(confirmTarget)} onOpenChange={open => { if (!open) setConfirmTarget(null); }}>
+      <Sheet open={Boolean(detail)} onOpenChange={open => { if (!open) setDetail(null); }}>
+        {detail && (
+          <SheetContent
+            header={<>
+              <SheetTitle className="break-words">{detail.fullName}</SheetTitle>
+              <SheetDescription className="break-all">{detail.email}</SheetDescription>
+            </>}
+            footer={
+              <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                {!isSelf(detail) && (
+                  <Button variant="outline" onClick={() => setConfirmTarget(detail)}>
+                    {detail.isActive ? 'Vô hiệu hóa' : 'Kích hoạt'}
+                  </Button>
+                )}
+                <Button onClick={() => openEdit(detail)} className="gap-1.5"><Edit2 className="h-4 w-4" aria-hidden="true" /> Chỉnh sửa</Button>
+              </div>
+            }
+          >
+            <dl className="grid grid-cols-[130px_minmax(0,1fr)] gap-x-4 gap-y-3 text-sm">
+              <dt className="text-muted-foreground">Vai trò</dt><dd><RoleBadge role={detail.role} /></dd>
+              <dt className="text-muted-foreground">Trạng thái</dt><dd><StatusBadge active={detail.isActive} /></dd>
+              <dt className="text-muted-foreground">Số điện thoại</dt><dd>{detail.phone ?? '—'}</dd>
+              <dt className="text-muted-foreground">Hồ sơ liên kết</dt>
+              <dd>{[detail.customerId && 'Khách hàng', detail.driverId && 'Tài xế'].filter(Boolean).join(', ') || 'Không có'}</dd>
+              <dt className="text-muted-foreground">Ngày tạo</dt><dd>{formatDateTime(detail.createdAt)}</dd>
+              <dt className="text-muted-foreground">Cập nhật</dt><dd>{formatDateTime(detail.updatedAt)}</dd>
+            </dl>
+            {isSelf(detail) && <p className="mt-5 rounded-lg bg-muted/50 p-3 text-sm text-muted-foreground">Đây là tài khoản của bạn: không thể tự đổi vai trò hoặc tự khóa.</p>}
+          </SheetContent>
+        )}
+      </Sheet>
+
+      <Dialog open={Boolean(confirmTarget)} onOpenChange={open => { if (!open && !isToggling) setConfirmTarget(null); }}>
         <DialogContent className="max-w-sm">
           <DialogHeader>
             <DialogTitle>{confirmTarget?.isActive ? 'Vô hiệu hóa tài khoản?' : 'Kích hoạt tài khoản?'}</DialogTitle>
@@ -486,6 +558,7 @@ export const UsersPage: React.FC = () => {
               variant={confirmTarget?.isActive ? 'destructive' : 'default'}
               onClick={() => void confirmToggle()}
               isLoading={isToggling}
+              disabled={isToggling}
             >
               {confirmTarget?.isActive ? 'Vô hiệu hóa' : 'Kích hoạt'}
             </Button>
