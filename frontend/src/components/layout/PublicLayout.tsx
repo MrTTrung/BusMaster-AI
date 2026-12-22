@@ -1,8 +1,9 @@
 import React from 'react';
 import { Link, Outlet, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { Bus, PhoneCall, MessageCircle, Search, ShieldCheck } from 'lucide-react';
+import { Bus, PhoneCall, MessageCircle, Search, ShieldCheck, UserRound } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/context/AuthContext';
+import { cn } from '@/lib/utils';
 
 export const PublicLayout: React.FC = () => {
   const navigate = useNavigate();
@@ -53,7 +54,7 @@ export const PublicLayout: React.FC = () => {
             </div>
           </Link>
 
-          <nav className="hidden md:flex items-center gap-6 text-sm font-medium">
+          <nav className="hidden lg:flex items-center gap-5 xl:gap-6 text-sm font-medium whitespace-nowrap">
             <NavLink
               to="/"
               className={({ isActive }) =>
@@ -88,30 +89,54 @@ export const PublicLayout: React.FC = () => {
                 Đơn của tôi
               </NavLink>
             )}
+            {/* Wide screens only; elsewhere it is reached from the profile page. */}
+            {isCustomer && (
+              <NavLink
+                to="/my-driver-application"
+                className={({ isActive }) =>
+                  cn('hidden xl:inline', isActive ? 'text-primary font-semibold' : 'text-muted-foreground hover:text-foreground')
+                }
+              >
+                Làm tài xế
+              </NavLink>
+            )}
           </nav>
 
           <div className="flex items-center gap-3">
-            <Button variant="outline" size="sm" onClick={() => navigate('/lookup')} className="hidden sm:inline-flex text-xs">
+            {/* Same target as the "Tra cứu đơn hàng" nav link; shown where the header has room. */}
+            <Button variant="outline" size="sm" onClick={() => navigate('/lookup')} className="hidden sm:inline-flex lg:hidden xl:inline-flex text-xs">
               <Search className="w-3.5 h-3.5 mr-1" />
               Tra cứu đơn
             </Button>
-            {/* Narrow screens have room for one action: a signed-in customer gets "Đơn của tôi". */}
-            <Button size="sm" onClick={() => navigate('/book')} className={isCustomer ? 'hidden sm:inline-flex text-xs font-semibold' : 'text-xs font-semibold'}>
+            {/* Narrow screens have room for one action: a signed-in user gets their account
+                actions ("Đơn của tôi" for a customer) instead of the booking button (TASK 21). */}
+            <Button size="sm" onClick={() => navigate('/book')} className={isAuthenticated ? 'hidden sm:inline-flex text-xs font-semibold' : 'text-xs font-semibold'}>
               Gửi yêu cầu đặt xe
             </Button>
             {isCustomer && (
-              <Button variant="outline" size="sm" onClick={() => navigate('/my-bookings')} className="md:hidden text-xs">
+              <Button variant="outline" size="sm" onClick={() => navigate('/my-bookings')} className="lg:hidden text-xs">
                 Đơn của tôi
               </Button>
             )}
             {isAuthenticated ? (
-              <Button variant="ghost" size="sm" onClick={() => void logout()} className="text-xs text-muted-foreground">
-                Đăng xuất
-              </Button>
+              <>
+                <Button variant="ghost" size="sm" onClick={() => navigate('/profile')} className="text-xs text-muted-foreground" aria-label="Tài khoản của tôi">
+                  <UserRound className="w-3.5 h-3.5 sm:mr-1" aria-hidden />
+                  <span className="hidden sm:inline">Tài khoản</span>
+                </Button>
+                <Button variant="ghost" size="sm" onClick={() => void logout()} className="text-xs text-muted-foreground">
+                  Đăng xuất
+                </Button>
+              </>
             ) : (
-              <Button variant="ghost" size="sm" onClick={() => navigate('/login')} className="text-xs text-muted-foreground">
-                Đăng nhập
-              </Button>
+              <>
+                <Button variant="ghost" size="sm" onClick={() => navigate('/login')} className="text-xs text-muted-foreground">
+                  Đăng nhập
+                </Button>
+                <Button variant="outline" size="sm" onClick={() => navigate('/register')} className="hidden sm:inline-flex text-xs">
+                  Đăng ký
+                </Button>
+              </>
             )}
           </div>
         </div>

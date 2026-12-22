@@ -2,6 +2,8 @@ import { apiClient } from '@/lib/api-client';
 import type { PaginatedResponse } from '@/types/api';
 
 // User management (TASK 19). ADMIN only; the backend enforces the role.
+// New accounts: ADMIN/STAFF/DRIVER (customers register themselves, TASK 21).
+// An existing account may be moved to any role, CUSTOMER included, with a reason.
 export const ASSIGNABLE_ROLES = ['ADMIN', 'STAFF', 'DRIVER'] as const;
 export const ALL_ROLES = ['ADMIN', 'STAFF', 'DRIVER', 'CUSTOMER'] as const;
 export type UserRole = (typeof ALL_ROLES)[number];
@@ -61,6 +63,8 @@ export interface UserUpdateInput {
   email?: string;
   phone?: string | null;
   role?: string;
+  // Required by the backend whenever `role` changes (TASK 21); kept in the audit log.
+  roleChangeReason?: string;
 }
 
 export const mapUser = (w: ManagedUserWire): ManagedUser => ({
@@ -82,6 +86,7 @@ export const mapUserUpdate = (input: UserUpdateInput): Record<string, unknown> =
   if (input.email !== undefined) wire.email = input.email.trim();
   if (input.phone !== undefined) wire.phone = input.phone?.trim() || null;
   if (input.role !== undefined) wire.role = input.role;
+  if (input.roleChangeReason !== undefined) wire.role_change_reason = input.roleChangeReason.trim();
   return wire;
 };
 

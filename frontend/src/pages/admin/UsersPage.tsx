@@ -1,9 +1,10 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Shield, Plus, Search, Edit2, UserX, UserCheck, Users } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
+import { Textarea } from '@/components/ui/textarea';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/table';
 import { TableSkeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -24,8 +25,10 @@ import {
 } from '@/services/users';
 
 // User management (TASK 19, D-14). ADMIN only: the route is guarded and the
-// backend returns 403 for any other role. CUSTOMER accounts are listed but not
-// created or re-roled here (customer registration is an open decision).
+// backend returns 403 for any other role. CUSTOMER accounts are not created
+// here (customers register themselves, TASK 21), but any other account's role
+// can be changed, CUSTOMER included, with a reason and a confirmation step.
+const MIN_REASON = 5;
 
 const PAGE_SIZE = 20;
 const MIN_PASSWORD = 8;
@@ -36,9 +39,21 @@ const isValidPhone = (value: string): boolean => {
   return /^0\d{9,10}$/.test(cleaned) || /^\+84\d{9,10}$/.test(cleaned);
 };
 
-type FormState = { fullName: string; email: string; phone: string; role: string; password: string; confirm: string };
+type FormState = { fullName: string; email: string; phone: string; role: string; password: string; confirm: string; reason: string };
 type FormErrors = Partial<Record<keyof FormState, string>>;
-const emptyForm: FormState = { fullName: '', email: '', phone: '', role: 'STAFF', password: '', confirm: '' };
+const emptyForm: FormState = { fullName: '', email: '', phone: '', role: 'STAFF', password: '', confirm: '', reason: '' };
+
+// What a role change does to linked profiles (backend rules, TASK 21).
+const roleChangeEffects = (u: ManagedUser, to: string): string[] => {
+  const effects: string[] = ['Quyền truy cập thay đổi ngay ở lần gọi tiếp theo của tài khoản.'];
+  if (u.role === 'DRIVER' && u.driverId) {
+    effects.push('Hồ sơ tài xế được giữ lại (lịch sử chuyến) và chuyển sang Ngưng hoạt động. Bị từ chối nếu tài xế còn chuyến chưa kết thúc.');
+  }
+  if (to === 'DRIVER' && u.driverId) effects.push('Hồ sơ tài xế cũ được kích hoạt lại.');
+  if (to === 'CUSTOMER' && !u.customerId) effects.push('Hồ sơ khách hàng được tạo từ họ tên, email, số điện thoại (bắt buộc có số điện thoại).');
+  if (u.role === 'CUSTOMER') effects.push('Hồ sơ khách hàng và lịch sử đặt xe được giữ nguyên; đơn đăng ký tài xế đang chờ (nếu có) bị hủy.');
+  return effects;
+};
 
 const ROLE_STYLES: Record<string, string> = {
   ADMIN: 'bg-violet-50 text-violet-700 border-violet-200 dark:bg-violet-950/40 dark:text-violet-300 dark:border-violet-900',
@@ -85,6 +100,8 @@ export const UsersPage: React.FC = () => {
   const [errors, setErrors] = useState<FormErrors>({});
   const [isSaving, setIsSaving] = useState(false);
 
+  const [roleConfirmOpen, setRoleConfirmOpen] = useState(false);
+  const saveInFlight = useRef(false);
   const [confirmTarget, setConfirmTarget] = useState<ManagedUser | null>(null);
   const [isToggling, setIsToggling] = useState(false);
 
@@ -128,7 +145,7 @@ export const UsersPage: React.FC = () => {
 
   const openEdit = (u: ManagedUser) => {
     setEditing(u);
-    setForm({ fullName: u.fullName, email: u.email, phone: u.phone ?? '', role: u.role, password: '', confirm: '' });
+    setForm({ fullName: u.fullName, email: u.email, phone: u.phone ?? '', role: u.role, password: '', confirm: '', reason: '' });
     setErrors({});
     setDialogOpen(true);
   };
@@ -141,8 +158,10 @@ export const UsersPage: React.FC = () => {
     if (!fullName || fullName.length > 255) e.fullName = 'Vui lòng nhập họ tên (tối đa 255 ký tự)';
     if (!email || !EMAIL_PATTERN.test(email)) e.email = 'Email không hợp lệ';
     if (phone && !isValidPhone(phone)) e.phone = 'Số điện thoại không hợp lệ (0xxxxxxxxx hoặc +84xxxxxxxxx)';
-    if (!editing || editing.role !== 'CUSTOMER') {
-      if (!(ASSIGNABLE_ROLES as readonly string[]).includes(form.role)) e.role = 'Vai trò không hợp lệ';
+    const allowedRoles: readonly string[] = editing ? ALL_ROLES : ASSIGNABLE_ROLES;
+    if (!allowedRoles.includes(form.role)) e.role = 'Vai trò không hợp lệ';
+    if (editing && form.role !== editing.role && form.reason.trim().length < MIN_REASON) {
+      e.reason = `Vui lòng ghi lý do đổi vai trò (tối thiểu ${MIN_REASON} ký tự)`;
     }
     if (!editing) {
       if (form.password.length < MIN_PASSWORD) e.password = `Mật khẩu tối thiểu ${MIN_PASSWORD} ký tự`;
@@ -170,12 +189,21 @@ export const UsersPage: React.FC = () => {
     if (fullName !== u.fullName) c.fullName = fullName;
     if (email.toLowerCase() !== u.email.toLowerCase()) c.email = email;
     if (phone !== u.phone) c.phone = phone;
-    if (u.role !== 'CUSTOMER' && form.role !== u.role) c.role = form.role;
+    if (form.role !== u.role) {
+      c.role = form.role;
+      c.roleChangeReason = form.reason;
+    }
     return c;
   };
 
-  const handleSave = async () => {
-    if (!validate()) return;
+  const handleSave = async (roleConfirmed = false) => {
+    if (saveInFlight.current || !validate()) return;
+    // A role change is confirmed in a second step that lists its effects.
+    if (editing && form.role !== editing.role && !roleConfirmed) {
+      setRoleConfirmOpen(true);
+      return;
+    }
+    saveInFlight.current = true;
     setIsSaving(true);
     try {
       if (editing) {
@@ -204,6 +232,9 @@ export const UsersPage: React.FC = () => {
       applyServerErrors(err);
       toast('error', getErrorMessage(err, 'Không lưu được tài khoản'));
     } finally {
+      // Back to the edit form on error; both close on success.
+      setRoleConfirmOpen(false);
+      saveInFlight.current = false;
       setIsSaving(false);
     }
   };
@@ -232,9 +263,9 @@ export const UsersPage: React.FC = () => {
   const FieldError: React.FC<{ id: keyof FormState }> = ({ id }) =>
     errors[id] ? <p id={`f-users-${id}-error`} className="text-xs text-rose-600 mt-1">{errors[id]}</p> : null;
 
-  const editingCustomer = editing?.role === 'CUSTOMER';
   const editingSelf = editing ? isSelf(editing) : false;
-  const roleLocked = editingCustomer || editingSelf || Boolean(editing?.driverId);
+  const roleLocked = editingSelf;
+  const roleChanging = Boolean(editing && form.role !== editing.role);
 
   return (
     <div className="space-y-6">
@@ -352,7 +383,7 @@ export const UsersPage: React.FC = () => {
         <Pagination page={page} pageSize={PAGE_SIZE} total={total} onPageChange={setPage} disabled={isLoading} itemLabel="tài khoản" />
       )}
 
-      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+      <Dialog open={dialogOpen && !roleConfirmOpen} onOpenChange={open => { if (!isSaving) setDialogOpen(open); }}>
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle>{editing ? 'Chỉnh sửa tài khoản' : 'Thêm tài khoản mới'}</DialogTitle>
@@ -377,20 +408,22 @@ export const UsersPage: React.FC = () => {
               <div>
                 <label htmlFor="f-users-role" className="block text-xs font-medium mb-1">Vai trò *</label>
                 <Select id="f-users-role" value={form.role} disabled={roleLocked} onChange={e => setForm(f => ({ ...f, role: e.target.value }))} {...field('role')}>
-                  {editingCustomer && <option value="CUSTOMER">{ROLE_LABELS.CUSTOMER}</option>}
-                  {ASSIGNABLE_ROLES.map(r => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
+                  {(editing ? ALL_ROLES : ASSIGNABLE_ROLES).map(r => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
                 </Select>
                 <FieldError id="role" />
               </div>
             </div>
             {editing && roleLocked && (
-              <p className="text-xs text-muted-foreground">
-                {editingSelf
-                  ? 'Bạn không thể tự đổi vai trò của chính mình.'
-                  : editingCustomer
-                    ? 'Chưa hỗ trợ đổi vai trò tài khoản khách hàng (chính sách đăng ký khách hàng chưa được quyết định).'
-                    : 'Tài khoản đang gắn với hồ sơ tài xế nên phải giữ vai trò Tài xế.'}
-              </p>
+              <p className="text-xs text-muted-foreground">Bạn không thể tự đổi vai trò của chính mình.</p>
+            )}
+            {roleChanging && (
+              <div>
+                <label htmlFor="f-users-reason" className="block text-xs font-medium mb-1">Lý do đổi vai trò *</label>
+                <Textarea id="f-users-reason" rows={2} maxLength={500} value={form.reason}
+                  onChange={e => { const v = e.target.value; setForm(f => ({ ...f, reason: v })); setErrors(x => ({ ...x, reason: undefined })); }}
+                  {...field('reason')} />
+                <FieldError id="reason" />
+              </div>
             )}
             {!editing && (
               <div className="grid grid-cols-2 gap-3">
@@ -409,7 +442,30 @@ export const UsersPage: React.FC = () => {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setDialogOpen(false)} disabled={isSaving}>Hủy</Button>
-            <Button onClick={() => void handleSave()} isLoading={isSaving}>{editing ? 'Lưu thay đổi' : 'Tạo tài khoản'}</Button>
+            <Button onClick={() => void handleSave()} isLoading={isSaving} disabled={isSaving}>{editing ? 'Lưu thay đổi' : 'Tạo tài khoản'}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={roleConfirmOpen} onOpenChange={open => { if (!open && !isSaving) setRoleConfirmOpen(false); }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Xác nhận đổi vai trò</DialogTitle>
+          </DialogHeader>
+          {editing && (
+            <div className="space-y-3 text-sm">
+              <p>
+                <span className="font-medium">{editing.email}</span>: {ROLE_LABELS[editing.role] ?? editing.role} → <span className="font-semibold">{ROLE_LABELS[form.role] ?? form.role}</span>
+              </p>
+              <ul className="list-disc pl-5 space-y-1 text-muted-foreground">
+                {roleChangeEffects(editing, form.role).map(effect => <li key={effect}>{effect}</li>)}
+              </ul>
+              <p className="text-xs text-muted-foreground">Lý do: {form.reason.trim()}</p>
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setRoleConfirmOpen(false)} disabled={isSaving}>Quay lại</Button>
+            <Button onClick={() => void handleSave(true)} isLoading={isSaving} disabled={isSaving}>Xác nhận đổi vai trò</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

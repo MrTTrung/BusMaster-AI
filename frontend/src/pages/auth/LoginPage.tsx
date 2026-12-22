@@ -32,7 +32,8 @@ const safeDestination = (role: string, redirect: string | null): string => {
   }
   if (normalized === 'DRIVER' && redirect.startsWith('/driver')) return redirect;
   // Customers return to the booking page or their own bookings (TASK 20).
-  if (normalized === 'CUSTOMER' && (redirect === '/book' || redirect === '/my-bookings' || redirect.startsWith('/my-bookings/'))) {
+  if (normalized === 'CUSTOMER' && (redirect === '/book' || redirect === '/my-bookings' || redirect.startsWith('/my-bookings/')
+    || redirect === '/profile' || redirect === '/driver-application' || redirect === '/my-driver-application')) {
     return redirect;
   }
   return home;
@@ -101,7 +102,7 @@ export const LoginPage: React.FC = () => {
           <div className="space-y-1 text-center md:text-left">
             <h1 className="text-2xl font-bold tracking-tight text-foreground">Đăng Nhập Hệ Thống</h1>
             <p className="text-xs text-muted-foreground">
-              Dành cho Quản trị viên, Nhân viên điều hành và Tài xế
+              Dành cho Khách hàng, Tài xế và Nhân viên nhà xe
             </p>
           </div>
 
@@ -153,7 +154,8 @@ export const LoginPage: React.FC = () => {
 
           <div className="pt-4 border-t text-center space-y-2">
             <p className="text-xs text-muted-foreground">
-              Khách hàng muốn đặt xe hoặc tra cứu đơn hàng?
+              Khách hàng chưa có tài khoản?{' '}
+              <a href="/register" className="font-semibold text-primary hover:underline">Đăng ký</a>
             </p>
             <div className="flex items-center justify-center gap-4 text-xs font-semibold text-primary">
               <a href="/" className="hover:underline">Về trang chủ</a>

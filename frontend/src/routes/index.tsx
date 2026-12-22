@@ -14,6 +14,10 @@ const HomePage = lazy(() => import('@/pages/public/HomePage').then(m => ({ defau
 const BookingRequestPage = lazy(() => import('@/pages/public/BookingRequestPage').then(m => ({ default: m.BookingRequestPage })));
 const BookingLookupPage = lazy(() => import('@/pages/public/BookingLookupPage').then(m => ({ default: m.BookingLookupPage })));
 const MyBookingsPage = lazy(() => import('@/pages/public/MyBookingsPage').then(m => ({ default: m.MyBookingsPage })));
+const ProfilePage = lazy(() => import('@/pages/public/ProfilePage').then(m => ({ default: m.ProfilePage })));
+const DriverApplicationPage = lazy(() => import('@/pages/public/DriverApplicationPages').then(m => ({ default: m.DriverApplicationPage })));
+const MyDriverApplicationPage = lazy(() => import('@/pages/public/DriverApplicationPages').then(m => ({ default: m.MyDriverApplicationPage })));
+const DriverApplicationsPage = lazy(() => import('@/pages/admin/DriverApplicationsPage').then(m => ({ default: m.DriverApplicationsPage })));
 const BookingAnalyticsPage = lazy(() => import('@/pages/admin/BookingAnalyticsPage').then(m => ({ default: m.BookingAnalyticsPage })));
 
 const DashboardPage = lazy(() => import('@/pages/admin/DashboardPage').then(m => ({ default: m.DashboardPage })));
@@ -32,6 +36,7 @@ const AIAssistantPage = lazy(() => import('@/pages/admin/AIAssistantPage').then(
 const DriverTripsPage = lazy(() => import('@/pages/driver/DriverTripsPage').then(m => ({ default: m.DriverTripsPage })));
 
 const LoginPage = lazy(() => import('@/pages/auth/LoginPage').then(m => ({ default: m.LoginPage })));
+const RegisterPage = lazy(() => import('@/pages/auth/RegisterPage').then(m => ({ default: m.RegisterPage })));
 
 // Shown inside the current layout while a page chunk downloads.
 const PageFallback = () => (
@@ -58,6 +63,10 @@ export const router = createBrowserRouter([
       // Customer booking tracking (TASK 20): the backend scopes data to the caller.
       { path: 'my-bookings', element: <ProtectedRoute allowedRoles={['CUSTOMER']}>{page(<MyBookingsPage />)}</ProtectedRoute> },
       { path: 'my-bookings/:bookingId', element: <ProtectedRoute allowedRoles={['CUSTOMER']}>{page(<MyBookingsPage />)}</ProtectedRoute> },
+      // Account and driver membership (TASK 21). The backend enforces every role.
+      { path: 'profile', element: <ProtectedRoute allowedRoles={['CUSTOMER', 'DRIVER', 'STAFF', 'ADMIN']}>{page(<ProfilePage />)}</ProtectedRoute> },
+      { path: 'driver-application', element: <ProtectedRoute allowedRoles={['CUSTOMER']}>{page(<DriverApplicationPage />)}</ProtectedRoute> },
+      { path: 'my-driver-application', element: <ProtectedRoute allowedRoles={['CUSTOMER', 'DRIVER']}>{page(<MyDriverApplicationPage />)}</ProtectedRoute> },
     ],
   },
 
@@ -88,6 +97,10 @@ export const router = createBrowserRouter([
         path: 'users',
         element: <ProtectedRoute allowedRoles={['ADMIN']}>{page(<UsersPage />)}</ProtectedRoute>,
       },
+      {
+        path: 'driver-applications',
+        element: <ProtectedRoute allowedRoles={['ADMIN']}>{page(<DriverApplicationsPage />)}</ProtectedRoute>,
+      },
     ],
   },
 
@@ -109,6 +122,10 @@ export const router = createBrowserRouter([
   {
     path: '/login',
     element: page(<LoginPage />),
+  },
+  {
+    path: '/register',
+    element: page(<RegisterPage />),
   },
 
   // 5. Fallback 404

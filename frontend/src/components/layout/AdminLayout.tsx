@@ -19,6 +19,7 @@ import {
   Sparkles,
   KeyRound,
   BarChart3,
+  IdCard,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { SimpleTooltip } from '@/components/ui/tooltip';
@@ -65,7 +66,10 @@ export const AdminLayout: React.FC = () => {
     { title: 'Sự cố & bảo dưỡng', href: '/admin/operations', icon: Shield },
     // ADMIN only (the backend refuses other roles; this only hides the link).
     ...(user?.role?.toUpperCase() === 'ADMIN'
-      ? [{ title: 'Tài khoản & phân quyền', href: '/admin/users', icon: KeyRound }]
+      ? [
+          { title: 'Tài khoản & phân quyền', href: '/admin/users', icon: KeyRound },
+          { title: 'Đơn đăng ký tài xế', href: '/admin/driver-applications', icon: IdCard },
+        ]
       : []),
   ];
 
