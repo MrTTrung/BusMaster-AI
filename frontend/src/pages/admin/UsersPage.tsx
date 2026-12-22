@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertTriangle, ArrowRight, ChevronRight, Shield, Plus, Search, Edit2, UserX, UserCheck, Users } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
+import { AlertTriangle, ArrowRight, ChevronRight, Plus, Search, Edit2, UserX, UserCheck, Users } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -300,20 +301,16 @@ export const UsersPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight flex items-center gap-2">
-            <Shield className="w-5 h-5 text-primary" aria-hidden="true" />
-            Tài khoản và phân quyền
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            Tạo tài khoản quản trị, điều hành, tài xế; gán vai trò và khóa/mở khóa tài khoản.
-          </p>
-        </div>
-        <Button onClick={openAdd} className="gap-2">
-          <Plus className="w-4 h-4" aria-hidden="true" /> Thêm tài khoản
-        </Button>
-      </div>
+      <PageHeader
+        title="Tài khoản và phân quyền"
+        breadcrumb={[{ label: 'Quản trị' }]}
+        description="Tạo tài khoản quản trị, điều hành, tài xế; gán vai trò và khóa/mở khóa tài khoản."
+        actions={
+          <Button size="sm" onClick={openAdd}>
+            <Plus className="mr-1.5 h-4 w-4" aria-hidden="true" /> Thêm tài khoản
+          </Button>
+        }
+      />
 
       <Card>
         <CardContent className="p-4 grid gap-3 sm:grid-cols-[1fr_180px_180px]">

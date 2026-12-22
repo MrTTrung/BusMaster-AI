@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { ChevronRight, IdCard, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -137,10 +138,11 @@ export const DriverApplicationsPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Đơn đăng ký tài xế</h1>
-        <p className="mt-1 text-sm text-muted-foreground">Duyệt đơn sẽ đổi vai trò tài khoản sang Tài xế và tạo hồ sơ tài xế chờ kích hoạt. Từ chối không đổi vai trò.</p>
-      </div>
+      <PageHeader
+        title="Đơn đăng ký tài xế"
+        breadcrumb={[{ label: 'Quản trị' }]}
+        description="Duyệt đơn sẽ đổi vai trò tài khoản sang Tài xế và tạo hồ sơ tài xế chờ kích hoạt. Từ chối không đổi vai trò."
+      />
 
       {/* Counts double as status filters. */}
       <div className="grid grid-cols-2 overflow-hidden rounded-xl border bg-card md:grid-cols-4" role="group" aria-label="Số đơn theo trạng thái">
