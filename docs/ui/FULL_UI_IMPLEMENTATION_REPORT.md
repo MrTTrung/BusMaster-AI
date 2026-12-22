@@ -94,6 +94,6 @@ All errors surface through `ErrorState`, `FormAlert` or a toast; none are swallo
 - No new dependency.
 
 ## 7. Known leftovers
-- `pages/admin/RoutesPage.tsx`, `ReportsPage.tsx` and `lib/mock-data.ts` contain mock data and fabricated figures. **They are not routed** (the router serves DeferredPage), so users never see them. Deleting them is a cleanup outside this task's file scope and is left for approval.
+- ~~Unrouted mock pages~~ `RoutesPage.tsx`, `ReportsPage.tsx` and `lib/mock-data.ts` were deleted in the post-redesign cleanup.
 - The AI draft card keeps a faint teal-to-white background gradient that marks AI content. It is not purple and not neon; review if even that is unwanted.
-- Backend drift (outside this task): the `AuditLog` model does not declare the 4 indexes created by migration D-16 (`alembic check` reports it). It is waiting for a decision.
+- ~~AuditLog index drift~~: the model now declares the four D-16 indexes (post-redesign cleanup).

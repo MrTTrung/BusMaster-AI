@@ -18,6 +18,7 @@
 | `PROPOSED – PENDING APPROVAL` | Direction was supplied but must not be implemented until explicitly approved. |
 | `OPEN – BUSINESS DECISION REQUIRED` | No decision may be inferred; owner input is required. |
 | `EXISTING IMPLEMENTATION – VERIFIED` | Read-only verified fact about the current code/schema/docs; not a business decision. |
+| `PENDING BUSINESS APPROVAL` | Added after the full UI redesign (§13). Nothing may be built or shown for the topic until the owner approves a rule. |
 
 A single topic can have an approved principle and open details. In that case both statuses are shown explicitly.
 
@@ -285,4 +286,21 @@ Source: the TASK 21 owner brief and the owner's answers of 2026-12-22. The left 
 | T21-O4 | Sessions after a password change or deactivation | `OPEN` | Deactivation takes effect on the next request (role and status are read from the database); a password change does not revoke tokens already issued (they expire normally) | Decide whether a password change must end other sessions (needs a token version or deny list) |
 | T21-O5 | Account enumeration at registration | Accepted risk, `OPEN` | Registration answers "e-mail/phone already used" (needed for a usable form); limited to 10 attempts per IP per hour (in memory) | Decide whether a generic message is preferred; a shared rate-limit store is needed for several server instances |
 | T21-O6 | Documents in the driver application | Not approved – not implemented | Licence number, class, expiry, experience and a note only; no upload, no third-party check | Decide whether licence images are needed and where they are stored |
-| T21-O7 | Migration on the development database | Pending owner action | Migration `c5e7a9d1f3b4` was applied and tested on the test database only; it stops (changes nothing) if two accounts share a phone | Apply to the development database when authorised (it currently has no duplicate phones) |
+| T21-O7 | Migration on the development database | Done 2026-12-22 (owner approval) | `b9e3f1a7c5d2` (D-16) and `c5e7a9d1f3b4` applied to `ai_smart_bus` after a verified backup; row counts and table checksums unchanged | None |
+
+---
+
+## 13. Post UI redesign addendum — decisions still pending (2026-12-22)
+
+Source: the full UI redesign (`docs/ui/FULL_UI_ACCEPTANCE_REPORT.md`) and the owner's cleanup brief of 2026-12-22. Every item below starts as `PENDING BUSINESS APPROVAL`. No formula, policy or contact detail is assumed here. The "Recommendation" column holds the safety principles from the owner's brief; it is not a decision on the rule itself.
+
+| ID | Topic | Related | Status | What exists now | Decision needed | Recommendation (owner brief) |
+| --- | --- | --- | --- | --- | --- | --- |
+| P-01 | Revenue calculation | D-06, D-11 | `PENDING BUSINESS APPROVAL` | No revenue figure anywhere. Analytics shows "Tổng giá chốt" (sum of confirmed prices, CANCELLED excluded), labelled "không phải doanh thu" | Which amount counts as revenue (confirmed price, payments received, net of refunds), and on which date (booking, departure, payment) | Do not compute or show revenue until a rule is approved |
+| P-02 | Ticket / booking pricing formula | D-06 | `PENDING BUSINESS APPROVAL` | Staff enter the final price by hand. Price rules are stored as opaque JSON and never applied | The formula and its inputs (seats, distance, duration, route, surcharges), rounding, and who may override | No automatic price until a formula is approved |
+| P-03 | Support phone and Zalo | — | `PENDING BUSINESS APPROVAL` | Contact buttons appear only when `VITE_SUPPORT_PHONE` / `VITE_SUPPORT_ZALO_URL` are set; today both are empty, so nothing is shown | The official phone number and Zalo link, and who maintains them | Never show placeholder or invented contact details |
+| P-04 | Guest booking lookup | D-03, D-04, D-05 | `PENDING BUSINESS APPROVAL` | `/lookup` explains that lookup without an account is not available and links to sign in or register | Whether guests may look up a booking, with which proof, and what they may see | Require identity verification (for example booking code plus phone, with rate limiting); return minimum data |
+| P-05 | Payment gateway | D-11 | `PENDING BUSINESS APPROVAL` | Staff record payments by hand; no gateway, nothing is marked paid automatically | Whether to use a gateway, which provider, and how results are reconciled | No online payment or automatic "paid" status until approved |
+| P-06 | Cancellation policy | D-10, D-11 | `PENDING BUSINESS APPROVAL` | Staff can cancel through the existing status flow; no deadline or fee rule | Deadlines, fees, who may cancel (customer, staff), and the effect on trips | AI never cancels a booking; no automatic fee |
+| P-07 | Refund policy | D-11 | `PENDING BUSINESS APPROVAL` | Refunds are requested and processed by staff with existing safeguards; no amount is computed | Eligibility, amount or percentage, timing, approval level | Do not compute refund amounts automatically until a rule is approved |
+| P-08 | Driver access to pickup points and route information | D-14 | `PENDING BUSINESS APPROVAL` | DRIVER sees assigned trips, stops entered by staff, and can report incidents. DRIVER cannot read bookings, so pickup address, departure time from the booking and customer contact are not shown | Which booking fields a driver may see for an assigned trip, and when access ends | Driver sees only trips assigned to them; show only the fields needed for the job; no access to other customers' data |

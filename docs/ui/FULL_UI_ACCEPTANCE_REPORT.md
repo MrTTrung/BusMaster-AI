@@ -37,8 +37,8 @@ Pages without an API were not faked: routes, reports, public trip search, online
 5. **Payment gateway.**
 6. **Cancellation and refund policy, and the duplicate-booking policy.**
 7. **DRIVER access to departure and route details.** This needs a backend scope decision.
-8. **Deleting unrouted mock pages** (`RoutesPage.tsx`, `ReportsPage.tsx`, `lib/mock-data.ts`).
-9. **Backend:** declare the 4 D-16 indexes on the `AuditLog` model to clear `alembic check` drift.
+8. ~~Deleting unrouted mock pages~~: done in the post-redesign cleanup (see `docs/POST_UI_TECHNICAL_CLEANUP_REPORT.md`).
+9. ~~AuditLog index drift~~: fixed in the post-redesign cleanup.
 
 ## 4. Reports
 - [FULL_UI_IMPLEMENTATION_REPORT.md](FULL_UI_IMPLEMENTATION_REPORT.md)
