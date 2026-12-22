@@ -1,7 +1,9 @@
+from datetime import date
 from typing import Optional
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
 from app.api.deps.auth import require_roles
@@ -15,7 +17,9 @@ from app.schemas.booking import (
     BookingStatusUpdate,
     BookingUpdate,
 )
+from app.schemas.booking_analytics import AnalyticsPeriod, BookingAnalyticsResponse, DateBasis
 from app.services.booking import booking_service
+from app.services.booking_analytics import booking_analytics
 
 router = APIRouter()
 
@@ -71,6 +75,25 @@ def get_bookings(
         skip=result["skip"],
         limit=result["limit"],
     )
+
+
+# Declared before "/{booking_id}" so the literal path is matched first.
+@router.get("/analytics", response_model=BookingAnalyticsResponse)
+def get_booking_analytics(
+    db: Session = Depends(get_db),
+    _: User = Depends(require_roles(*MANAGE_ROLES)),
+    date_from: Optional[date] = Query(None),
+    date_to: Optional[date] = Query(None),
+    basis: DateBasis = Query("created"),
+):
+    """Aggregated booking analytics for ADMIN/STAFF (TASK 20). Read-only."""
+    try:
+        period = AnalyticsPeriod(date_from=date_from, date_to=date_to, basis=basis)
+    except ValidationError as exc:
+        raise HTTPException(
+            status_code=422, detail=[{"loc": e["loc"], "msg": e["msg"]} for e in exc.errors()]
+        ) from exc
+    return booking_analytics(db, period)
 
 
 @router.get("/{booking_id}", response_model=BookingResponse)
