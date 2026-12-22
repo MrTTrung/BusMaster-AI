@@ -10,6 +10,12 @@ export default defineConfig({
       '@': path.resolve(__dirname, './src'),
     },
   },
+  // Pre-bundle dependencies used only by lazily loaded pages at dev-server start.
+  // Otherwise Vite discovers it on first navigation, re-optimises mid-session
+  // and the page can briefly load two React copies ("Invalid hook call").
+  optimizeDeps: {
+    include: ['motion/react', '@radix-ui/react-tabs'],
+  },
   server: {
     port: 3000,
     // Loopback only by default: the dev server must not be reachable from the

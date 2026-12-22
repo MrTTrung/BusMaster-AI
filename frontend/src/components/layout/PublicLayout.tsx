@@ -11,7 +11,8 @@ export const PublicLayout: React.FC = () => {
   const isCustomer = isAuthenticated && user?.role?.toUpperCase() === 'CUSTOMER';
   // On narrow screens the floating buttons covered the booking chat's send button
   // (TASK 21 BUG-03). The same hotline and Zalo links stay in the top bar.
-  const hideFloatingOnMobile = useLocation().pathname === '/book';
+  // TASK 22: the same applies to the account forms (profile, driver application).
+  const hideFloatingOnMobile = ['/book', '/profile', '/driver-application', '/my-driver-application'].includes(useLocation().pathname);
 
   return (
     <div className="min-h-screen flex flex-col bg-background text-foreground antialiased">
@@ -44,13 +45,14 @@ export const PublicLayout: React.FC = () => {
       {/* Main Navbar */}
       <header className="sticky top-0 z-30 border-b bg-background/95 backdrop-blur-md">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-          <Link to="/" className="flex items-center gap-3 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
+          <Link to="/" aria-label="AI Smart Bus – Trang chủ" className="flex items-center gap-3 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
             <div className="h-10 w-10 rounded-xl bg-primary flex items-center justify-center text-primary-foreground shadow-sm">
               <Bus className="h-6 w-6" />
             </div>
-            <div>
+            {/* Icon only on phones (the text wrapped into the top bar); tagline on wide screens. */}
+            <div className="hidden sm:block whitespace-nowrap">
               <span className="font-extrabold text-lg tracking-tight text-foreground">AI SMART BUS</span>
-              <span className="block text-[11px] text-muted-foreground font-medium">Đặt xe thông minh & Minh bạch giá</span>
+              <span className="hidden xl:block text-[11px] text-muted-foreground font-medium">Đặt xe thông minh & Minh bạch giá</span>
             </div>
           </Link>
 
@@ -104,7 +106,7 @@ export const PublicLayout: React.FC = () => {
 
           <div className="flex items-center gap-3">
             {/* Same target as the "Tra cứu đơn hàng" nav link; shown where the header has room. */}
-            <Button variant="outline" size="sm" onClick={() => navigate('/lookup')} className="hidden sm:inline-flex lg:hidden xl:inline-flex text-xs">
+            <Button variant="outline" size="sm" onClick={() => navigate('/lookup')} className="hidden sm:inline-flex lg:hidden 2xl:inline-flex text-xs">
               <Search className="w-3.5 h-3.5 mr-1" />
               Tra cứu đơn
             </Button>

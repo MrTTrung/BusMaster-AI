@@ -82,6 +82,17 @@ const config: Config = {
             text: '#334155',
           },
         },
+        // Mobility brand accents (TASK 22). Additive: the app-wide `primary`
+        // token is unchanged; these are used by the auth shell and account pages.
+        brand: {
+          navy: '#102A43',
+          'navy-soft': '#1B3A5C',
+          blue: '#2563EB',
+          sky: '#38BDF8',
+          teal: '#0D9488',
+          ink: '#172B4D',
+          mist: '#F8FAFC',
+        },
         ai: {
           DEFAULT: '#7C3AED',
           light: '#F5F3FF',

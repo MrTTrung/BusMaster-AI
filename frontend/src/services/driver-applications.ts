@@ -29,6 +29,7 @@ export interface DriverApplication {
   reviewedAt: string | null;
   driverId: string | null;
   createdAt: string;
+  updatedAt: string;
   // ADMIN view only.
   applicantEmail: string | null;
   applicantRole: string | null;
@@ -50,6 +51,7 @@ interface DriverApplicationWire {
   reviewed_at: string | null;
   driver_id: string | null;
   created_at: string;
+  updated_at: string;
   applicant_email?: string | null;
   applicant_role?: string | null;
   reviewer_name?: string | null;
@@ -70,6 +72,7 @@ const mapApplication = (w: DriverApplicationWire): DriverApplication => ({
   reviewedAt: w.reviewed_at ?? null,
   driverId: w.driver_id ?? null,
   createdAt: w.created_at,
+  updatedAt: w.updated_at,
   applicantEmail: w.applicant_email ?? null,
   applicantRole: w.applicant_role ?? null,
   reviewerName: w.reviewer_name ?? null,
