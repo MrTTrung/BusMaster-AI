@@ -34,3 +34,6 @@ Thumbs.db
 
 # TypeScript incremental build info
 *.tsbuildinfo
+
+# Runtime logs and process state of start.ps1 / stop.ps1
+logs/
