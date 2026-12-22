@@ -101,6 +101,8 @@ class DriverService:
 
         obj_data = driver_in.model_dump(exclude_unset=True, exclude={"phone"})
         obj_data = {field: value for field, value in obj_data.items() if value is not None}
+        if "status" in obj_data:
+            self._ensure_status_allowed(driver, obj_data["status"])
 
         if driver_in.phone is not None:
             driver.user.phone = driver_in.phone
@@ -127,10 +129,21 @@ class DriverService:
                 detail="Status must be at most 20 characters",
             )
 
+        self._ensure_status_allowed(driver, normalized)
         try:
             return driver_repo.update(db, driver, {"status": normalized})
         except IntegrityError as exc:
             raise self._integrity_error(exc) from exc
+
+    @staticmethod
+    def _ensure_status_allowed(driver: Driver, new_status: str) -> None:
+        """TASK 21: a profile kept after its account left the DRIVER role stays
+        inactive; it can be activated only once the account is DRIVER again."""
+        if new_status.strip().upper() == "ACTIVE" and (driver.user is None or driver.user.role != DRIVER_ROLE):
+            raise HTTPException(
+                status_code=http_status.HTTP_409_CONFLICT,
+                detail="Only a driver profile whose account has the DRIVER role can be ACTIVE",
+            )
 
     @staticmethod
     def _integrity_error(exc: IntegrityError) -> HTTPException:
@@ -139,6 +152,11 @@ class DriverService:
             return HTTPException(
                 status_code=http_status.HTTP_404_NOT_FOUND,
                 detail="User not found",
+            )
+        if "phone" in message:
+            return HTTPException(
+                status_code=http_status.HTTP_409_CONFLICT,
+                detail="Phone number already used by another account",
             )
         if "license_number" in message:
             return HTTPException(

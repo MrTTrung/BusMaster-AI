@@ -9,10 +9,13 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 from app.schemas.validators import normalize_phone
 
-# Roles an ADMIN may create or assign. CUSTOMER accounts are not provisioned
-# here: customer registration is still an OPEN decision (D-14).
+# Roles an ADMIN may create accounts with. CUSTOMER accounts come from public
+# registration (TASK 21, owner decision on D-14), not from this API.
 ASSIGNABLE_ROLES = ("ADMIN", "STAFF", "DRIVER")
 ALL_ROLES = ("ADMIN", "STAFF", "DRIVER", "CUSTOMER")
+# An ADMIN may change an existing account to any role, CUSTOMER included
+# (TASK 21, option B), with a recorded reason.
+ROLE_CHANGE_TARGETS = ALL_ROLES
 MIN_PASSWORD_LENGTH = 8
 BCRYPT_MAX_PASSWORD_BYTES = 72
 
@@ -26,17 +29,16 @@ def _normalize_name(value: Optional[str]) -> Optional[str]:
     return cleaned
 
 
-def _normalize_role(value: Optional[str]) -> Optional[str]:
+def _normalize_role(value: Optional[str], allowed: tuple[str, ...] = ASSIGNABLE_ROLES) -> Optional[str]:
     if value is None:
         return None
     role = value.strip().upper()
-    if role == "CUSTOMER":
+    if role == "CUSTOMER" and "CUSTOMER" not in allowed:
         raise ValueError(
-            "CUSTOMER accounts cannot be created or assigned here: "
-            "customer registration is not decided yet (D-14)"
+            "CUSTOMER accounts are created by public registration, not by an ADMIN"
         )
-    if role not in ASSIGNABLE_ROLES:
-        raise ValueError(f"Role must be one of {', '.join(ASSIGNABLE_ROLES)}")
+    if role not in allowed:
+        raise ValueError(f"Role must be one of {', '.join(allowed)}")
     return role
 
 
@@ -90,6 +92,8 @@ class UserUpdate(BaseModel):
     email: Optional[EmailStr] = None
     phone: Optional[str] = Field(default=None, max_length=20)
     role: Optional[str] = None
+    # Required when ``role`` changes (TASK 21): stored in the audit log.
+    role_change_reason: Optional[str] = Field(default=None, max_length=500)
 
     @field_validator("full_name")
     @classmethod
@@ -99,7 +103,15 @@ class UserUpdate(BaseModel):
     @field_validator("role")
     @classmethod
     def clean_role(cls, value):
-        return _normalize_role(value)
+        return _normalize_role(value, ROLE_CHANGE_TARGETS)
+
+    @field_validator("role_change_reason")
+    @classmethod
+    def clean_reason(cls, value):
+        if value is None:
+            return None
+        cleaned = " ".join(value.split())
+        return cleaned or None
 
     @field_validator("email")
     @classmethod

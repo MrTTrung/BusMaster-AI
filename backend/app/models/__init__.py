@@ -12,6 +12,7 @@ from app.models.trip_stop import TripStop
 from app.models.incident import Incident
 from app.models.maintenance import Maintenance
 from app.models.audit_log import AuditLog
+from app.models.driver_application import DriverApplication
 
 __all__ = [
     "User",
@@ -28,4 +29,5 @@ __all__ = [
     "Incident",
     "Maintenance",
     "AuditLog",
+    "DriverApplication",
 ]

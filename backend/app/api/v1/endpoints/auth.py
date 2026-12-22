@@ -1,5 +1,8 @@
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy.orm import Session
+
+from app.schemas.account import ChangePasswordRequest, RegisterRequest
+from app.services.account import account_service, register_limiter
 
 from app.api.deps.auth import get_current_user
 from app.api.deps.db import get_db
@@ -59,3 +62,31 @@ def _audit_login(db: Session, action: str, email: str) -> None:
 @router.get("/me/", response_model=UserResponse, include_in_schema=False)
 def read_current_user(current_user: User = Depends(get_current_user)):
     return UserResponse.model_validate(current_user)
+
+
+@router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
+def register(register_in: RegisterRequest, request: Request, db: Session = Depends(get_db)):
+    """Public sign-up (TASK 21). The account is always a CUSTOMER; a request
+    that carries ``role`` or any other unknown field is refused (422)."""
+    ip = request.client.host if request.client else "unknown"
+    retry_after = register_limiter.blocked_for(ip, "")
+    if retry_after is not None:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Bạn đã đăng ký quá nhiều lần. Vui lòng thử lại sau.",
+            headers={"Retry-After": str(retry_after)},
+        )
+    register_limiter.record_failure(ip, "")
+    user = account_service.register(db, register_in)
+    return UserResponse.model_validate(user)
+
+
+@router.post("/change-password", status_code=status.HTTP_204_NO_CONTENT)
+def change_password(
+    data: ChangePasswordRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> Response:
+    """Any signed-in account; the current password is required."""
+    account_service.change_password(db, current_user, data)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

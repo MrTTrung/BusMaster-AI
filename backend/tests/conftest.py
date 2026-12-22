@@ -154,7 +154,10 @@ def pytest_sessionfinish(session, exitstatus):
 def _reset_login_limiter():
     """Failed-login counters are process-wide; isolate every test from the others."""
     from app.core.rate_limit import login_limiter
+    from app.services.account import register_limiter
 
     login_limiter.clear()
+    register_limiter.clear()
     yield
     login_limiter.clear()
+    register_limiter.clear()

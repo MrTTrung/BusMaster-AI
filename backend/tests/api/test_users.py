@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from app.core.security import create_access_token, hash_password, verify_password
 from app.db.session import SessionLocal
 from app.main import app
+from app.models.customer import Customer
 from app.models.driver import Driver
 from app.models.user import User
 
@@ -57,12 +58,13 @@ def make_user(db: Session):
     yield _make
 
     db.rollback()
-    db.query(Driver).filter(Driver.user_id.in_(created)).delete(synchronize_session=False)
-    db.query(User).filter(User.id.in_(created)).delete(synchronize_session=False)
     # Users created through the API carry the pytest domain.
     api_ids = [r[0] for r in db.query(User.id).filter(User.email.like(f"%@{DOMAIN}")).all()]
-    db.query(Driver).filter(Driver.user_id.in_(api_ids)).delete(synchronize_session=False)
-    db.query(User).filter(User.id.in_(api_ids)).delete(synchronize_session=False)
+    ids = list(set(created) | set(api_ids))
+    db.query(Driver).filter(Driver.user_id.in_(ids)).delete(synchronize_session=False)
+    # A role change to CUSTOMER creates a Customer profile (TASK 21).
+    db.query(Customer).filter(Customer.user_id.in_(ids)).delete(synchronize_session=False)
+    db.query(User).filter(User.id.in_(ids)).delete(synchronize_session=False)
     db.commit()
 
 
@@ -71,7 +73,8 @@ def _payload(**overrides) -> dict:
     data = {
         "full_name": f"New Staff {token}",
         "email": f"New.{token}@{DOMAIN.upper()}",
-        "phone": "0912345678",
+        # Account phones are unique (TASK 21): one per generated account.
+        "phone": f"09{uuid.uuid4().int % 10**8:08d}",
         "role": "STAFF",
         "password": PASSWORD,
     }
@@ -197,10 +200,16 @@ def test_role_changes_and_guards(make_user, db):
     headers = _headers(admin)
 
     staff = make_user("STAFF")
-    promoted = client.put(f"{BASE}/{staff.id}", json={"role": "DRIVER"}, headers=headers)
+    # TASK 21: a role change needs a reason.
+    no_reason = client.put(f"{BASE}/{staff.id}", json={"role": "DRIVER"}, headers=headers)
+    assert no_reason.status_code == 422, no_reason.text
+    promoted = client.put(
+        f"{BASE}/{staff.id}", json={"role": "DRIVER", "role_change_reason": "Chuyển sang lái xe"}, headers=headers
+    )
     assert promoted.status_code == 200 and promoted.json()["role"] == "DRIVER"
 
-    # A DRIVER with a driver profile must stay DRIVER (approved rule).
+    # TASK 21 (owner decision): a DRIVER with a profile and no unfinished trip
+    # may leave the role; the profile is kept and set INACTIVE.
     driver_user = make_user("DRIVER")
     profile = client.post(
         "/api/v1/drivers",
@@ -213,15 +222,18 @@ def test_role_changes_and_guards(make_user, db):
         headers=headers,
     )
     assert profile.status_code == 201, profile.text
-    blocked = client.put(f"{BASE}/{driver_user.id}", json={"role": "STAFF"}, headers=headers)
-    assert blocked.status_code == 409, blocked.text
+    moved = client.put(
+        f"{BASE}/{driver_user.id}", json={"role": "STAFF", "role_change_reason": "Chuyển sang điều phối"}, headers=headers
+    )
+    assert moved.status_code == 200, moved.text
     assert client.get(f"{BASE}/{driver_user.id}", headers=headers).json()["driver_id"] == profile.json()["id"]
+    kept = db.get(Driver, uuid.UUID(profile.json()["id"]))
+    db.refresh(kept)
+    assert kept.status == "INACTIVE"
 
-    customer = make_user("CUSTOMER")
-    assert client.put(f"{BASE}/{customer.id}", json={"role": "STAFF"}, headers=headers).status_code == 422
-    assert client.put(f"{BASE}/{staff.id}", json={"role": "CUSTOMER"}, headers=headers).status_code == 422
-
-    own = client.put(f"{BASE}/{admin.id}", json={"role": "STAFF"}, headers=headers)
+    own = client.put(
+        f"{BASE}/{admin.id}", json={"role": "STAFF", "role_change_reason": "Tự hạ quyền"}, headers=headers
+    )
     assert own.status_code == 409, own.text
     db.refresh(admin)
     assert admin.role == "ADMIN"
@@ -232,10 +244,11 @@ def test_promoted_role_takes_effect_immediately(make_user):
     staff = make_user("STAFF")
     staff_headers = _headers(staff)
     assert client.get(BASE, headers=staff_headers).status_code == 403
-    client.put(f"{BASE}/{staff.id}", json={"role": "ADMIN"}, headers=_headers(admin))
+    reason = {"role_change_reason": "Kiểm thử đổi vai trò"}
+    client.put(f"{BASE}/{staff.id}", json={"role": "ADMIN", **reason}, headers=_headers(admin))
     # The role is re-read from the database; the old token now carries ADMIN rights.
     assert client.get(BASE, headers=staff_headers).status_code == 200
-    client.put(f"{BASE}/{staff.id}", json={"role": "STAFF"}, headers=_headers(admin))
+    client.put(f"{BASE}/{staff.id}", json={"role": "STAFF", **reason}, headers=_headers(admin))
     assert client.get(BASE, headers=staff_headers).status_code == 403
 
 

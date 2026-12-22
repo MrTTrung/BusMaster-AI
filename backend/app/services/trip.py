@@ -256,11 +256,20 @@ class TripService:
                 status_code=http_status.HTTP_404_NOT_FOUND,
                 detail="Vehicle not found",
             )
-        if driver_id is not None and not trip_repo.get_driver(db, driver_id):
-            raise HTTPException(
-                status_code=http_status.HTTP_404_NOT_FOUND,
-                detail="Driver not found",
-            )
+        if driver_id is not None:
+            driver = trip_repo.get_driver(db, driver_id)
+            if not driver:
+                raise HTTPException(
+                    status_code=http_status.HTTP_404_NOT_FOUND,
+                    detail="Driver not found",
+                )
+            # TASK 21: a driver profile whose account is no longer DRIVER (role
+            # changed by an ADMIN, profile kept for history) cannot be assigned.
+            if driver.user is None or (driver.user.role or "").upper() != DRIVER_ROLE:
+                raise HTTPException(
+                    status_code=http_status.HTTP_409_CONFLICT,
+                    detail="This driver profile belongs to an account that is no longer a DRIVER",
+                )
 
     @staticmethod
     def _validate_updated_times(trip: Trip, changes: dict) -> None:

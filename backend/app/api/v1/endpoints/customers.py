@@ -13,6 +13,8 @@ from app.schemas.customer import (
     CustomerResponse,
     CustomerUpdate,
 )
+from app.schemas.account import MyProfileResponse, MyProfileUpdate
+from app.services.account import account_service
 from app.services.customer import customer_service
 
 router = APIRouter()
@@ -37,6 +39,25 @@ def get_customers(
         skip=result["skip"],
         limit=result["limit"],
     )
+
+
+# Own profile (TASK 21). Declared before /{customer_id}. The account is read
+# from the token only, so no id in the request can point at someone else.
+@router.get("/me", response_model=MyProfileResponse)
+def read_my_profile(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles("CUSTOMER")),
+):
+    return account_service.profile(db, current_user)
+
+
+@router.patch("/me", response_model=MyProfileResponse)
+def update_my_profile(
+    profile_in: MyProfileUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles("CUSTOMER")),
+):
+    return account_service.update_profile(db, current_user, profile_in)
 
 
 @router.get("/{customer_id}", response_model=CustomerResponse)

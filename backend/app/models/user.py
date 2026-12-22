@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime
-from sqlalchemy import Boolean, String, DateTime, Enum, text
+from sqlalchemy import Boolean, String, DateTime, Enum, Index, func, text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -9,6 +9,16 @@ from app.db.base import Base
 
 class User(Base):
     __tablename__ = "users"
+    __table_args__ = (
+        # TASK 21: one account per phone number, compared in canonical form
+        # (+84... equals 0...). Accounts without a phone are allowed.
+        Index(
+            "uq_users_phone_canonical",
+            func.regexp_replace(text("phone"), "^\\+84", "0"),
+            unique=True,
+            postgresql_where=text("phone IS NOT NULL"),
+        ),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), primary_key=True, default=uuid.uuid4

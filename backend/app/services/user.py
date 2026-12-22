@@ -3,12 +3,18 @@
 Only ADMIN reaches these operations (enforced by the router). Guards that
 prevent privilege escalation or locking the system out:
 
-- CUSTOMER is never created or assigned here, and a CUSTOMER account's role
-  is not changed (customer registration is an OPEN decision, D-14).
+- CUSTOMER accounts are not created here (public registration, TASK 21), but
+  an ADMIN may change any other account's role, CUSTOMER included, with a
+  reason that goes to the audit log (TASK 21, option B).
 - An admin cannot change their own role or deactivate themselves.
 - The last active ADMIN cannot be demoted or deactivated.
-- A user linked to a Driver profile must keep the DRIVER role (approved
-  TASK 19 rule: only DRIVER accounts own driver profiles).
+- Driver profiles are never deleted (trip history). Leaving DRIVER is refused
+  while the driver has unfinished trips; otherwise the profile is set
+  INACTIVE. Returning to DRIVER reactivates it (owner decision 2026-12-22).
+  Only a DRIVER account can hold an ACTIVE profile (services/driver.py).
+- Becoming CUSTOMER creates a Customer profile when there is none; an
+  account that leaves CUSTOMER keeps its Customer profile and bookings, and
+  its PENDING driver application is cancelled.
 
 Every write first takes one transaction-level advisory lock, then the target
 user's row lock, then (when admins are affected) the active-admin rows. The
@@ -27,6 +33,8 @@ from sqlalchemy.orm import Session
 from app.core.security import hash_password
 from app.models.customer import Customer
 from app.models.driver import Driver
+from app.models.driver_application import DriverApplication
+from app.models.trip import Trip
 from app.models.user import User
 from app.schemas.user import UserAdminResponse, UserCreate, UserUpdate
 from app.services import audit
@@ -38,6 +46,8 @@ DRIVER = "DRIVER"
 CUSTOMER = "CUSTOMER"
 NOT_NULL_FIELDS = ("full_name", "email", "role")
 USER_WRITE_LOCK = "users:write"
+FINISHED_TRIP_STATUSES = ("COMPLETED", "CANCELLED")
+MIN_REASON_LENGTH = 5
 
 
 def _conflict(detail: str) -> HTTPException:
@@ -124,6 +134,7 @@ class UserService:
 
     def update(self, db: Session, user_id: UUID, user_in: UserUpdate, actor: User) -> User:
         data = user_in.model_dump(exclude_unset=True)
+        reason = data.pop("role_change_reason", None)
         for field in NOT_NULL_FIELDS:
             if field in data and data[field] is None:
                 raise _unprocessable(f"{field} cannot be null")
@@ -132,17 +143,27 @@ class UserService:
         self._ensure_actor_still_admin(db, actor)
         user = self._lock_user(db, user_id)
         new_role = data.get("role")
-        if new_role is not None and new_role != user.role:
+        role_changes = new_role is not None and new_role != user.role
+        if role_changes:
+            if not reason or len(reason) < MIN_REASON_LENGTH:
+                db.rollback()
+                raise _unprocessable(
+                    f"role_change_reason (at least {MIN_REASON_LENGTH} characters) is required to change a role"
+                )
             self._check_role_change(db, user, new_role, actor)
         if "email" in data and data["email"].lower() != user.email.lower():
             self._ensure_email_free(db, data["email"], exclude_id=user.id)
 
         before = audit.snapshot(user, data.keys())
+        if role_changes:
+            self._apply_role_side_effects(db, user, new_role, actor, reason, data)
         for field, value in data.items():
             setattr(user, field, value)
+        extra = {"reason": reason} if role_changes else {}
         audit.stage(
-            db, actor, "user.role_change" if "role" in data and before.get("role") != data["role"] else "user.update",
+            db, actor, "user.role_change" if role_changes else "user.update",
             target=user, before=before, after=lambda u, keys=tuple(data.keys()): audit.snapshot(u, keys),
+            **extra,
         )
         user.updated_at = func.now()
         return self._commit(db, user)
@@ -170,19 +191,62 @@ class UserService:
         if user.id == actor.id:
             db.rollback()
             raise _conflict("You cannot change your own role")
-        if user.role == CUSTOMER:
-            db.rollback()
-            raise _unprocessable(
-                "The role of a CUSTOMER account cannot be changed: customer "
-                "account policy is not decided yet (D-14)"
+        driver_id = db.query(Driver.id).filter(Driver.user_id == user.id).scalar()
+        if user.role == DRIVER and new_role != DRIVER and driver_id is not None:
+            unfinished = (
+                db.query(func.count(Trip.id))
+                .filter(Trip.driver_id == driver_id, func.upper(Trip.status).notin_(FINISHED_TRIP_STATUSES))
+                .scalar()
             )
-        if new_role != DRIVER and db.query(Driver.id).filter(Driver.user_id == user.id).first():
-            db.rollback()
-            raise _conflict(
-                "This user is linked to a driver profile and must keep the DRIVER role"
-            )
+            if unfinished:
+                db.rollback()
+                raise _conflict(
+                    f"This driver still has {unfinished} unfinished trip(s); reassign or complete them first"
+                )
         if user.role == ADMIN and user.is_active:
             self._ensure_other_active_admin(db, user)
+
+    def _apply_role_side_effects(
+        self, db: Session, user: User, new_role: str, actor: User, reason: str, data: dict
+    ) -> None:
+        """Keep Driver/Customer profiles consistent with the new role (same transaction)."""
+        driver = db.query(Driver).filter(Driver.user_id == user.id).with_for_update().first()
+        if driver is not None:
+            target_status = "ACTIVE" if new_role == DRIVER else "INACTIVE"
+            if (driver.status or "").upper() != target_status:
+                audit.stage(db, actor, "driver.status_change", target=driver,
+                            before={"status": driver.status}, after={"status": target_status},
+                            reason=f"Account role changed to {new_role}")
+                driver.status = target_status
+                driver.updated_at = func.now()
+        if new_role == CUSTOMER and not db.query(Customer.id).filter(Customer.user_id == user.id).first():
+            phone = data.get("phone", user.phone)
+            if not phone:
+                db.rollback()
+                raise _unprocessable("A phone number is required to create the customer profile")
+            customer = Customer(
+                user_id=user.id, full_name=data.get("full_name", user.full_name),
+                phone=phone, email=data.get("email", user.email),
+            )
+            db.add(customer)
+            audit.stage(db, actor, "customer.create", new_of=Customer,
+                        after={"user_id": str(user.id)}, reason="Account role changed to CUSTOMER")
+        if user.role == CUSTOMER:
+            pending = (
+                db.query(DriverApplication)
+                .filter(DriverApplication.user_id == user.id, DriverApplication.status == "PENDING")
+                .with_for_update()
+                .all()
+            )
+            for application in pending:
+                audit.stage(db, actor, "driver_application.cancel", target=application,
+                            before={"status": "PENDING"}, after={"status": "CANCELLED"},
+                            reason=f"Account role changed to {new_role}")
+                application.status = "CANCELLED"
+                application.decision_reason = f"Vai trò tài khoản đã được ADMIN đổi sang {new_role}"
+                application.reviewed_by = actor.id
+                application.reviewed_at = func.now()
+                application.updated_at = func.now()
 
     def _ensure_other_active_admin(self, db: Session, user: User) -> None:
         active_admin_ids = [
@@ -235,7 +299,10 @@ class UserService:
             db.commit()
         except IntegrityError as exc:
             db.rollback()
-            if "email" in str(exc.orig).lower():
+            message = str(exc.orig).lower()
+            if "phone" in message:
+                raise _conflict("Phone number already used by another account") from exc
+            if "email" in message:
                 raise _conflict("Email already exists") from exc
             raise
         db.refresh(user)

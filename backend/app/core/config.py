@@ -56,6 +56,11 @@ class Settings(BaseSettings):
     # AI cost/abuse controls (TASK 20). Every request to an endpoint that may
     # call the LLM counts, per authenticated user, in a sliding window.
     # 0 disables the limit. These are security settings, not business rules.
+    # Public registration throttling per client IP (TASK 21; security setting,
+    # not a business rule). 0 disables the limit.
+    REGISTER_MAX_PER_IP: int = 10
+    REGISTER_WINDOW_SECONDS: int = 3600
+
     AI_MAX_REQUESTS_PER_USER: int = 30
     AI_RATE_LIMIT_WINDOW_SECONDS: int = 600
 
