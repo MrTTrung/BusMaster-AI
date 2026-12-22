@@ -4,7 +4,6 @@ import {
   CheckCircle2, Wrench, XCircle, Info, PowerOff, RefreshCw
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { CardGridSkeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -12,7 +11,11 @@ import { ErrorState } from '@/components/ui/error-state';
 import { Pagination } from '@/components/ui/pagination';
 import { useToast } from '@/components/ui/toast';
 import { VehicleStatusBadge } from '@/components/domain/vehicle-status-badge';
-import { StatCard } from '@/components/domain/stat-card';
+import { KpiStrip } from '@/components/domain/kpi-strip';
+import { PageHeader } from '@/components/layout/PageHeader';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { SimpleTooltip } from '@/components/ui/tooltip';
+import { useMediaQuery } from '@/lib/use-media-query';
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter
 } from '@/components/ui/dialog';
@@ -73,6 +76,8 @@ export const VehiclesPage: React.FC = () => {
   const [isSaving, setIsSaving] = useState(false);
   const { toast } = useToast();
   const [deactivateConfirm, setDeactivateConfirm] = useState<Vehicle | null>(null);
+  // A table scans better on wide screens; cards below 1440px (the action column needs the room).
+  const isWide = useMediaQuery('(min-width: 1440px)');
 
   // Wait for the user to stop typing before asking the API.
   useEffect(() => {
@@ -136,7 +141,6 @@ export const VehiclesPage: React.FC = () => {
   }, [vehicles, capacityFilter]);
 
   const showAlert = (type: 'success' | 'error', msg: string) => toast(type, msg);
-  const kpiValue = (count: number | null) => (count === null ? '—' : `${count} xe`);
   const numberOrDash = (value: number | null, unit: string) =>
     value === null ? '—' : `${value.toLocaleString('vi-VN')}${unit}`;
   const optionalNumber = (value: string) => (value.trim() ? Number(value) : null);
@@ -276,175 +280,183 @@ export const VehiclesPage: React.FC = () => {
     return <CheckCircle2 aria-hidden="true" className="w-3 h-3 text-emerald-600 inline mr-1" />;
   };
 
+  const rowActions = (v: Vehicle, compact = false) => (
+    <div className={cn('flex items-center gap-1.5', compact ? 'justify-end' : 'w-full')}>
+      <Button size="sm" variant="outline" className={cn('h-8 gap-1 whitespace-nowrap text-xs', !compact && 'flex-1')}
+        aria-label={`Xem chi tiết xe ${v.licensePlate}`}
+        onClick={() => { setSelectedVehicle(v); setDetailOpen(true); }}>
+        <Eye className="h-3.5 w-3.5" aria-hidden="true" /> {compact ? <span className="sr-only 2xl:not-sr-only">Chi tiết</span> : 'Chi tiết'}
+      </Button>
+      <Button size="sm" variant="outline" className="h-8 gap-1 text-xs" aria-label={`Sửa xe ${v.licensePlate}`} onClick={() => openEdit(v)}>
+        <Edit2 className="h-3.5 w-3.5" aria-hidden="true" /> {compact ? null : 'Sửa'}
+      </Button>
+      <SimpleTooltip label={v.status === 'INACTIVE' ? 'Kích hoạt lại' : 'Ngừng hoạt động'}>
+        <Button
+          size="sm"
+          variant="outline"
+          className={cn('h-8 w-8 p-0', v.status !== 'INACTIVE' && 'text-rose-700 hover:bg-rose-50 hover:text-rose-800 dark:text-rose-300')}
+          aria-label={`${v.status === 'INACTIVE' ? 'Kích hoạt lại' : 'Ngừng hoạt động'} xe ${v.licensePlate}`}
+          onClick={() => setDeactivateConfirm(v)}
+        >
+          <PowerOff className="h-3.5 w-3.5" aria-hidden="true" />
+        </Button>
+      </SimpleTooltip>
+    </div>
+  );
+
+  const statusSwitch = (v: Vehicle) => (
+    <Select
+      aria-label={`Đổi trạng thái xe ${v.licensePlate}`}
+      value=""
+      onChange={(e) => { if (e.target.value) void handleStatusChange(v.id, e.target.value as VehicleStatus); }}
+      className="h-8 w-auto min-w-[9rem] text-xs"
+    >
+      <option value="">Đổi trạng thái…</option>
+      {(['AVAILABLE', 'MAINTENANCE', 'INACTIVE'] as VehicleStatus[]).filter((s) => s !== v.status).map((s) => (
+        <option key={s} value={s}>{VEHICLE_STATUS_LABELS[s]}</option>
+      ))}
+    </Select>
+  );
+
+  const expiryCell = (date: string | null) => (
+    <span className={cn('inline-flex items-center whitespace-nowrap', expiryClass(date))}>
+      {expiryIcon(date)}{formatDate(date)}
+    </span>
+  );
+
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-bold tracking-tight flex items-center gap-2">
-            <Bus className="w-5 h-5 text-primary" /> Quản lý đội xe
-          </h1>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            Danh sách, thêm, sửa và đổi trạng thái xe
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" onClick={refreshAll} disabled={isLoading} className="gap-1.5 h-9 text-xs">
-            <RefreshCw className={cn('w-3.5 h-3.5', isLoading && 'animate-spin')} />
-            Làm mới
-          </Button>
-          <Button onClick={openAdd} className="gap-2 shrink-0 h-9">
-            <Plus className="w-4 h-4" /> Thêm xe mới
-          </Button>
-        </div>
-      </div>
+      <PageHeader
+        title="Quản lý đội xe"
+        breadcrumb={[{ label: 'Tài nguyên' }]}
+        description="Danh sách xe, thông số, hạn giấy tờ và trạng thái vận hành."
+        actions={
+          <>
+            <Button variant="outline" size="sm" onClick={refreshAll} disabled={isLoading}>
+              <RefreshCw className={cn('mr-1.5 h-4 w-4', isLoading && 'animate-spin')} aria-hidden="true" /> Làm mới
+            </Button>
+            <Button size="sm" onClick={openAdd}>
+              <Plus className="mr-1.5 h-4 w-4" aria-hidden="true" /> Thêm xe mới
+            </Button>
+          </>
+        }
+      />
 
-      {/* KPIs */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard title="Tổng số xe" value={kpiValue(kpi.total)} icon={Bus} variant="primary" />
-        <StatCard title="Sẵn sàng" value={kpiValue(kpi.available)} icon={CheckCircle2} variant="success" />
-        <StatCard title="Đang chạy" value={kpiValue(kpi.inTrip)} icon={Bus} variant="primary" />
-        <StatCard title="Bảo dưỡng" value={kpiValue(kpi.maintenance)} icon={Wrench} variant="warning" />
-      </div>
+      <KpiStrip
+        label="Tổng quan đội xe"
+        items={[
+          { label: 'Tổng số xe', value: kpi.total, icon: Bus },
+          { label: 'Sẵn sàng', value: kpi.available, icon: CheckCircle2, tone: 'success' },
+          { label: 'Đang chạy', value: kpi.inTrip, icon: Bus },
+          { label: 'Bảo dưỡng', value: kpi.maintenance, icon: Wrench, tone: kpi.maintenance ? 'warning' : 'default' },
+        ]}
+      />
 
-      {/* Filters */}
-      <Card>
-        <CardContent className="p-4">
-          <div className="flex flex-col sm:flex-row gap-3">
-            <div className="relative flex-1">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-              <Input
-                type="search"
-                aria-label="Tìm xe theo biển số hoặc hãng xe"
-                placeholder="Tìm biển số, hãng xe..."
-                value={search}
-                onChange={e => setSearch(e.target.value)}
-                className="pl-9"
-              />
-            </div>
-            <Select aria-label="Lọc theo trạng thái xe" value={statusFilter} onChange={e => setStatusFilter(e.target.value)} className="sm:w-48">
-              <option value="ALL">Tất cả trạng thái</option>
-              {Object.entries(VEHICLE_STATUS_LABELS).map(([k, v]) => (
-                <option key={k} value={k}>{v}</option>
-              ))}
-            </Select>
-            <Select aria-label="Lọc theo số chỗ trên trang hiện tại" title="Lọc trên trang đang xem" value={capacityFilter} onChange={e => setCapacityFilter(e.target.value)} className="sm:w-36">
-              <option value="ALL">Mọi số chỗ</option>
-              <option value="29">29 chỗ</option>
-              <option value="35">35 chỗ</option>
-              <option value="45">45 chỗ</option>
-            </Select>
+      <section aria-label="Danh sách xe" className="rounded-xl border bg-card shadow-xs">
+        <div className="flex flex-col gap-3 border-b p-4 sm:flex-row">
+          <div className="relative flex-1">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+            <Input
+              type="search"
+              aria-label="Tìm xe theo biển số hoặc hãng xe"
+              placeholder="Tìm biển số, hãng xe..."
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+              className="pl-9"
+            />
           </div>
-        </CardContent>
-      </Card>
+          <Select aria-label="Lọc theo trạng thái xe" value={statusFilter} onChange={e => setStatusFilter(e.target.value)} className="sm:w-48">
+            <option value="ALL">Tất cả trạng thái</option>
+            {Object.entries(VEHICLE_STATUS_LABELS).map(([k, v]) => (
+              <option key={k} value={k}>{v}</option>
+            ))}
+          </Select>
+          <Select aria-label="Lọc theo số chỗ trên trang hiện tại" title="Lọc trên trang đang xem" value={capacityFilter} onChange={e => setCapacityFilter(e.target.value)} className="sm:w-36">
+            <option value="ALL">Mọi số chỗ</option>
+            <option value="29">29 chỗ</option>
+            <option value="35">35 chỗ</option>
+            <option value="45">45 chỗ</option>
+          </Select>
+        </div>
 
-      {/* Loading State */}
-      {isLoading ? (
-        <CardGridSkeleton label="Đang tải danh sách đội xe..." />
-      ) : loadError ? (
-        <ErrorState title="Không tải được danh sách đội xe" message={loadError} onRetry={() => void loadData()} />
-      ) : filtered.length === 0 ? (
-        <EmptyState
-          icon={Bus}
-          title="Không tìm thấy xe nào"
-          description="Thay đổi bộ lọc tìm kiếm hoặc thêm xe mới."
-        />
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-          {filtered.map(v => (
-            <Card key={v.id} className="hover:shadow-md transition-shadow">
-              <CardContent className="p-5 space-y-4">
-                {/* Plate & Status */}
-                <div className="flex items-start justify-between">
-                  <div>
-                    <p className="font-mono font-bold text-lg tracking-wider text-foreground">{v.licensePlate}</p>
+        {isLoading ? (
+          <div className="p-4"><CardGridSkeleton label="Đang tải danh sách đội xe..." /></div>
+        ) : loadError ? (
+          <div className="p-4"><ErrorState title="Không tải được danh sách đội xe" message={loadError} onRetry={() => void loadData()} /></div>
+        ) : filtered.length === 0 ? (
+          <EmptyState icon={Bus} title="Không tìm thấy xe nào" description="Thay đổi bộ lọc tìm kiếm hoặc thêm xe mới." />
+        ) : isWide ? (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Biển số</TableHead>
+                <TableHead>Loại xe</TableHead>
+                <TableHead className="whitespace-nowrap text-right">Số chỗ</TableHead>
+                <TableHead>Trạng thái</TableHead>
+                <TableHead>Đăng kiểm</TableHead>
+                <TableHead>Bảo hiểm</TableHead>
+                <TableHead className="whitespace-nowrap text-right">Số km</TableHead>
+                <TableHead><span className="sr-only">Đổi trạng thái</span></TableHead>
+                <TableHead className="text-right"><span className="sr-only">Thao tác</span></TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {filtered.map((v) => (
+                <TableRow key={v.id}>
+                  <TableCell className="whitespace-nowrap font-mono font-semibold tracking-wide">{v.licensePlate}</TableCell>
+                  <TableCell>
+                    <p className="text-sm">{v.vehicleType}</p>
+                    <p className="text-xs text-muted-foreground">{[v.brand, v.manufactureYear].filter((x) => x !== null && x !== '').join(' · ') || '—'}</p>
+                  </TableCell>
+                  <TableCell className="text-right font-tabular">{v.seatCapacity}</TableCell>
+                  <TableCell className="whitespace-nowrap"><VehicleStatusBadge status={v.status} /></TableCell>
+                  <TableCell className="text-xs">{expiryCell(v.registrationExpiry)}</TableCell>
+                  <TableCell className="text-xs">{expiryCell(v.insuranceExpiry)}</TableCell>
+                  <TableCell className="text-right font-tabular text-xs">{numberOrDash(v.currentOdometer, '')}</TableCell>
+                  <TableCell>{statusSwitch(v)}</TableCell>
+                  <TableCell>{rowActions(v, true)}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        ) : (
+          <ul className="grid gap-3 p-4 md:grid-cols-2 xl:grid-cols-3">
+            {filtered.map((v) => (
+              <li key={v.id} className="space-y-3 rounded-lg border p-4">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="font-mono text-base font-semibold tracking-wide text-foreground">{v.licensePlate}</p>
                     <p className="text-xs text-muted-foreground">
                       {[v.vehicleType, v.brand, v.manufactureYear].filter((x) => x !== null && x !== '').join(' · ')}
                     </p>
                   </div>
                   <VehicleStatusBadge status={v.status} />
                 </div>
-
-                {/* Specs */}
-                <div className="grid grid-cols-3 gap-2 text-center">
-                  <div className="p-2 rounded-lg bg-muted/40">
-                    <p className="text-xs text-muted-foreground">Chỗ ngồi</p>
-                    <p className="font-bold text-foreground">{v.seatCapacity}</p>
-                  </div>
-                  <div className="p-2 rounded-lg bg-muted/40">
-                    <p className="text-xs text-muted-foreground">Nhiên liệu</p>
-                    <p className="font-bold text-foreground">{numberOrDash(v.fuelConsumption, 'L')}</p>
-                  </div>
-                  <div className="p-2 rounded-lg bg-muted/40">
-                    <p className="text-xs text-muted-foreground">Odometer</p>
-                    <p className="font-bold text-foreground font-mono text-xs">{numberOrDash(v.currentOdometer, '')}</p>
-                  </div>
+                <dl className="grid grid-cols-3 gap-2 text-center">
+                  <div className="rounded-md bg-muted/50 p-2"><dt className="text-[11px] text-muted-foreground">Chỗ ngồi</dt><dd className="font-semibold">{v.seatCapacity}</dd></div>
+                  <div className="rounded-md bg-muted/50 p-2"><dt className="text-[11px] text-muted-foreground">Nhiên liệu</dt><dd className="font-semibold">{numberOrDash(v.fuelConsumption, 'L')}</dd></div>
+                  <div className="rounded-md bg-muted/50 p-2"><dt className="text-[11px] text-muted-foreground">Số km</dt><dd className="font-tabular text-xs font-semibold leading-6">{numberOrDash(v.currentOdometer, '')}</dd></div>
+                </dl>
+                <dl className="space-y-1 text-xs">
+                  <div className="flex items-center justify-between"><dt className="text-muted-foreground">Đăng kiểm</dt><dd>{expiryCell(v.registrationExpiry)}</dd></div>
+                  <div className="flex items-center justify-between"><dt className="text-muted-foreground">Bảo hiểm</dt><dd>{expiryCell(v.insuranceExpiry)}</dd></div>
+                </dl>
+                <div className="flex items-center justify-between gap-2 border-t pt-3">
+                  <span className="text-xs text-muted-foreground">Trạng thái</span>
+                  {statusSwitch(v)}
                 </div>
+                {rowActions(v)}
+              </li>
+            ))}
+          </ul>
+        )}
 
-                {/* Expiry */}
-                <div className="space-y-1 text-xs">
-                  <div className="flex items-center justify-between">
-                    <span className="text-muted-foreground">Đăng kiểm:</span>
-                    <span className={expiryClass(v.registrationExpiry)}>
-                      {expiryIcon(v.registrationExpiry)}{formatDate(v.registrationExpiry)}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-muted-foreground">Bảo hiểm:</span>
-                    <span className={expiryClass(v.insuranceExpiry)}>
-                      {expiryIcon(v.insuranceExpiry)}{formatDate(v.insuranceExpiry)}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Change status */}
-                <div className="flex items-center gap-1 pt-1 border-t flex-wrap">
-                  <span className="text-xs text-muted-foreground mr-auto">Đổi trạng thái:</span>
-                  {(['AVAILABLE', 'MAINTENANCE', 'INACTIVE'] as VehicleStatus[])
-                    .filter(s => s !== v.status)
-                    .map(s => (
-                      <button
-                        key={s}
-                        type="button"
-                        aria-label={`Đổi trạng thái xe ${v.licensePlate} sang ${VEHICLE_STATUS_LABELS[s]}`}
-                        onClick={() => void handleStatusChange(v.id, s)}
-                        className="text-[10px] px-1.5 py-0.5 rounded border hover:bg-muted transition-colors text-muted-foreground font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                      >
-                        {VEHICLE_STATUS_LABELS[s]}
-                      </button>
-                    ))}
-                </div>
-
-                {/* Actions */}
-                <div className="flex gap-2">
-                  <Button size="sm" variant="outline" className="flex-1 gap-1 h-8 text-xs"
-                    onClick={() => { setSelectedVehicle(v); setDetailOpen(true); }}>
-                    <Eye className="w-3.5 h-3.5" /> Chi tiết
-                  </Button>
-                  <Button size="sm" variant="outline" className="gap-1 h-8 text-xs"
-                    onClick={() => openEdit(v)}>
-                    <Edit2 className="w-3.5 h-3.5" /> Sửa
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant={v.status === 'INACTIVE' ? 'outline' : 'destructive'}
-                    className="gap-1 h-8 text-xs"
-                    title={v.status === 'INACTIVE' ? 'Kích hoạt lại' : 'Ngừng hoạt động (D-12)'}
-                    aria-label={`${v.status === 'INACTIVE' ? 'Kích hoạt lại' : 'Ngừng hoạt động'} xe ${v.licensePlate}`}
-                    onClick={() => setDeactivateConfirm(v)}
-                  >
-                    <PowerOff className="w-3.5 h-3.5" aria-hidden="true" />
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      )}
-
-      {!loadError && (
-        <Pagination page={page} pageSize={PAGE_SIZE} total={total} onPageChange={setPage} disabled={isLoading} itemLabel="xe" />
-      )}
+        {!loadError && (
+          <div className="border-t px-4 py-3">
+            <Pagination page={page} pageSize={PAGE_SIZE} total={total} onPageChange={setPage} disabled={isLoading} itemLabel="xe" />
+          </div>
+        )}
+      </section>
 
       {/* Add/Edit Dialog */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
@@ -486,6 +498,9 @@ export const VehiclesPage: React.FC = () => {
             <div>
               <label htmlFor="f-vehicles-4" className="block text-xs font-medium mb-1">Số chỗ ngồi *</label>
               <Select id="f-vehicles-4" value={form.seatCapacity} onChange={e => setForm(f => ({ ...f, seatCapacity: e.target.value }))}>
+                {!['29', '35', '45'].includes(form.seatCapacity) && form.seatCapacity && (
+                  <option value={form.seatCapacity}>{form.seatCapacity} chỗ (hiện tại)</option>
+                )}
                 <option value="29">29 chỗ</option>
                 <option value="35">35 chỗ</option>
                 <option value="45">45 chỗ</option>
@@ -522,7 +537,7 @@ export const VehiclesPage: React.FC = () => {
               {errors.currentOdometer && <p className="text-xs text-rose-600 mt-1">{errors.currentOdometer}</p>}
             </div>
             <div>
-              <label htmlFor="f-vehicles-8" className="block text-xs font-medium mb-1">Trạng thái ban đầu</label>
+              <label htmlFor="f-vehicles-8" className="block text-xs font-medium mb-1">{editingId ? 'Trạng thái' : 'Trạng thái ban đầu'}</label>
               <Select id="f-vehicles-8" value={form.status} onChange={e => setForm(f => ({ ...f, status: e.target.value as VehicleStatus }))}>
                 {Object.entries(VEHICLE_STATUS_LABELS).map(([k, v]) => (
                   <option key={k} value={k}>{v}</option>
