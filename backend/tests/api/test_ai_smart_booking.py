@@ -259,6 +259,54 @@ def test_customer_ai_auth_checked_before_provider_configuration(env, monkeypatch
     assert client.post("/api/v1/ai/customer/booking-draft", json=body, headers=_h(customer)).status_code == 503
 
 
+class _FailingLLM:
+    model = "failing-fake"
+
+    def __init__(self, error):
+        self.error = error
+
+    def generate_json(self, system, prompt, schema):
+        raise self.error
+
+
+def test_customer_ai_errors_hide_provider_and_configuration_details(env, monkeypatch):
+    """TASK 21 BUG-02: customers saw 'thiếu AI_API_KEY trong backend/.env' and provider messages."""
+    from app.api.v1.endpoints.ai import CUSTOMER_AI_BUSY, CUSTOMER_AI_UNAVAILABLE
+    from app.core.config import settings
+
+    customer = env["user"]("CUSTOMER")
+    staff = env["user"]("STAFF")
+    body = {"text": "Thuê xe đi Hà Nội"}
+    leaks = ("AI_API_KEY", ".env", "AI_PROVIDER", "gemini", "HTTP 403", "API key not valid")
+
+    # Missing key / unsupported provider: same 503, generic text for the customer only.
+    app.dependency_overrides.pop(get_llm_client, None)
+    for name, value in (("AI_API_KEY", None), ("AI_PROVIDER", "disabled")):
+        monkeypatch.setattr(settings, name, value)
+        r = client.post("/api/v1/ai/customer/booking-draft", json=body, headers=_h(customer))
+        assert r.status_code == 503 and r.json()["detail"] == CUSTOMER_AI_UNAVAILABLE
+        assert not any(s.lower() in r.text.lower() for s in leaks), r.text
+        monkeypatch.undo()
+    monkeypatch.setattr(settings, "AI_API_KEY", None)
+    staff_r = client.post("/api/v1/ai/parse-booking", json=body, headers=_h(staff))
+    assert staff_r.status_code == 503 and "AI_API_KEY" in staff_r.json()["detail"]  # operators keep the actionable text
+    monkeypatch.undo()
+
+    # Provider failures during the call keep their status, lose their details.
+    cases = (
+        (AIProviderError("AI_API_KEY không hợp lệ (HTTP 403: API key not valid)"), 502, CUSTOMER_AI_UNAVAILABLE),
+        (AIProviderError("Gemini quota (HTTP 429: exhausted)", status_code=429), 429, CUSTOMER_AI_BUSY),
+        (AIProviderError("Hết thời gian chờ gemini", status_code=504), 504, CUSTOMER_AI_UNAVAILABLE),
+    )
+    for error, code, detail in cases:
+        _use(_FailingLLM(error))
+        r = client.post("/api/v1/ai/customer/booking-draft", json=body, headers=_h(customer))
+        assert r.status_code == code and r.json()["detail"] == detail, r.text
+        assert not any(s.lower() in r.text.lower() for s in leaks), r.text
+    # Request validation errors are not rewritten.
+    assert client.post("/api/v1/ai/customer/booking-draft", json={"text": "x"}, headers=_h(customer)).status_code == 422
+
+
 def test_customer_end_to_end_draft_then_explicit_booking(env):
     dep = env["departure"]
     u = env["user"]("CUSTOMER")

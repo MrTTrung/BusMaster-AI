@@ -12,9 +12,15 @@ Dependency order matters: authentication and role checks run first, so an
 anonymous or unauthorised caller gets 401/403 and never learns whether the AI
 provider is configured (TASK 18 BUG-03). Endpoints that may call the LLM then
 apply the per-user AI rate limit before the provider is built.
+
+Provider and configuration errors carry setup details meant for operators
+(environment variable names, provider messages). The customer endpoint
+replaces them with a generic message, keeping the status code (TASK 21 BUG-02).
 """
 
-from fastapi import APIRouter, Depends, HTTPException, status as http_status
+import logging
+
+from fastapi import APIRouter, Depends, HTTPException, Request, status as http_status
 from sqlalchemy.orm import Session
 
 from app.api.deps.auth import require_roles
@@ -42,9 +48,42 @@ from app.services.ai.guard import TrackedLLM, ai_limiter, usage_tracker
 from app.services.ai.llm import LLMClient, get_llm_client
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 AI_ROLES = ("ADMIN", "STAFF")
 CUSTOMER_ROLES = ("CUSTOMER",)
+
+CUSTOMER_AI_UNAVAILABLE = (
+    "Trợ lý AI tạm thời không khả dụng. Quý khách vẫn có thể tự điền biểu mẫu và gửi yêu cầu."
+)
+CUSTOMER_AI_BUSY = (
+    "Trợ lý AI đang bận. Quý khách vui lòng thử lại sau ít phút hoặc tự điền biểu mẫu."
+)
+
+
+def _customer_safe(exc: HTTPException) -> HTTPException:
+    """Same status code, without provider or configuration details."""
+    if exc.status_code == http_status.HTTP_429_TOO_MANY_REQUESTS:
+        detail = CUSTOMER_AI_BUSY
+    elif exc.status_code >= 500:
+        detail = CUSTOMER_AI_UNAVAILABLE
+    else:
+        return exc
+    logger.warning("Customer AI request failed (HTTP %s): %s", exc.status_code, exc.detail)
+    return HTTPException(status_code=exc.status_code, detail=detail, headers=exc.headers)
+
+
+def customer_llm_client(request: Request) -> LLMClient:
+    """get_llm_client for the customer endpoint, with customer-safe errors.
+
+    Resolved here rather than through Depends(get_llm_client) so a configuration
+    error can be rewritten; dependency overrides (tests) are honoured.
+    """
+    factory = request.app.dependency_overrides.get(get_llm_client, get_llm_client)
+    try:
+        return factory()
+    except HTTPException as exc:
+        raise _customer_safe(exc) from None
 
 
 def rate_limited(*roles: str):
@@ -79,10 +118,13 @@ def parse_booking(
 def customer_booking_draft_endpoint(
     request: AIParseRequest,
     _: User = Depends(rate_limited(*CUSTOMER_ROLES)),
-    llm: LLMClient = Depends(get_llm_client),
+    llm: LLMClient = Depends(customer_llm_client),
 ) -> AICustomerDraftResponse:
     """CUSTOMER conversation turn: returns only the caller's own draft. Writes nothing."""
-    return customer_booking_draft(TrackedLLM(llm, "customer_booking_draft", usage_tracker), request.text, request.previous)
+    try:
+        return customer_booking_draft(TrackedLLM(llm, "customer_booking_draft", usage_tracker), request.text, request.previous)
+    except HTTPException as exc:
+        raise _customer_safe(exc) from None
 
 
 @router.post("/availability", response_model=AIAvailabilityResponse)
