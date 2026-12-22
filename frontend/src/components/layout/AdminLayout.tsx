@@ -18,6 +18,7 @@ import {
   LogOut,
   Sparkles,
   KeyRound,
+  BarChart3,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { SimpleTooltip } from '@/components/ui/tooltip';
@@ -53,6 +54,7 @@ export const AdminLayout: React.FC = () => {
   const navItems = [
     { title: 'Dashboard', href: '/admin/dashboard', icon: LayoutDashboard },
     { title: 'Đơn đặt xe', href: '/admin/bookings', icon: Clock },
+    { title: 'Phân tích đặt xe', href: '/admin/booking-analytics', icon: BarChart3 },
     { title: 'Trợ lý AI', href: '/admin/ai-assistant', icon: Sparkles },
     { title: 'Lịch điều hành', href: '/admin/schedule', icon: CalendarDays },
     { title: 'Chuyến đi', href: '/admin/trips', icon: Route },

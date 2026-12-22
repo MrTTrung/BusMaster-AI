@@ -13,6 +13,8 @@ import { DriverLayout } from '@/components/layout/DriverLayout';
 const HomePage = lazy(() => import('@/pages/public/HomePage').then(m => ({ default: m.HomePage })));
 const BookingRequestPage = lazy(() => import('@/pages/public/BookingRequestPage').then(m => ({ default: m.BookingRequestPage })));
 const BookingLookupPage = lazy(() => import('@/pages/public/BookingLookupPage').then(m => ({ default: m.BookingLookupPage })));
+const MyBookingsPage = lazy(() => import('@/pages/public/MyBookingsPage').then(m => ({ default: m.MyBookingsPage })));
+const BookingAnalyticsPage = lazy(() => import('@/pages/admin/BookingAnalyticsPage').then(m => ({ default: m.BookingAnalyticsPage })));
 
 const DashboardPage = lazy(() => import('@/pages/admin/DashboardPage').then(m => ({ default: m.DashboardPage })));
 const VehiclesPage = lazy(() => import('@/pages/admin/VehiclesPage').then(m => ({ default: m.VehiclesPage })));
@@ -53,6 +55,9 @@ export const router = createBrowserRouter([
       { index: true, element: page(<HomePage />) },
       { path: 'book', element: page(<BookingRequestPage />) },
       { path: 'lookup', element: page(<BookingLookupPage />) },
+      // Customer booking tracking (TASK 20): the backend scopes data to the caller.
+      { path: 'my-bookings', element: <ProtectedRoute allowedRoles={['CUSTOMER']}>{page(<MyBookingsPage />)}</ProtectedRoute> },
+      { path: 'my-bookings/:bookingId', element: <ProtectedRoute allowedRoles={['CUSTOMER']}>{page(<MyBookingsPage />)}</ProtectedRoute> },
     ],
   },
 
@@ -70,6 +75,7 @@ export const router = createBrowserRouter([
       { path: 'vehicles', element: page(<VehiclesPage />) },
       { path: 'drivers', element: page(<DriversPage />) },
       { path: 'bookings', element: page(<BookingsPage />) },
+      { path: 'booking-analytics', element: page(<BookingAnalyticsPage />) },
       { path: 'schedule', element: page(<SchedulePage />) },
       { path: 'routes', element: page(<DeferredPage title="Tuyến đường và nhiên liệu" />) },
       { path: 'trips', element: page(<TripsPage />) },

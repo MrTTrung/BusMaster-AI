@@ -20,7 +20,7 @@ import { TRIP_STATUS_LABELS } from '@/lib/status-labels';
 import {
   aiService, describeAIError, formatVnDateTime, isoToVn, vnToIso,
   type AIAvailability, type AIConfirmRequest, type AIConfirmResponse, type AIErrorInfo,
-  type AIExcludedResource, type AIParseResponse,
+  type AIExcludedResource, type AIParseResponse, type AIDraftContext, type AITimeSlot, type AIVehicleCandidate,
 } from '@/services/ai';
 import { customerService, type Customer } from '@/services/customers';
 
@@ -32,6 +32,10 @@ import { customerService, type Customer } from '@/services/customers';
  * 3. POST /ai/confirm        – the only write: the backend re-checks everything and creates
  *                              Booking (PENDING) + Trip in one transaction.
  * The page never invents ids, statuses or results: it only shows what the backend returned.
+ *
+ * TASK 20: follow-up messages refine the same draft, vehicles show the backend's
+ * ranking score and breakdown, and nearby free time slots are offered when no
+ * vehicle or driver is free. Picking a slot only edits the form; confirm re-checks.
  */
 
 const AI_ROLES = ['ADMIN', 'STAFF'];
@@ -106,6 +110,9 @@ export const AIAssistantPage: React.FC = () => {
   const [created, setCreated] = useState<AIConfirmResponse | null>(null);
   // The exact draft shown in the dialog is the one sent: later list refreshes cannot change it.
   const [draft, setDraft] = useState<ConfirmDraft | null>(null);
+  // Follow-up messages in the same draft conversation (TASK 20).
+  const [followUp, setFollowUp] = useState('');
+  const [history, setHistory] = useState<string[]>([]);
   // Synchronous guard: a second click in the same frame must not send a second request.
   const submittingRef = useRef(false);
 
@@ -160,15 +167,33 @@ export const AIAssistantPage: React.FC = () => {
       return;
     }
     reset();
+    await runParse(text.trim(), null);
+  };
+
+  /**
+   * One parse turn. A follow-up sends the current form (which the operator may
+   * have edited) as context; the backend merges and re-validates (TASK 20).
+   */
+  const runParse = async (message: string, previous: FormState | null) => {
     setIsParsing(true);
+    setParseError(null);
     try {
-      const res = await aiService.parseBooking(text.trim());
+      const context: AIDraftContext | null = previous ? {
+        origin: previous.pickupAddress, destination: previous.destination,
+        departure_date: previous.departureDate || null, departure_clock: previous.departureTime || null,
+        return_date: previous.returnDate || null, return_clock: previous.returnTime || null,
+        passenger_count: Number(previous.passengerCount) || null, vehicle_capacity: Number(previous.seats) || null,
+        vehicle_class: result?.extracted.vehicle_class ?? null, notes: previous.notes,
+      } : null;
+      const res = await aiService.parseBooking(message, context);
       const e = res.extracted;
       const ret = isoToVn(e.return_time);
       const candidates = res.availability;
       const rec = res.recommendation;
+      const keepCustomer = previous?.customerId && !res.customer_matches.length ? previous.customerId : '';
       setResult(res);
       setAvailability(candidates);
+      setAvailabilityStale(false);
       setForm({
         pickupAddress: e.origin ?? e.pickup_address ?? '',
         destination: e.destination ?? '',
@@ -179,17 +204,33 @@ export const AIAssistantPage: React.FC = () => {
         passengerCount: e.passenger_count ? String(e.passenger_count) : '',
         seats: e.requested_seat_capacity ? String(e.requested_seat_capacity) : '',
         notes: e.notes ?? '',
-        customerId: res.customer_matches.length === 1 ? res.customer_matches[0].id : '',
+        customerId: res.customer_matches.length === 1 ? res.customer_matches[0].id : keepCustomer,
         // Only ids the backend listed as eligible are preselected.
         vehicleId: rec?.vehicle_id && candidates?.vehicle_candidates.some((v) => v.id === rec.vehicle_id) ? rec.vehicle_id : '',
         driverId: rec?.driver_id && candidates?.driver_candidates.some((d) => d.id === rec.driver_id) ? rec.driver_id : '',
-        tripStatus: DEFAULT_TRIP_STATUS,
+        tripStatus: previous?.tripStatus ?? DEFAULT_TRIP_STATUS,
       });
+      if (previous) setHistory((h) => [...h, message]);
+      else setHistory([message]);
     } catch (err: unknown) {
       setParseError(describeAIError(err));
     } finally {
       setIsParsing(false);
     }
+  };
+
+  const handleFollowUp = async () => {
+    const message = followUp.trim();
+    if (!message || isParsing || !result) return;
+    await runParse(message, form);
+    setFollowUp('');
+  };
+
+  // ---- alternative time slot (TASK 20) ---------------------------------------
+  const applySlot = (slot: AITimeSlot) => {
+    const dep = isoToVn(slot.departure_time);
+    const ret = isoToVn(slot.return_time);
+    update({ departureDate: dep.date, departureTime: dep.time, returnDate: ret.date, returnTime: ret.time, vehicleId: '', driverId: '' }, true);
   };
 
   // ---- Step 3: availability recheck ----------------------------------------
@@ -214,7 +255,10 @@ export const AIAssistantPage: React.FC = () => {
     setFormError(null);
     setCheckError(null);
     try {
-      const res = await aiService.checkAvailability({ departureTime: departureIso, returnTime: returnIso || null, requiredSeats });
+      const res = await aiService.checkAvailability({
+        departureTime: departureIso, returnTime: returnIso || null, requiredSeats,
+        vehicleClass: result?.extracted.vehicle_class, preferredSeatCapacity: seats || null,
+      });
       setAvailability(res);
       setAvailabilityStale(false);
       setForm((f) => ({
@@ -390,7 +434,7 @@ export const AIAssistantPage: React.FC = () => {
 
       {created && <CreatedCard created={created} onNew={() => { reset(); setText(''); }} />}
 
-      {result && !result.is_booking_request && !created && (
+      {result && !result.is_booking_request && history.length <= 1 && !created && (
         <Card>
           <CardContent className="p-4 text-sm flex gap-2">
             <Info className="w-4 h-4 mt-0.5 text-blue-600 shrink-0" aria-hidden="true" />
@@ -399,7 +443,32 @@ export const AIAssistantPage: React.FC = () => {
         </Card>
       )}
 
-      {result && result.is_booking_request && !created && (
+      {result && !created && (
+        <Card>
+          <CardContent className="p-4 space-y-2">
+            {history.length > 1 && (
+              <ol className="text-xs text-muted-foreground space-y-0.5" aria-label="Các tin nhắn đã gửi">
+                {history.map((h, i) => <li key={`${i}-${h}`}>{i + 1}. {h}</li>)}
+              </ol>
+            )}
+            <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); void handleFollowUp(); }}>
+              <label htmlFor="ai-follow-up" className="sr-only">Bổ sung hoặc sửa yêu cầu</label>
+              <Input id="ai-follow-up" value={followUp} maxLength={2000} disabled={isParsing}
+                placeholder='Bổ sung hoặc sửa bằng lời, ví dụ: "đổi sang 8h30", "thêm 5 khách", "về lúc 18h"'
+                onChange={(e) => setFollowUp(e.target.value)} />
+              <Button type="submit" variant="outline" disabled={isParsing || followUp.trim().length < 2} isLoading={isParsing} className="shrink-0">
+                Gửi bổ sung
+              </Button>
+            </form>
+            <p className="text-[11px] text-muted-foreground">Bản nháp hiện tại (kể cả phần bạn đã sửa tay) được gửi kèm; AI chỉ đổi phần bạn nhắc tới.</p>
+            {history.length > 1 && !result.is_booking_request && result.clarification && (
+              <p className="text-xs text-foreground flex gap-1.5"><Info className="w-3.5 h-3.5 mt-0.5 text-blue-600 shrink-0" aria-hidden="true" />{result.clarification}</p>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {result && (result.is_booking_request || history.length > 1) && !created && (
         <>
           <ResultSummary
             result={result}
@@ -526,13 +595,14 @@ export const AIAssistantPage: React.FC = () => {
                           <option value="">{vehicles.length ? '— Chọn xe —' : 'Không có xe hợp lệ'}</option>
                           {vehicles.map((v) => (
                             <option key={v.id} value={v.id}>
-                              {v.license_plate} · {v.seat_capacity} chỗ{v.id === result.recommendation?.vehicle_id ? ' (đề xuất)' : ''}{v.warnings.length ? ' ⚠' : ''}
+                              {v.license_plate} · {v.seat_capacity} chỗ · {v.score} điểm{v.id === result.recommendation?.vehicle_id ? ' (đề xuất)' : ''}{v.warnings.length ? ' ⚠' : ''}
                             </option>
                           ))}
                         </Select>
                         {selectedVehicle?.warnings.map((w) => (
                           <p key={w} className="text-xs text-amber-800 dark:text-amber-300">⚠ {w}</p>
                         ))}
+                        {selectedVehicle && <ScoreBreakdown vehicle={selectedVehicle} />}
                       </div>
                       <div className="space-y-1">
                         <label htmlFor="ai-driver" className="text-xs font-medium flex items-center gap-1"><UserCheck className="w-3.5 h-3.5" aria-hidden="true" /> Tài xế ({drivers.length} hợp lệ)</label>
@@ -546,6 +616,24 @@ export const AIAssistantPage: React.FC = () => {
                         </Select>
                       </div>
                     </div>
+
+                    {result.alternative_slots.length > 0 && (
+                      <div className="rounded-md border border-sky-200 bg-sky-50/60 p-3 dark:border-sky-900 dark:bg-sky-950/30">
+                        <p className="text-xs font-semibold text-foreground">Khung giờ gần nhất còn xe và tài xế</p>
+                        <p className="text-[11px] text-muted-foreground">Dời nguyên khung giờ, giữ thời lượng chuyến. Chọn một khung chỉ sửa biểu mẫu; hệ thống kiểm tra lại trước khi tạo.</p>
+                        <ul className="mt-2 space-y-1.5">
+                          {result.alternative_slots.map((s) => (
+                            <li key={s.departure_time} className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                              <span>
+                                {formatVnDateTime(s.departure_time)}{s.return_time ? ` → ${formatVnDateTime(s.return_time)}` : ''}
+                                <span className="text-muted-foreground"> ({s.offset_hours > 0 ? '+' : ''}{s.offset_hours} giờ · {s.vehicle_count} xe, {s.driver_count} tài xế)</span>
+                              </span>
+                              <Button type="button" size="sm" variant="outline" className="h-7 text-xs" onClick={() => applySlot(s)}>Dùng khung này</Button>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
 
                     <ExcludedList title="Xe bị loại" items={availability.excluded_vehicles} />
                     <ExcludedList title="Tài xế bị loại" items={availability.excluded_drivers} />
@@ -777,3 +865,19 @@ const ExcludedList: React.FC<{ title: string; items: AIExcludedResource[] }> = (
     </details>
   );
 };
+
+/** Backend ranking score of the selected vehicle, with its parts (TASK 20). Weights are proposals. */
+const ScoreBreakdown: React.FC<{ vehicle: AIVehicleCandidate }> = ({ vehicle }) => (
+  <details className="text-xs">
+    <summary className="cursor-pointer text-muted-foreground">Điểm phù hợp {vehicle.score}/100 – xem cách tính</summary>
+    <ul className="mt-1 space-y-0.5">
+      {vehicle.score_breakdown.map((c) => (
+        <li key={c.criterion} className="flex justify-between gap-2">
+          <span>{c.label} <span className="text-muted-foreground">(trọng số {c.weight}) – {c.note}</span></span>
+          <span className="tabular-nums">{Math.round(c.value * 100)}%</span>
+        </li>
+      ))}
+    </ul>
+    <p className="mt-1 text-[11px] text-muted-foreground">Chỉ dùng để sắp xếp các xe đã đạt mọi điều kiện; trọng số là đề xuất, chưa phải chính sách.</p>
+  </details>
+);

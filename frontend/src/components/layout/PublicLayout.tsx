@@ -2,9 +2,12 @@ import React from 'react';
 import { Link, Outlet, NavLink, useNavigate } from 'react-router-dom';
 import { Bus, PhoneCall, MessageCircle, Search, ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { useAuth } from '@/context/AuthContext';
 
 export const PublicLayout: React.FC = () => {
   const navigate = useNavigate();
+  const { user, isAuthenticated, logout } = useAuth();
+  const isCustomer = isAuthenticated && user?.role?.toUpperCase() === 'CUSTOMER';
 
   return (
     <div className="min-h-screen flex flex-col bg-background text-foreground antialiased">
@@ -72,6 +75,16 @@ export const PublicLayout: React.FC = () => {
             >
               Tra cứu đơn hàng
             </NavLink>
+            {isCustomer && (
+              <NavLink
+                to="/my-bookings"
+                className={({ isActive }) =>
+                  isActive ? 'text-primary font-semibold' : 'text-muted-foreground hover:text-foreground'
+                }
+              >
+                Đơn của tôi
+              </NavLink>
+            )}
           </nav>
 
           <div className="flex items-center gap-3">
@@ -79,12 +92,24 @@ export const PublicLayout: React.FC = () => {
               <Search className="w-3.5 h-3.5 mr-1" />
               Tra cứu đơn
             </Button>
-            <Button size="sm" onClick={() => navigate('/book')} className="text-xs font-semibold">
+            {/* Narrow screens have room for one action: a signed-in customer gets "Đơn của tôi". */}
+            <Button size="sm" onClick={() => navigate('/book')} className={isCustomer ? 'hidden sm:inline-flex text-xs font-semibold' : 'text-xs font-semibold'}>
               Gửi yêu cầu đặt xe
             </Button>
-            <Button variant="ghost" size="sm" onClick={() => navigate('/login')} className="text-xs text-muted-foreground">
-              Đăng nhập
-            </Button>
+            {isCustomer && (
+              <Button variant="outline" size="sm" onClick={() => navigate('/my-bookings')} className="md:hidden text-xs">
+                Đơn của tôi
+              </Button>
+            )}
+            {isAuthenticated ? (
+              <Button variant="ghost" size="sm" onClick={() => void logout()} className="text-xs text-muted-foreground">
+                Đăng xuất
+              </Button>
+            ) : (
+              <Button variant="ghost" size="sm" onClick={() => navigate('/login')} className="text-xs text-muted-foreground">
+                Đăng nhập
+              </Button>
+            )}
           </div>
         </div>
       </header>
