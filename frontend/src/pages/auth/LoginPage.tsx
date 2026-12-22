@@ -1,8 +1,11 @@
-import React, { useEffect, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Bus, ArrowRight, ShieldCheck } from 'lucide-react';
-import { Input } from '@/components/ui/input';
+import React, { useEffect, useRef, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { ArrowRight } from 'lucide-react';
+import { AuthShell } from '@/components/auth/AuthShell';
 import { Button } from '@/components/ui/button';
+import { FormAlert, FormField } from '@/components/ui/form-field';
+import { Input } from '@/components/ui/input';
+import { PasswordInput } from '@/components/ui/password-input';
 import { useAuth } from '@/context/AuthContext';
 import { ApiError } from '@/lib/api-client';
 
@@ -39,11 +42,18 @@ const safeDestination = (role: string, redirect: string | null): string => {
   return home;
 };
 
+/**
+ * Single sign-in for every role (redesigned TASK 22; same AuthProvider and
+ * JWT flow). The API signs in by e-mail. There is no "remember me" (the
+ * session lives in sessionStorage) and no password-reset link, because the
+ * backend has no reset flow (BUSINESS_DECISION_MATRIX T21-O3).
+ */
 export const LoginPage: React.FC = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const inFlight = useRef(false);
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { login, isAuthenticated, user } = useAuth();
@@ -57,7 +67,9 @@ export const LoginPage: React.FC = () => {
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (inFlight.current) return;
     setError(null);
+    inFlight.current = true;
     setSubmitting(true);
 
     try {
@@ -66,105 +78,44 @@ export const LoginPage: React.FC = () => {
     } catch (err) {
       setError(loginErrorMessage(err));
     } finally {
+      inFlight.current = false;
       setSubmitting(false);
     }
   };
 
   return (
-    <div className="min-h-screen grid grid-cols-1 md:grid-cols-2 antialiased">
-      {/* Brand Hero Side (Desktop) */}
-      <div className="hidden md:flex flex-col justify-between p-12 bg-gradient-to-br from-primary to-slate-900 text-white">
-        <div className="flex items-center gap-3">
-          <div className="h-10 w-10 rounded-xl bg-white/10 backdrop-blur-md flex items-center justify-center border border-white/20">
-            <Bus className="h-6 w-6 text-white" />
-          </div>
-          <span className="font-bold text-lg tracking-tight">AI SMART BUS</span>
-        </div>
-
-        <div className="space-y-4 max-w-md">
-          <h2 className="text-3xl font-extrabold leading-tight">
-            Nền Tảng Điều Hành & Đặt Xe Du Lịch Thông Minh
-          </h2>
-          <p className="text-sm text-blue-100/80 leading-relaxed">
-            Tối ưu hóa quản lý 1–3 xe. Chống trùng lịch bằng giao dịch bảo đảm. Hỗ trợ nhập đơn thông minh qua AI Assistant.
+    <AuthShell
+      title="Đăng nhập"
+      description="Dành cho khách hàng, tài xế và nhân viên nhà xe."
+      footer={
+        <div className="space-y-2">
+          <p>Chưa có tài khoản? <Link to="/register" className="font-semibold text-brand-blue hover:underline">Đăng ký khách hàng</Link></p>
+          <p className="text-xs">
+            <Link to="/" className="hover:underline">Về trang chủ</Link>
+            <span aria-hidden="true"> · </span>
+            <Link to="/lookup" className="hover:underline">Tra cứu đơn</Link>
           </p>
         </div>
-
-        <div className="flex items-center gap-2 text-xs text-blue-200/80">
-          <ShieldCheck className="w-4 h-4 text-emerald-400" />
-          <span>Bảo mật phân quyền RBAC & Mã hóa an toàn</span>
-        </div>
-      </div>
-
-      {/* Login Form Side */}
-      <div className="flex items-center justify-center p-6 bg-background">
-        <div className="w-full max-w-sm space-y-6">
-          <div className="space-y-1 text-center md:text-left">
-            <h1 className="text-2xl font-bold tracking-tight text-foreground">Đăng Nhập Hệ Thống</h1>
-            <p className="text-xs text-muted-foreground">
-              Dành cho Khách hàng, Tài xế và Nhân viên nhà xe
-            </p>
-          </div>
-
-          {error && (
-            <div className="rounded-md border border-rose-300 bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:border-rose-900 dark:bg-rose-950/30 dark:text-rose-300">
-              {error}
-            </div>
+      }
+    >
+      <form onSubmit={handleLogin} className="space-y-4">
+        {error && <FormAlert>{error}</FormAlert>}
+        <FormField id="f-login-1" label="Email">
+          {(c) => (
+            <Input {...c} error={Boolean(error)} type="email" required autoComplete="username" inputMode="email"
+              value={email} onChange={(e) => setEmail(e.target.value)} placeholder="ten@email.com" className="h-11" />
           )}
-
-          <form onSubmit={handleLogin} className="space-y-4">
-            <div className="space-y-1.5">
-              <label htmlFor="f-login-1" className="text-xs font-medium text-foreground">Email</label>
-              <Input id="f-login-1"
-                type="email"
-                required
-                autoComplete="username"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="admin@aismartbus.vn"
-                error={Boolean(error)}
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <div className="flex justify-between items-center text-xs">
-                <label htmlFor="f-login-2" className="font-medium text-foreground">Mật khẩu</label>
-                <span className="text-[11px] text-muted-foreground">Quên mật khẩu? Liên hệ quản trị viên</span>
-              </div>
-              <Input id="f-login-2"
-                type="password"
-                required
-                autoComplete="current-password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                error={Boolean(error)}
-              />
-            </div>
-
-            <Button type="submit" className="w-full font-semibold" isLoading={submitting}>
-              {!submitting && (
-                <>
-                  <span>Đăng nhập vào bảng điều hành</span>
-                  <ArrowRight className="w-4 h-4 ml-2" />
-                </>
-              )}
-            </Button>
-          </form>
-
-          <div className="pt-4 border-t text-center space-y-2">
-            <p className="text-xs text-muted-foreground">
-              Khách hàng chưa có tài khoản?{' '}
-              <a href="/register" className="font-semibold text-primary hover:underline">Đăng ký</a>
-            </p>
-            <div className="flex items-center justify-center gap-4 text-xs font-semibold text-primary">
-              <a href="/" className="hover:underline">Về trang chủ</a>
-              <span>•</span>
-              <a href="/lookup" className="hover:underline">Tra cứu đơn</a>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
+        </FormField>
+        <FormField id="f-login-2" label="Mật khẩu" hint="Quên mật khẩu? Vui lòng liên hệ nhà xe để được hỗ trợ.">
+          {(c) => (
+            <PasswordInput {...c} error={Boolean(error)} required autoComplete="current-password"
+              value={password} onChange={(e) => setPassword(e.target.value)} className="h-11" />
+          )}
+        </FormField>
+        <Button type="submit" className="h-11 w-full bg-brand-blue font-semibold hover:bg-brand-blue/90" isLoading={submitting} disabled={submitting}>
+          {!submitting && <>Đăng nhập <ArrowRight className="ml-1.5 h-4 w-4" aria-hidden="true" /></>}
+        </Button>
+      </form>
+    </AuthShell>
   );
 };
