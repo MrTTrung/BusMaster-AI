@@ -1,5 +1,5 @@
 import React from 'react';
-import { Link, Outlet, NavLink, useNavigate } from 'react-router-dom';
+import { Link, Outlet, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { Bus, PhoneCall, MessageCircle, Search, ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/context/AuthContext';
@@ -8,6 +8,9 @@ export const PublicLayout: React.FC = () => {
   const navigate = useNavigate();
   const { user, isAuthenticated, logout } = useAuth();
   const isCustomer = isAuthenticated && user?.role?.toUpperCase() === 'CUSTOMER';
+  // On narrow screens the floating buttons covered the booking chat's send button
+  // (TASK 21 BUG-03). The same hotline and Zalo links stay in the top bar.
+  const hideFloatingOnMobile = useLocation().pathname === '/book';
 
   return (
     <div className="min-h-screen flex flex-col bg-background text-foreground antialiased">
@@ -120,7 +123,7 @@ export const PublicLayout: React.FC = () => {
       </main>
 
       {/* Floating CTA for Direct Contact (Crucial for Non-Technical & Senior Users) */}
-      <div className="fixed bottom-6 right-6 z-50 flex flex-col gap-2">
+      <div className={`fixed bottom-6 right-6 z-50 flex-col gap-2 ${hideFloatingOnMobile ? 'hidden sm:flex' : 'flex'}`}>
         <a
           href="https://zalo.me"
           target="_blank"
