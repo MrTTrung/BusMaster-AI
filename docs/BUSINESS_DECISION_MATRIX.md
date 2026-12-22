@@ -244,3 +244,22 @@ Existing protections that must remain intact: positive amount checks, `ADMIN/STA
 **No source code, database schema, migration, environment file, dependency, Git branch, commit, or service was changed.**
 
 **2026-12-17 (TASK 18 BUG-06, documentation only):** D-08 row and the §2 "Conflict prevention" fact were updated to the verified current code (overlap guard implemented; buffer, rest, maintenance blocking and eligibility still OPEN). No decision status was raised to `APPROVED`. A follow-up correction the same day states that AI confirm checks vehicle status and driver licence through the availability rule, while the manual paths do not.
+
+---
+
+## 11. TASK 20 addendum — AI Smart Booking (2026-12-22)
+
+No existing decision was changed. Items TASK 20 introduced or depends on:
+
+| ID | Topic | Status | What exists now | Decision needed / recommendation |
+| --- | --- | --- | --- | --- |
+| T20-1 | Customer AI assistant (authenticated CUSTOMER) | Implemented per the TASK 20 owner brief | Extraction only; returns the customer's own draft; no fleet, driver or other-customer data; booking only via explicit `POST /bookings` | None for the draft itself. Guest use stays blocked by D-03/D-04 |
+| T20-2 | Vehicle ranking weights | `PROPOSED – PENDING APPROVAL` | Configurable defaults capacity fit 50, documents/maintenance 30, customer preference 20; rank only vehicles that pass every hard rule | Approve, change or replace the weights. Recommendation: keep as is until real usage data exists |
+| T20-3 | Maintenance record on trip dates | `OPEN` (part of D-08) | Shown as a warning and lowers the documents score; never excludes | Decide whether a maintenance record blocks assignment. Recommendation: block when the record covers the whole trip window |
+| T20-4 | Alternative time-slot search window | Search parameter, not policy | ±1..3 h same day, ±24 h, same duration | Confirm the range operators want |
+| T20-5 | Definition of "revenue" | `OPEN – BUSINESS DECISION REQUIRED` | Analytics report sums of `quoted_price` / `confirmed_price` by status, labelled as such | Options: (a) confirmed price of non-cancelled bookings, (b) settled payments minus refunds, (c) both. Recommendation: (b) for finance, (a) for operations |
+| T20-6 | Demand forecast | `OPEN – BUSINESS DECISION REQUIRED` | Not implemented; the AI refuses forecasts | Approve a method (e.g. same weekday average of the last N weeks) before any forecast is shown |
+| T20-7 | Duplicate protection for customer `POST /bookings` | `OPEN` | UI blocks double submission; the backend guard exists only on `/ai/confirm` | Recommendation: same rule as `/ai/confirm` (same customer, departure and route, not CANCELLED → 409) |
+| T20-8 | Price estimate / explanation / budget advice | Blocked by D-06 | Not implemented; UI states that no automatic quote exists | Needs the pricing formula |
+| T20-9 | Route, distance, ETA | Blocked by D-07/F09 and paid-API authorisation | Not implemented; UI states that no route data exists | Needs a route data model or an authorised maps provider |
+| T20-10 | AI provider cost visibility in money | `OPEN` | Token counts per feature (in memory, since process start) | Provide the contracted price per token, and decide if usage must persist (needs a table) |

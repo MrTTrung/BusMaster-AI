@@ -916,3 +916,23 @@ Contract effects recorded without implementation:
 The 69-row integration register in §4 is unchanged by this addendum. Open decision gates remain open; approved principles only become implementable after explicit TASK 14 authorization.
 
 **No code, configuration, database or environment value was changed by this addendum.**
+
+## 10. TASK 20 addendum — AI Smart Booking (2026-12-22)
+
+New endpoints (all under `/api/v1`). Authentication and the role check run before any AI provider check, so 401/403 never reveal whether AI is configured.
+
+| Method & path | Roles | LLM | Writes | Request → response |
+| --- | --- | --- | --- | --- |
+| `POST /ai/parse-booking` (extended) | ADMIN, STAFF | yes, rate-limited | no | `{text, previous?}`; `previous` = `AIDraftContext` (the current draft). `text` ≥ 5 chars on a first message, ≥ 2 on a follow-up. Response adds `alternative_slots[]`; vehicle candidates add `score` (0–100) and `score_breakdown[]` |
+| `POST /ai/customer/booking-draft` | CUSTOMER | yes, rate-limited | no | `{text, previous?}` → `AICustomerDraftResponse`: own draft only (`extracted`, `missing_fields`, `clarification_questions`, `warnings`). No fleet, driver, plate or other-customer data. `customer_name`/`customer_phone` always null |
+| `POST /ai/availability` (extended) | ADMIN, STAFF | no | no | Optional `vehicle_class`, `preferred_seat_capacity` (1–100) only change the ranking |
+| `POST /ai/time-slots` | ADMIN, STAFF | no | no | Same body as availability → `{requested_departure, requested_return, slots[], notes[]}`; window shifted ±1..3 h, ±24 h, same duration, future only, max 5 |
+| `POST /ai/booking-analytics/ask` | ADMIN, STAFF | yes, rate-limited | no | `{question (3–500), date_from?, date_to?, basis}` → `{answer, answerable, cited_metrics[], unverified_numbers[], follow_up_questions[], analytics, model}` |
+| `GET /ai/usage` | ADMIN | no | no | Token usage per feature/model since process start, plus the rate-limit settings |
+| `GET /bookings/analytics` | ADMIN, STAFF | no | no | Query `date_from`, `date_to` (inclusive, Asia/Ho_Chi_Minh, ≤ 366 days, default current month), `basis` = `created` \| `departure` → `BookingAnalyticsResponse` (money as Decimal strings) |
+
+Reused without change: `POST /bookings` (the customer's explicit confirmation creates the booking, status `PENDING`), `GET /bookings` and `GET /bookings/{id}` (customer-scoped), `POST /ai/confirm`.
+
+Errors: `429` + `Retry-After` when the per-user AI limit is reached (no provider call is made); `503` when the AI key is missing; `502/504` provider errors and timeouts; `422` validation (including `date_to < date_from` and periods over 366 days).
+
+Frontend: `/book` (customer smart booking), `/my-bookings`, `/my-bookings/:bookingId` (CUSTOMER), `/admin/booking-analytics` (ADMIN, STAFF); `services/ai.ts`, `services/booking-analytics.ts`.
