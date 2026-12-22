@@ -457,10 +457,11 @@ All: **ADMIN** only (D-14). Other roles `403`, no token `401`.
 | 60 | PUT | `/api/v1/users/{user_id}` | Partial update | `UserUpdate` | `UserAdminResponse` |
 | 61 | PATCH | `/api/v1/users/{user_id}/status` | Activate / deactivate | `{ "is_active": bool }` | `UserAdminResponse` |
 
-- `UserCreate`: `full_name`, `email` (stored lower-case), optional `phone`, `role` in `ADMIN`/`STAFF`/`DRIVER`, `password` (8 characters to 72 bytes), optional `is_active` (default true). `CUSTOMER` → `422` (customer registration is OPEN, D-14). Duplicate e-mail (any case) → `409`.
-- `UserUpdate`: any of `full_name`, `email`, `phone` (`null` clears), `role`. `null` for the other fields → `422`. The password is not changed here.
+- `UserCreate`: `full_name`, `email` (stored lower-case), optional `phone`, `role` in `ADMIN`/`STAFF`/`DRIVER`, `password` (8 characters to 72 bytes), optional `is_active` (default true). `CUSTOMER` → `422` (customers register themselves, §11). Duplicate e-mail (any case) → `409`; phone already used by another account (`+84…` = `0…`) → `409` (TASK 21).
+- `UserUpdate`: any of `full_name`, `email`, `phone` (`null` clears), `role` (`ADMIN`/`STAFF`/`DRIVER`/`CUSTOMER`), `role_change_reason`. A role change without `role_change_reason` (≥ 5 characters) → `422`; the reason is stored in the audit log. `null` for the other fields → `422`. The password is not changed here.
 - `UserAdminResponse`: user fields plus `driver_id` and `customer_id` (linked profiles, or `null`). Never contains the password hash.
-- Guards (`409` unless noted): own role change; own deactivation; demoting or deactivating the last active ADMIN; moving a user with a driver profile away from `DRIVER`; any role change to or from `CUSTOMER` (`422`). User writes are serialised with a transaction advisory lock.
+- Guards (`409` unless noted): own role change; own deactivation; demoting or deactivating the last active ADMIN; moving a `DRIVER` away from `DRIVER` while the driver has trips not `COMPLETED`/`CANCELLED`. User writes are serialised with a transaction advisory lock.
+- Side effects of a role change (TASK 21, same transaction): leaving `DRIVER` keeps the driver profile and sets it `INACTIVE`; returning to `DRIVER` sets it `ACTIVE`; becoming `CUSTOMER` creates a Customer profile if there is none (phone required, else `422`); leaving `CUSTOMER` keeps the Customer profile and bookings and cancels a `PENDING` driver application.
 - Role and active state are re-read from the database on every request, so changes apply to existing tokens immediately.
 
 ---
@@ -936,3 +937,27 @@ Reused without change: `POST /bookings` (the customer's explicit confirmation cr
 Errors: `429` + `Retry-After` when the per-user AI limit is reached (no provider call is made); `503` when the AI key is missing; `502/504` provider errors and timeouts; `422` validation (including `date_to < date_from` and periods over 366 days).
 
 Frontend: `/book` (customer smart booking), `/my-bookings`, `/my-bookings/:bookingId` (CUSTOMER), `/admin/booking-analytics` (ADMIN, STAFF); `services/ai.ts`, `services/booking-analytics.ts`.
+
+---
+
+## 11. TASK 21 addendum — accounts and driver membership (2026-12-22)
+
+New endpoints (all under `/api/v1`). Every request body refuses unknown fields (`422`), so `role`, `is_active`, `user_id`, `status` or reviewer fields cannot be sent.
+
+| Method & path | Roles | Request → response |
+| --- | --- | --- |
+| `POST /auth/register` | public | `{full_name (≥ 2 chars), email, phone, password}` → `UserResponse`, `201`. Role is always `CUSTOMER`; a Customer profile is created. Duplicate e-mail or phone → `409`; more than `REGISTER_MAX_PER_IP` attempts per `REGISTER_WINDOW_SECONDS` from one IP → `429` + `Retry-After` |
+| `POST /auth/change-password` | any signed-in role | `{current_password, new_password}` → `204`. Wrong current password or same password → `400`; policy as `UserCreate` (`422`) |
+| `GET /customers/me` | CUSTOMER | → `MyProfileResponse` `{id, full_name, email, phone, role, is_active, created_at, customer_id}` |
+| `PATCH /customers/me` | CUSTOMER | `{full_name?, phone?}` → `MyProfileResponse`. E-mail and role cannot be changed here (`422`); phone used by another account → `409`. User and Customer profile are updated together |
+| `POST /driver-applications` | CUSTOMER | `{license_number, license_class, license_expiry (after today), experience_years (0–60), note? (≤ 2000)}` → `DriverApplicationResponse`, `201`. Name and phone are copied from the account (phone missing → `422`). A second `PENDING` application → `409`; licence number of another driver → `409` |
+| `GET /driver-applications/me` | CUSTOMER, DRIVER | → own applications, newest first (no reviewer identity) |
+| `POST /driver-applications/{id}/cancel` | CUSTOMER | Own `PENDING` application → `CANCELLED`. Another user's application → `404`; not pending → `409` |
+| `GET /admin/driver-applications` | ADMIN | `status?` (`PENDING`/`APPROVED`/`REJECTED`/`CANCELLED`), `search?` (name, phone, licence, e-mail), `skip`, `limit` (1–200) → `{items, total, skip, limit}`; items add `applicant_email`, `applicant_role`, `reviewer_name` |
+| `GET /admin/driver-applications/{id}` | ADMIN | → `DriverApplicationResponse` (admin view) |
+| `POST /admin/driver-applications/{id}/approve` | ADMIN | `{note?}` → one transaction: role `CUSTOMER` → `DRIVER`, driver profile created `INACTIVE` (or the kept profile reused), application `APPROVED` with `reviewed_by`, `reviewed_at`, `driver_id`, audit rows. Not pending → `409`; applicant inactive, no longer `CUSTOMER`, expired licence or licence of another driver → `409` |
+| `POST /admin/driver-applications/{id}/reject` | ADMIN | `{reason (≥ 5 chars)}` → application `REJECTED`, reason stored, role unchanged. Not pending → `409` |
+
+Other changes: `PATCH /drivers/{id}/status` and `PUT /drivers/{id}` refuse `ACTIVE` for a profile whose account is not `DRIVER` (`409`); `POST/PUT /trips` refuse a driver profile whose account is not `DRIVER` (`409`). STAFF gets `403` on every `/admin/driver-applications` route.
+
+Frontend: `/register`, `/profile` (all signed-in roles; editing for CUSTOMER), `/driver-application` (CUSTOMER), `/my-driver-application` (CUSTOMER, DRIVER), `/admin/driver-applications` (ADMIN); role change with reason and confirmation in `/admin/users`. Services: `services/account.ts`, `services/driver-applications.ts`, `services/users.ts`.

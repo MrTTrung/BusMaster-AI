@@ -93,3 +93,66 @@ TASK 21 commits are made by module with explicit paths (see `git log`):
 3. `docs(audit)`: the four TASK 21 reports
 
 TASK 20 commits were not modified.
+
+---
+
+# Part 2 – Customer Registration, Account Management & Driver Membership
+
+**Date:** 2026-12-22 · **Base:** `eac173e` · Details: `TASK_21_CUSTOMER_REGISTRATION_AUDIT.md`, `TASK_21_CUSTOMER_REGISTRATION_IMPLEMENTATION_REPORT.md`, `TASK_21_DRIVER_MEMBERSHIP_REPORT.md`, `TASK_21_SECURITY_TEST_REPORT.md`.
+
+## Verdict: **ACCEPTED FOR CONTROLLED DEMO** (accounts and driver membership)
+
+Every requirement of the brief is implemented and tested, except the items marked BLOCKED or OPEN below. No P0, P1 or P2 defect is open. The four P3/P4 UI defects found during testing are fixed and re-tested.
+
+## Acceptance checklist
+
+| Requirement | Implemented | Tested | Evidence |
+| --- | --- | --- | --- |
+| Public registration, role always CUSTOMER, client role refused | Yes | Yes | pytest, live API, browser |
+| No public way to obtain ADMIN/STAFF/DRIVER | Yes | Yes | pytest, live API |
+| Phone required and unique per account | Yes | Yes (incl. concurrent) | pytest |
+| Safe password hashing, no password in API/logs/audit | Yes (existing bcrypt) | Yes | pytest, code search |
+| Login / session with the existing JWT | Unchanged | Yes | pytest, browser |
+| `/profile` – own data, password change | Yes | Yes | pytest, browser |
+| Driver application, one pending, own data only | Yes | Yes | pytest, live API, browser |
+| ADMIN-only review; approve = role DRIVER + INACTIVE profile in one transaction with audit; reject keeps role with reason | Yes | Yes (incl. rollback and concurrency) | pytest, live API, browser |
+| ADMIN role change with reason and audit (option B) | Yes | Yes | pytest, live API, browser |
+| Deactivation keeps history (profiles never deleted) | Yes | Yes | pytest |
+| RBAC, IDOR, mass assignment | Yes | Yes | see security report |
+| Responsive (375 / 768 / 1024 / 1280 / 1440 px) | Yes | Yes | browser |
+| Regression of earlier features | — | Yes | 427 pytest; 84/84 earlier browser walkthrough |
+
+## Test totals
+
+| Run | Result |
+| --- | --- |
+| Backend pytest (test DB, seed removed) | 427 passed · 0 failed · 0 skipped |
+| Frontend `npm run build` (with `tsc --noEmit`) | pass |
+| Live API smoke | 35/35 |
+| Browser – accounts | 52/52, 0 console errors |
+| Browser – regression | 84/84, 0 console errors |
+
+## BLOCKED / OPEN (not done on purpose)
+
+| ID | Item | Needs |
+| --- | --- | --- |
+| T21-O7 | Migration `c5e7a9d1f3b4` on the development database | Owner go-ahead (tested on the test database only) |
+| T21-O1 | Manual assignment of an INACTIVE driver | D-08 eligibility decision |
+| T21-O2 / O3 | E-mail/phone verification; forgot-password | Decision on channel |
+| T21-O4 | Ending sessions after a password change | Decision; needs token versioning |
+| T21-O5 | Enumeration through the registration form | Accept or ask for a generic message |
+| T21-O6 | Licence documents in the application | Approval and storage decision |
+| — | Pricing, routes/ETA, booking code, cancellation/refund | Unchanged from Part 1 (D-05, D-06, D-07, D-10, D-11) |
+
+## Manual test handoff (Part 2)
+
+The backend on port 8000 and the frontend on port 3000 are running with the test database and AI disabled. Seeded accounts are the `t21.*@example.com` accounts from Part 1; their password is given in the chat only.
+
+1. Signed out, open `/register` and create a customer. You land on `/profile`.
+2. Go to `/my-driver-application` → "Đăng ký làm tài xế" and submit an application.
+3. Sign in as `t21.staff@example.com`: there is no "Đơn đăng ký tài xế" link, and the direct URL is refused.
+4. Sign in as `t21.admin@example.com` → `/admin/driver-applications`. Approve or reject.
+5. Sign in as the new account. After approval it opens the driver portal and shows "Đã duyệt".
+6. Under `/admin/users`, change a role. A reason and a confirmation are required.
+
+Accounts created by hand stay in the test database until you remove them.
