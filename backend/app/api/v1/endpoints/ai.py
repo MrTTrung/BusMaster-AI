@@ -20,7 +20,7 @@ replaces them with a generic message, keeping the status code (TASK 21 BUG-02).
 
 import logging
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status as http_status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status as http_status
 from sqlalchemy.orm import Session
 
 from app.api.deps.auth import require_roles
@@ -39,6 +39,7 @@ from app.schemas.ai import (
     AITimeSlotsResponse,
     AIUsageResponse,
 )
+from app.schemas.ai_operations import HORIZON_MAX_DAYS, HORIZON_MIN_DAYS, OperationsAnswer, OperationsQuestion, OperationsSnapshot
 from app.schemas.booking_analytics import BookingAnalyticsAnswer, BookingAnalyticsQuestion
 from app.services.ai.analytics_assistant import answer_booking_question
 from app.services.ai.assistant import availability_to_schema, customer_booking_draft, parse_booking_request
@@ -46,6 +47,8 @@ from app.services.ai.availability import check_availability, ensure_aware, sugge
 from app.services.ai.confirm import confirm_draft
 from app.services.ai.guard import TrackedLLM, ai_ip_limiter, ai_limiter, response_dedup, usage_tracker
 from app.services.ai.llm import LLMClient, get_llm_client
+from app.services.ai.operations import operations_snapshot
+from app.services.ai.operations_assistant import answer_operations_question
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -209,6 +212,27 @@ def ask_booking_analytics(
 ) -> BookingAnalyticsAnswer:
     """Answer a question from aggregated booking data only. Writes nothing."""
     return answer_booking_question(db, tracked(llm, "booking_analytics", user), request)
+
+
+@router.get("/operations/snapshot", response_model=OperationsSnapshot)
+def get_operations_snapshot(
+    horizon_days: int = Query(default=7, ge=HORIZON_MIN_DAYS, le=HORIZON_MAX_DAYS),
+    db: Session = Depends(get_db),
+    _: User = Depends(require_roles(*AI_ROLES)),
+) -> OperationsSnapshot:
+    """TASK 23: vehicles, drivers, trips, bookings, maintenance and incidents from fixed queries. No LLM, writes nothing."""
+    return operations_snapshot(db, horizon_days)
+
+
+@router.post("/operations/ask", response_model=OperationsAnswer)
+def ask_operations(
+    request: OperationsQuestion,
+    db: Session = Depends(get_db),
+    user: User = Depends(rate_limited(*AI_ROLES)),
+    llm: LLMClient = Depends(get_llm_client),
+) -> OperationsAnswer:
+    """TASK 23: answer from the operations snapshot only; facts, insights, suggestions, gaps. Writes nothing."""
+    return answer_operations_question(db, tracked(llm, "operations_copilot", user), request)
 
 
 @router.get("/usage", response_model=AIUsageResponse)

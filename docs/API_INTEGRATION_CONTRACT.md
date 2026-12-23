@@ -976,3 +976,12 @@ Frontend: `/register`, `/profile` (all signed-in roles; editing for CUSTOMER), `
 - `AI_PROVIDER=disabled` → `503` "AI đang tắt" (customer endpoint: the generic customer message).
 - `GET /ai/usage` adds `rate_limit_per_ip`, `max_output_tokens`, `thinking_budget`, `max_prompt_chars`, `dedup_ttl_seconds`; each row adds `reused_calls`. No money cost is shown (no approved price list).
 - Data sent to the provider: driver names are no longer sent when choosing a vehicle/driver (id, licence class and expiry only). The conversation draft is sent inside an untrusted `<draft_context>` block.
+
+### 12.2 Operations copilot (Phase 2)
+
+| Endpoint | Roles | LLM | Writes | Contract |
+|---|---|---|---|---|
+| `GET /ai/operations/snapshot?horizon_days=7` | ADMIN, STAFF | no | no | `horizon_days` 1–31 (else `422`). → `OperationsSnapshot`: `generated_at`, `timezone`, `window_start/end` (now → now + horizon), `incidents_since` (now − horizon), `metrics[]` (`{key,label,value}`), counts by status (vehicles, drivers, trips in window, bookings), `vehicle_issues[]`, `maintenance[]` (`state`: ongoing/upcoming/due/overdue), `incidents[]` (no description), `driver_issues[]`, `trip_issues[]`, `conflicts[]` (trip pairs sharing vehicle/driver), `vehicle_load[]` (trip counts, not utilisation), `notes[]`. Lists max 20 |
+| `POST /ai/operations/ask` | ADMIN, STAFF | yes, rate-limited | no | `{question (3–500), horizon_days?}` → `OperationsAnswer`: `answer`, `answerable`, `facts[]` (cited metrics with backend values), `insights[]`, `suggestions[]` (`{text, reason}`; no reason → dropped), `insufficient_data[]`, `unverified_numbers[]`, `snapshot`, `model`, `requires_human_action: true` |
+
+The provider receives driver and trip aliases (`TX-01`, `CH-01`), never driver names, phone numbers, licence numbers, customer data or incident descriptions; the backend maps aliases back in the answer. Flags are "cần kiểm tra" warnings only (D-08, Q6, D-10 open).
