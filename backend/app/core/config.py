@@ -84,6 +84,34 @@ class Settings(BaseSettings):
     # the login limiter), so many accounts behind one address share a ceiling.
     AI_MAX_REQUESTS_PER_IP: int = 120
 
+    # TASK 24 voice input. Server-side transcription sends recorded audio to
+    # the AI provider and costs tokens, so it is off unless enabled here
+    # (owner decision 2026-12-23). The browser Web Speech API needs no backend.
+    # The duration cap applies to both the browser recorder and the server.
+    AI_VOICE_SERVER_STT_ENABLED: bool = False
+    AI_VOICE_MAX_SECONDS: int = 60
+
+    # TASK 24 document intelligence (technical limits, not business rules).
+    # Files are parsed in memory and kept for AI_DOC_TTL_SECONDS at most.
+    AI_DOC_MAX_BYTES: int = 5 * 1024 * 1024
+    AI_DOC_MAX_PAGES: int = 50
+    AI_DOC_MAX_ROWS: int = 5000
+    AI_DOC_MAX_CHARS: int = 400_000
+    AI_DOC_CONTEXT_CHARS: int = 12_000
+    AI_DOC_TTL_SECONDS: int = 1800
+    AI_DOC_MAX_PER_USER: int = 5
+    AI_DOC_ZIP_MAX_UNCOMPRESSED: int = 50 * 1024 * 1024
+    AI_DOC_ZIP_MAX_RATIO: int = 100
+    AI_IMAGE_MAX_PIXELS: int = 40_000_000
+
+    # TASK 24 conversation memory and confirmed actions (process memory only;
+    # D-15 storage is not approved).
+    AI_CONVERSATION_TTL_SECONDS: int = 1800
+    AI_CONVERSATION_MAX_TURNS: int = 20
+    AI_CONVERSATION_CONTEXT_TURNS: int = 6
+    AI_CONVERSATION_MAX_PER_USER: int = 5
+    AI_ACTION_TTL_SECONDS: int = 600
+
     # Vehicle recommendation scoring (TASK 20). PROPOSED defaults, not an
     # approved business policy: they only order candidates that already pass
     # every hard rule. Relative weights; 0 switches a criterion off.

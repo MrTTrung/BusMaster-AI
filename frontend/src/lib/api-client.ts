@@ -164,7 +164,8 @@ export class ApiClient {
     const { auth = true, headers, ...fetchOptions } = options;
     const requestHeaders = new Headers(headers);
 
-    if (fetchOptions.body !== undefined && !(fetchOptions.body instanceof FormData)) {
+    // A caller sending raw bytes (audio, documents) sets its own Content-Type.
+    if (fetchOptions.body !== undefined && !(fetchOptions.body instanceof FormData) && !requestHeaders.has('Content-Type')) {
       requestHeaders.set('Content-Type', 'application/json');
     }
 

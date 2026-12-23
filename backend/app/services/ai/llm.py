@@ -13,6 +13,7 @@ Security:
 
 from __future__ import annotations
 
+import base64
 import json
 import logging
 import time
@@ -44,6 +45,32 @@ class LLMClient(Protocol):
     def generate_json(
         self, system: str, prompt: str, schema: dict[str, Any]
     ) -> LLMResult: ...
+
+
+@dataclass(frozen=True)
+class MediaPart:
+    """Inline audio or image bytes for a multimodal call (TASK 24)."""
+
+    mime_type: str
+    data: bytes
+
+
+class MediaLLMClient(Protocol):
+    """Optional capability: a provider that also reads audio or images."""
+
+    model: str
+
+    def generate_json_media(
+        self, system: str, prompt: str, schema: dict[str, Any], media: list[MediaPart]
+    ) -> LLMResult: ...
+
+
+class MediaNotSupportedError(HTTPException):
+    def __init__(self) -> None:
+        super().__init__(
+            status_code=http_status.HTTP_501_NOT_IMPLEMENTED,
+            detail="Nhà cung cấp AI hiện tại không hỗ trợ âm thanh hoặc hình ảnh",
+        )
 
 
 class AINotConfiguredError(HTTPException):
@@ -106,10 +133,26 @@ class GeminiClient:
     def generate_json(
         self, system: str, prompt: str, schema: dict[str, Any]
     ) -> LLMResult:
+        return self._generate(system, [{"text": prompt}], schema)
+
+    def generate_json_media(
+        self, system: str, prompt: str, schema: dict[str, Any], media: list[MediaPart]
+    ) -> LLMResult:
+        """Audio/image parts first, then the text instruction (TASK 24)."""
+        parts: list[dict[str, Any]] = [
+            {"inlineData": {"mimeType": part.mime_type, "data": base64.b64encode(part.data).decode("ascii")}}
+            for part in media
+        ]
+        parts.append({"text": prompt})
+        return self._generate(system, parts, schema)
+
+    def _generate(
+        self, system: str, parts: list[dict[str, Any]], schema: dict[str, Any]
+    ) -> LLMResult:
         url =f"{self._base_url}/models/{self.model}:generateContent"
         body = {
             "systemInstruction": {"parts": [{"text": system}]},
-            "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+            "contents": [{"role": "user", "parts": parts}],
             "generationConfig": self._generation_config(schema),
         }
         headers = {"x-goog-api-key": self._api_key, "Content-Type": "application/json"}
