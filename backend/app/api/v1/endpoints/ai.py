@@ -39,7 +39,14 @@ from app.schemas.ai import (
     AITimeSlotsResponse,
     AIUsageResponse,
 )
-from app.schemas.ai_operations import HORIZON_MAX_DAYS, HORIZON_MIN_DAYS, OperationsAnswer, OperationsQuestion, OperationsSnapshot
+from app.schemas.ai_operations import (
+    HORIZON_MAX_DAYS,
+    HORIZON_MIN_DAYS,
+    OperationsAnswer,
+    OperationsQuestion,
+    OperationsSnapshot,
+    SchedulingReport,
+)
 from app.schemas.booking_analytics import BookingAnalyticsAnswer, BookingAnalyticsQuestion
 from app.services.ai.analytics_assistant import answer_booking_question
 from app.services.ai.assistant import availability_to_schema, customer_booking_draft, parse_booking_request
@@ -49,6 +56,7 @@ from app.services.ai.guard import TrackedLLM, ai_ip_limiter, ai_limiter, respons
 from app.services.ai.llm import LLMClient, get_llm_client
 from app.services.ai.operations import operations_snapshot
 from app.services.ai.operations_assistant import answer_operations_question
+from app.services.ai.scheduling import scheduling_report
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -233,6 +241,18 @@ def ask_operations(
 ) -> OperationsAnswer:
     """TASK 23: answer from the operations snapshot only; facts, insights, suggestions, gaps. Writes nothing."""
     return answer_operations_question(db, tracked(llm, "operations_copilot", user), request)
+
+
+@router.get("/scheduling/report", response_model=SchedulingReport)
+def get_scheduling_report(
+    horizon_days: int = Query(default=7, ge=HORIZON_MIN_DAYS, le=HORIZON_MAX_DAYS),
+    db: Session = Depends(get_db),
+    _: User = Depends(require_roles(*AI_ROLES)),
+) -> SchedulingReport:
+    """TASK 23: conflicting trips and trips with an inactive vehicle/driver, with
+    rule-based alternatives and reasons. No LLM. Applies nothing: changes go
+    through PUT /trips (RBAC and conflict re-check)."""
+    return scheduling_report(db, horizon_days)
 
 
 @router.get("/usage", response_model=AIUsageResponse)

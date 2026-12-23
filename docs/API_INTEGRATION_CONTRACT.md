@@ -989,3 +989,11 @@ The provider receives driver and trip aliases (`TX-01`, `CH-01`), never driver n
 ### 12.3 Analytics comparison (Phase 3)
 
 `POST /ai/booking-analytics/ask` adds `previous_period`: `{date_from, date_to, basis, total_bookings, passengers_total, by_status[], total_change, total_percent_change}` for the period of the same length and basis that ends the day before the current one. Counts use the same fixed queries; `total_percent_change` is `null` when the previous count is 0. The model also receives `prev:*` and `change:*` metrics. Revenue, profit and pricing questions are answered `answerable: false` while P-01 and P-02 are pending; "Tổng giá chốt" keeps its own label.
+
+### 12.4 Scheduling report (Phase 4)
+
+| Endpoint | Roles | LLM | Writes | Contract |
+|---|---|---|---|---|
+| `GET /ai/scheduling/report?horizon_days=7` | ADMIN, STAFF | no | no | → `SchedulingReport`: `generated_at`, `horizon_days`, `window_start/end`, `items[]`, `notes[]`, `requires_human_action: true`. Each item: `kind` (`conflict` = trips sharing a vehicle/driver with overlapping windows; `resource_status` = trip whose vehicle is MAINTENANCE/INACTIVE/not active or whose driver is not ACTIVE), `conflict` (or null), `reasons[]`, `resolution` `{trip_id, booking_id, departure_time, end_time, required_seats, replace, vehicle_alternatives[≤3] {vehicle_id, license_plate, vehicle_type, seat_capacity, score, warnings, reason}, driver_alternatives[≤3] {driver_id, full_name, license_class, license_expiry, reason}, notes[]}` |
+
+Alternatives come from the existing availability rule for that trip's own window; for a conflicting pair they are computed for the trip that departs later. Nothing is applied: changes go through `PUT /trips` (RBAC, advisory locks, conflict re-check). When nothing is free, `notes[]` explains why from the backend's exclusion reasons.

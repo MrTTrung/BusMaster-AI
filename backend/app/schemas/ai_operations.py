@@ -190,7 +190,12 @@ class ConflictResolution(BaseModel):
 
 
 class SchedulingConflictItem(BaseModel):
-    conflict: OpsConflict
+    """One trip to re-plan: either half of a conflicting pair, or a trip whose
+    assigned vehicle/driver is not in an active status."""
+
+    kind: Literal["conflict", "resource_status"]
+    conflict: Optional[OpsConflict] = None
+    reasons: list[str]
     resolution: ConflictResolution
 
 
