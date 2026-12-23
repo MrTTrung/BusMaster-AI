@@ -172,3 +172,108 @@ class WritingResponse(BaseModel):
     unverified_numbers: list[str]
     personal_items_hidden: int
     model: Optional[str] = None
+
+
+# --- orchestrator (phases 6–8) ---------------------------------------------------
+
+PAGE_PATTERN = r"^[a-z0-9\-/]{1,60}$"
+
+
+class CopilotMessage(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    message: str = Field(..., min_length=1, max_length=2000)
+    conversation_id: Optional[str] = Field(None, max_length=64)
+    # Where the user is working (e.g. "admin/trips"); a hint for the AI only.
+    page: Optional[str] = Field(None, pattern=PAGE_PATTERN)
+
+    @field_validator("message")
+    @classmethod
+    def not_blank(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Tin nhắn không được để trống")
+        return value
+
+
+class CopilotToolResult(BaseModel):
+    tool: str
+    kind: str
+    ok: bool
+    title: str
+    summary: str
+    error: Optional[str] = None
+    columns: list[str] = []
+    rows: list[list[str]] = []
+    notes: list[str] = []
+    link: Optional[str] = None
+    draft: Optional[WritingResponse] = None
+
+
+class RejectedToolCall(BaseModel):
+    tool: str
+    reason: str
+
+
+class PendingActionOut(BaseModel):
+    id: str
+    tool: str
+    title: str
+    impact: list[str]
+    fields: list[list[str]]
+    warnings: list[str] = []
+    expires_at: datetime
+    status: str
+
+
+class CopilotReply(BaseModel):
+    conversation_id: str
+    mode: str
+    answer: str
+    tool_results: list[CopilotToolResult] = []
+    rejected_calls: list[RejectedToolCall] = []
+    pending_actions: list[PendingActionOut] = []
+    follow_up: list[str] = []
+    unverified_numbers: list[str] = []
+    refs: dict[str, str] = {}
+    model: Optional[str] = None
+
+
+class ToolInfo(BaseModel):
+    name: str
+    description: str
+    kind: str
+    api: str
+    confirmation: str
+    result: str
+
+
+class ToolListResponse(BaseModel):
+    role: str
+    tools: list[ToolInfo]
+
+
+class ConversationTurnOut(BaseModel):
+    role: str
+    text: str
+    at: datetime
+    tools: list[str] = []
+
+
+class ConversationSummary(BaseModel):
+    id: str
+    title: str
+    turns: int
+    updated_at: datetime
+    expires_at: datetime
+
+
+class ConversationDetail(ConversationSummary):
+    items: list[ConversationTurnOut]
+    refs: dict[str, str] = {}
+
+
+class ConversationListResponse(BaseModel):
+    items: list[ConversationSummary]
+    ttl_seconds: int
+    max_turns: int

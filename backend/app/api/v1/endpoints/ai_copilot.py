@@ -12,14 +12,18 @@ from __future__ import annotations
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status as http_status
+from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
 from app.api.deps.auth import require_roles
-from app.api.v1.endpoints.ai import rate_limited, tracked
+from app.api.v1.endpoints.ai import _customer_safe, rate_limited, tracked
+from app.api.deps.db import get_db
 from app.core.config import settings
 from app.models.user import User
 from app.schemas.ai_copilot import (
     CopilotCapabilities,
+    CopilotMessage,
+    CopilotReply,
     DocumentAnswer,
     DocumentCapabilities,
     DocumentColumnStat,
@@ -27,11 +31,16 @@ from app.schemas.ai_copilot import (
     DocumentListResponse,
     DocumentQuestion,
     DocumentSearchResponse,
+    ToolInfo,
+    ToolListResponse,
     TranscriptionResponse,
     VoiceCapabilities,
     WritingRequest,
     WritingResponse,
 )
+from app.services.ai.copilot.conversation import conversation_store
+from app.services.ai.copilot.orchestrator import handle_message
+from app.services.ai.copilot.tools import tools_for
 from app.services.ai.documents.assistant import answer_document_question, search
 from app.services.ai.documents.parsers import SUPPORTED_EXTENSIONS, parse_document
 from app.services.ai.documents.store import StoredDocument, document_store, find, owner_key, upload_limiter
@@ -92,7 +101,7 @@ def capabilities(user: User = Depends(require_roles(*ALL_ROLES))) -> CopilotCapa
             extensions=SUPPORTED_EXTENSIONS,
         ),
         writing_enabled=(user.role or "").upper() in DOCUMENT_ROLES,
-        tools=[],
+        tools=[t.name for t in tools_for(user.role)],
     )
 
 
@@ -206,3 +215,53 @@ def write(
 ) -> WritingResponse:
     """A draft to preview, edit, copy or download. Nothing is sent to anyone."""
     return write_draft(tracked(llm, "writing", user), body)
+
+
+# --- orchestrator (phases 6–8) ---------------------------------------------------
+
+@router.get("/copilot/tools", response_model=ToolListResponse)
+def list_tools(user: User = Depends(require_roles(*ALL_ROLES))) -> ToolListResponse:
+    """The tool registry as this user's role sees it."""
+    return ToolListResponse(
+        role=user.role,
+        tools=[ToolInfo(name=t.name, description=t.description, kind=t.kind, api=t.api, confirmation=t.confirmation, result=t.result)
+               for t in tools_for(user.role)],
+    )
+
+
+def _staff(user: User) -> bool:
+    return (user.role or "").upper() in DOCUMENT_ROLES
+
+
+@router.post("/copilot/ask", response_model=CopilotReply)
+def copilot_ask(
+    body: CopilotMessage,
+    request: Request,
+    user: User = Depends(rate_limited(*ALL_ROLES)),
+    db: Session = Depends(get_db),
+) -> CopilotReply:
+    """One message: at most two AI calls (plan, answer). Writes nothing by
+    itself; WRITE tools only return a pending action to confirm."""
+    from app.services.ai.copilot.actions import prepare_action
+
+    owner = owner_key(user)
+    conv = conversation_store.get_or_create(owner, body.conversation_id)
+    if not conv.busy.acquire(blocking=False):
+        raise HTTPException(status_code=http_status.HTTP_409_CONFLICT, detail="Tin nhắn trước vẫn đang được xử lý. Vui lòng chờ.")
+    try:
+        factory = request.app.dependency_overrides.get(get_llm_client, get_llm_client)
+        try:
+            llm: LLMClient = factory()
+            writer = (lambda req: write_draft(tracked(llm, "copilot_draft", user), req)) if _staff(user) else None
+            reply = handle_message(
+                db, user, conv, body,
+                plan_llm=tracked(llm, "copilot_plan", user), answer_llm=tracked(llm, "copilot_answer", user),
+                writer=writer, doc_owner=owner, prepare_action=prepare_action,
+            )
+        except HTTPException as exc:
+            # Customers and drivers never see provider or configuration details.
+            raise (exc if _staff(user) else _customer_safe(exc)) from None
+        conversation_store.touch(conv)
+        return reply
+    finally:
+        conv.busy.release()
