@@ -1,6 +1,6 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bus, ClipboardList, ExternalLink, IdCard, LayoutDashboard, LogOut, UserRound } from 'lucide-react';
+import { Bus, ClipboardList, ExternalLink, IdCard, LayoutDashboard, LogOut, MessagesSquare, UserRound } from 'lucide-react';
 import { AdminTriggerFace, PublicTriggerFace, adminTriggerClass, publicTriggerClass } from './account-trigger';
 import {
   DropdownMenu,
@@ -76,6 +76,11 @@ export const PublicAccountMenu: React.FC<AccountMenuProps> = (props) => {
         {role === 'CUSTOMER' && (
           <DropdownMenuItem onSelect={() => navigate('/my-bookings')}>
             <ClipboardList aria-hidden="true" /> Đơn của tôi
+          </DropdownMenuItem>
+        )}
+        {role === 'CUSTOMER' && (
+          <DropdownMenuItem onSelect={() => navigate('/copilot')}>
+            <MessagesSquare aria-hidden="true" /> Trợ lý AI
           </DropdownMenuItem>
         )}
         {(role === 'CUSTOMER' || role === 'DRIVER') && (

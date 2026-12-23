@@ -55,6 +55,7 @@ export const PublicLayout: React.FC = () => {
             <NavLink to="/book" className={navClass}>Đặt xe</NavLink>
             <NavLink to="/lookup" className={navClass}>Tra cứu đơn</NavLink>
             {isCustomer && <NavLink to="/my-bookings" className={navClass}>Đơn của tôi</NavLink>}
+            {isCustomer && <NavLink to="/copilot" className={navClass}>Trợ lý AI</NavLink>}
           </nav>
 
           <div className="flex items-center gap-2">
@@ -93,6 +94,7 @@ export const PublicLayout: React.FC = () => {
             <NavLink to="/book" className={navClass}>Đặt xe</NavLink>
             <NavLink to="/lookup" className={navClass}>Tra cứu</NavLink>
             {isCustomer && <NavLink to="/my-bookings" className={navClass}>Đơn của tôi</NavLink>}
+            {isCustomer && <NavLink to="/copilot" className={navClass}>Trợ lý AI</NavLink>}
           </div>
         </nav>
       </header>

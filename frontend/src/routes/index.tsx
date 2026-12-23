@@ -31,6 +31,7 @@ const OperationsPage = lazy(() => import('@/pages/admin/OperationsPage').then(m 
 const CustomersPage = lazy(() => import('@/pages/admin/CustomersPage').then(m => ({ default: m.CustomersPage })));
 const DeferredPage = lazy(() => import('@/pages/admin/DeferredPage').then(m => ({ default: m.DeferredPage })));
 const UsersPage = lazy(() => import('@/pages/admin/UsersPage').then(m => ({ default: m.UsersPage })));
+const CopilotPage = lazy(() => import('@/pages/copilot/CopilotPage'));
 const AIAssistantPage = lazy(() => import('@/pages/admin/AIAssistantPage').then(m => ({ default: m.AIAssistantPage })));
 const AIOperationsPage = lazy(() => import('@/pages/admin/AIOperationsPage').then(m => ({ default: m.AIOperationsPage })));
 
@@ -64,6 +65,7 @@ export const router = createBrowserRouter([
       // Customer booking tracking (TASK 20): the backend scopes data to the caller.
       { path: 'my-bookings', element: <ProtectedRoute allowedRoles={['CUSTOMER']}>{page(<MyBookingsPage />)}</ProtectedRoute> },
       { path: 'my-bookings/:bookingId', element: <ProtectedRoute allowedRoles={['CUSTOMER']}>{page(<MyBookingsPage />)}</ProtectedRoute> },
+      { path: 'copilot', element: <ProtectedRoute allowedRoles={['CUSTOMER']}>{page(<CopilotPage />)}</ProtectedRoute> },
       // Account and driver membership (TASK 21). The backend enforces every role.
       { path: 'profile', element: <ProtectedRoute allowedRoles={['CUSTOMER', 'DRIVER', 'STAFF', 'ADMIN']}>{page(<ProfilePage />)}</ProtectedRoute> },
       { path: 'driver-application', element: <ProtectedRoute allowedRoles={['CUSTOMER']}>{page(<DriverApplicationPage />)}</ProtectedRoute> },
@@ -93,6 +95,7 @@ export const router = createBrowserRouter([
       { path: 'operations', element: page(<OperationsPage />) },
       { path: 'customers', element: page(<CustomersPage />) },
       { path: 'ai-assistant', element: page(<AIAssistantPage />) },
+      { path: 'copilot', element: page(<CopilotPage />) },
       { path: 'ai-operations', element: page(<AIOperationsPage />) },
       { path: 'reports', element: page(<DeferredPage title="Báo cáo" />) },
       {
@@ -117,6 +120,7 @@ export const router = createBrowserRouter([
     children: [
       { index: true, element: <Navigate to="/driver/trips" replace /> },
       { path: 'trips', element: page(<DriverTripsPage />) },
+      { path: 'copilot', element: page(<CopilotPage />) },
     ],
   },
 

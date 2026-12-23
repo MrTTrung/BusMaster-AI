@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link, Outlet } from 'react-router-dom';
-import { Bus, LogOut, UserRound } from 'lucide-react';
+import { Bus, ClipboardList, LogOut, MessagesSquare, UserRound } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 
 /**
@@ -39,6 +39,12 @@ export const DriverLayout: React.FC = () => {
             </div>
           </div>
           <div className="flex items-center gap-1">
+            <Link to="/driver/trips" aria-label="Chuyến của tôi" title="Chuyến của tôi" className="flex h-11 w-11 items-center justify-center rounded-lg text-slate-200 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">
+              <ClipboardList className="h-5 w-5" aria-hidden="true" />
+            </Link>
+            <Link to="/driver/copilot" aria-label="Trợ lý AI" title="Trợ lý AI" className="flex h-11 w-11 items-center justify-center rounded-lg text-slate-200 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">
+              <MessagesSquare className="h-5 w-5" aria-hidden="true" />
+            </Link>
             <Link
               to="/profile"
               aria-label="Hồ sơ của tôi"
