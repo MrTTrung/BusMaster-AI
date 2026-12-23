@@ -21,6 +21,9 @@ from app.api.deps.db import get_db
 from app.core.config import settings
 from app.models.user import User
 from app.schemas.ai_copilot import (
+    ActionConfirmRequest,
+    ActionResultOut,
+    PendingActionListResponse,
     CopilotCapabilities,
     CopilotMessage,
     CopilotReply,
@@ -38,6 +41,7 @@ from app.schemas.ai_copilot import (
     WritingRequest,
     WritingResponse,
 )
+from app.services.ai.copilot.actions import action_store, cancel_action, confirm_action, prepare_action
 from app.services.ai.copilot.conversation import conversation_store
 from app.services.ai.copilot.orchestrator import handle_message
 from app.services.ai.copilot.tools import tools_for
@@ -242,8 +246,6 @@ def copilot_ask(
 ) -> CopilotReply:
     """One message: at most two AI calls (plan, answer). Writes nothing by
     itself; WRITE tools only return a pending action to confirm."""
-    from app.services.ai.copilot.actions import prepare_action
-
     owner = owner_key(user)
     conv = conversation_store.get_or_create(owner, body.conversation_id)
     if not conv.busy.acquire(blocking=False):
@@ -265,3 +267,34 @@ def copilot_ask(
         return reply
     finally:
         conv.busy.release()
+
+
+# --- confirmed actions (phase 7) ---------------------------------------------------
+
+@router.get("/copilot/actions", response_model=PendingActionListResponse)
+def list_actions(user: User = Depends(require_roles(*ALL_ROLES))) -> PendingActionListResponse:
+    return PendingActionListResponse(items=[a.out() for a in action_store.list(owner_key(user))])
+
+
+@router.post("/copilot/actions/{action_id}/confirm", response_model=ActionResultOut)
+def confirm(
+    action_id: str,
+    body: ActionConfirmRequest,
+    user: User = Depends(require_roles(*ALL_ROLES)),
+    db: Session = Depends(get_db),
+) -> ActionResultOut:
+    """The user's explicit confirmation. No AI call; the backend re-checks
+    role, ownership, expiry and data, then writes once and audits it."""
+    result = confirm_action(db, user, action_id)
+    action = result.action
+    outcome = action.outcome or {}
+    return ActionResultOut(
+        id=action.id, tool=action.tool, status=action.status, already_executed=result.already_executed,
+        message=outcome.get("message"), record=outcome.get("record") or [], link=outcome.get("link"),
+    )
+
+
+@router.post("/copilot/actions/{action_id}/cancel", response_model=ActionResultOut)
+def cancel(action_id: str, user: User = Depends(require_roles(*ALL_ROLES))) -> ActionResultOut:
+    action = cancel_action(user, action_id)
+    return ActionResultOut(id=action.id, tool=action.tool, status=action.status, message="Đã huỷ, không có gì được ghi.")

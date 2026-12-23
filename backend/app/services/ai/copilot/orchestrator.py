@@ -255,7 +255,7 @@ def handle_message(
     follow_up: list[str] = []
     model_name = plan.model
     reads_ok = [d for d in model_data if "du_lieu" in d]
-    if reads_ok or (pending and model_data):
+    if reads_ok:
         payload = json.dumps(model_data, ensure_ascii=False, default=str)
         if len(payload) > MAX_DATA_CHARS:
             payload = payload[:MAX_DATA_CHARS] + "…(đã cắt bớt)"
@@ -265,6 +265,9 @@ def handle_message(
         if not isinstance(text, str) or not text.strip():
             raise AIProviderError("AI trả về câu trả lời không đúng định dạng")
         answer = text.strip()
+        if pending:
+            answer += ("\n\nThao tác chờ xác nhận: " + "; ".join(p.title for p in pending)
+                       + ". Chưa có dữ liệu nào được ghi cho tới khi bạn bấm Xác nhận.")
         follow_up = [f.strip() for f in result.data.get("follow_up") or [] if isinstance(f, str) and f.strip()][:3]
         model_name = result.model
     elif mode == "tools":
@@ -275,7 +278,10 @@ def handle_message(
             parts.append("Đã chuẩn bị: " + "; ".join(r.title for r in done) + ".")
         if failed:
             parts.append("Không thực hiện được: " + "; ".join(r.error or r.title for r in failed))
-        if rejected and not done and not failed:
+        if pending:
+            parts.append("Đã chuẩn bị thao tác chờ xác nhận: " + "; ".join(p.title for p in pending)
+                         + ". Chưa có dữ liệu nào được ghi: vui lòng kiểm tra bản xem trước và tự bấm Xác nhận.")
+        if rejected and not done and not failed and not pending:
             parts.append("Yêu cầu không thể thực hiện bằng các công cụ được phép.")
         answer = " ".join(parts).strip()
     if not answer:

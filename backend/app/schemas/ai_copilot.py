@@ -277,3 +277,26 @@ class ConversationListResponse(BaseModel):
     items: list[ConversationSummary]
     ttl_seconds: int
     max_turns: int
+
+
+# --- confirmed actions (phase 7) ---------------------------------------------------
+
+class ActionConfirmRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # Must be the literal true: an explicit user decision, never a default.
+    confirm: Literal[True]
+
+
+class ActionResultOut(BaseModel):
+    id: str
+    tool: str
+    status: str
+    already_executed: bool = False
+    message: Optional[str] = None
+    record: list[list[str]] = []
+    link: Optional[str] = None
+
+
+class PendingActionListResponse(BaseModel):
+    items: list[PendingActionOut]

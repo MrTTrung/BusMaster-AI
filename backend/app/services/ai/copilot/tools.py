@@ -647,3 +647,7 @@ def catalogue(role: str) -> str:
             fields.append(f"{name}: {kind} ({required})")
         lines.append(f"- {tool.name} [{tool.kind}]: {tool.description} Tham số: {', '.join(fields) or 'không có'}.")
     return "\n".join(lines)
+
+
+# WRITE tools register themselves (they need the helpers above).
+from app.services.ai.copilot import write_tools  # noqa: E402,F401
