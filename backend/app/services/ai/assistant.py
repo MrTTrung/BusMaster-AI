@@ -173,8 +173,18 @@ def _positive_int(value: Any) -> Optional[int]:
     return None
 
 
-def _normalize_extraction(raw: dict[str, Any], warnings: list[str]) -> AIExtractedBooking:
-    """Validate the model output; compose datetimes in Asia/Ho_Chi_Minh."""
+RETURN_DATE_QUESTION = "Quý khách về ngày nào?"
+
+
+def _normalize_extraction(
+    raw: dict[str, Any], warnings: list[str], *, assume_return_date: bool = True
+) -> AIExtractedBooking:
+    """Validate the model output; compose datetimes in Asia/Ho_Chi_Minh.
+
+    assume_return_date: the operator flow (TASK 17) reads a lone return clock
+    as the departure day, with a warning. The customer copilot (TASK 23) never
+    fills a missing value: the clock is kept in return_clock and asked about.
+    """
     phone = _clean_text(raw.get("customer_phone"), 50)
     if phone:
         phone = re.sub(r"\D", "", phone) or None
@@ -186,9 +196,13 @@ def _normalize_extraction(raw: dict[str, Any], warnings: list[str]) -> AIExtract
     ret_date = _parse_date(raw.get("return_date"), "Ngày về", warnings)
     ret_clock = _parse_clock(raw.get("return_time"), "Giờ về", warnings)
     return_at = None
-    if ret_clock and not ret_date and dep_date:
+    lone_return_clock = None
+    if ret_clock and not ret_date and dep_date and assume_return_date:
         ret_date = dep_date
         warnings.append("Yêu cầu chỉ nêu giờ về; hệ thống hiểu là về trong ngày khởi hành, vui lòng kiểm tra.")
+    elif ret_clock and not ret_date:
+        lone_return_clock = ret_clock.strftime("%H:%M")
+        warnings.append("Có giờ về nhưng chưa có ngày về; vui lòng cho biết ngày về.")
     if ret_date and ret_clock:
         return_at = datetime.combine(ret_date, ret_clock, tzinfo=VN_TZ)
     elif ret_date and not ret_clock:
@@ -204,6 +218,7 @@ def _normalize_extraction(raw: dict[str, Any], warnings: list[str]) -> AIExtract
         departure_clock=dep_clock.strftime("%H:%M") if dep_clock else None,
         departure_time=departure,
         return_time=return_at,
+        return_clock=lone_return_clock,
         passenger_count=_positive_int(raw.get("passenger_count")),
         vehicle_capacity=capacity,
         requested_seat_capacity=capacity,
@@ -401,7 +416,13 @@ class _Extraction:
 
 
 def _extract(
-    llm: LLMClient, text: str, previous: Optional[AIDraftContext], *, speaker: str, include_customer: bool
+    llm: LLMClient,
+    text: str,
+    previous: Optional[AIDraftContext],
+    *,
+    speaker: str,
+    include_customer: bool,
+    assume_return_date: bool = True,
 ) -> _Extraction:
     now = datetime.now(VN_TZ)
     previous_raw = _context_as_raw(previous, include_customer=include_customer) if previous else {}
@@ -418,7 +439,7 @@ def _extract(
         raw["customer_phone"] = None
     warnings: list[str] = []
     try:
-        extracted = _normalize_extraction(raw, warnings)
+        extracted = _normalize_extraction(raw, warnings, assume_return_date=assume_return_date)
     except ValidationError as exc:  # defensive: normalisation already type-checks
         raise HTTPException(status_code=502, detail="AI trả về dữ liệu không hợp lệ") from exc
     return _Extraction(
@@ -486,7 +507,7 @@ def customer_booking_draft(llm: LLMClient, text: str, previous: Optional[AIDraft
     The booking belongs to the caller's own customer profile, so no customer
     is matched, and fleet availability is not disclosed to customers (D-13).
     """
-    ex = _extract(llm, text, previous, speaker="khách hàng", include_customer=False)
+    ex = _extract(llm, text, previous, speaker="khách hàng", include_customer=False, assume_return_date=False)
     use_draft = ex.is_booking or ex.in_conversation
     missing: list[str] = []
     questions: list[str] = []
@@ -497,6 +518,8 @@ def customer_booking_draft(llm: LLMClient, text: str, previous: Optional[AIDraft
         if ex.extracted.requested_seat_capacity is None:
             missing.append(SEATS_MISSING[0])
             questions.insert(len(missing) - 1, SEATS_MISSING[1])
+        if ex.extracted.return_clock and RETURN_DATE_QUESTION not in questions:
+            questions.append(RETURN_DATE_QUESTION)
     return AICustomerDraftResponse(
         is_booking_request=ex.is_booking,
         clarification=_clean_text(ex.raw.get("clarification"), 500),

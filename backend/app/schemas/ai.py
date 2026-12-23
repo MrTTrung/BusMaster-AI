@@ -88,6 +88,9 @@ class AIExtractedBooking(BaseModel):
     departure_clock: Optional[str] = None
     departure_time: Optional[datetime] = None
     return_time: Optional[datetime] = None
+    # TASK 23: a return clock (HH:MM) read without a return date. Customer
+    # drafts keep it here instead of assuming a date; return_time stays null.
+    return_clock: Optional[str] = None
     passenger_count: Optional[int] = None
     vehicle_capacity: Optional[int] = None
     requested_seat_capacity: Optional[int] = None

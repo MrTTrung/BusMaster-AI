@@ -101,6 +101,8 @@ export interface AIExtractedBooking {
   /** Full datetime with +07:00 offset, composed by the backend. */
   departure_time: string | null;
   return_time: string | null;
+  /** TASK 23: return clock (HH:MM) read without a return date; customers are asked for the date. */
+  return_clock?: string | null;
   passenger_count: number | null;
   vehicle_capacity: number | null;
   requested_seat_capacity: number | null;

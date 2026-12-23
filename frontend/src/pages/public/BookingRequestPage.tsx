@@ -74,7 +74,8 @@ const fromDraft = (e: AIExtractedBooking, current: Form): { next: Form; changed:
   set('depDate', e.departure_date);
   set('depTime', e.departure_clock);
   set('retDate', ret.date);
-  set('retTime', ret.time);
+  // A return clock without a date is kept as is; the date is asked, never assumed.
+  set('retTime', ret.time || e.return_clock);
   set('passengers', e.passenger_count);
   set('seats', e.requested_seat_capacity);
   let notes = e.notes ?? '';
@@ -84,6 +85,17 @@ const fromDraft = (e: AIExtractedBooking, current: Form): { next: Form; changed:
   }
   if (notes && notes !== current.notes) patch.notes = notes;
   return { next: { ...current, ...patch }, changed: Object.keys(patch) as FieldKey[] };
+};
+
+/** "Điểm đón: Thái Nguyên" for the assistant's reply, so the customer sees what was understood. */
+const describeField = (key: FieldKey, f: Form): string => {
+  const value = f[key].trim();
+  if (key === 'depDate' || key === 'retDate') {
+    const [y, m, d] = value.split('-');
+    return `${LABELS[key]}: ${d && m && y ? `${d}/${m}/${y}` : value}`;
+  }
+  const shown = value.length > 80 ? `${value.slice(0, 80)}…` : value;
+  return `${LABELS[key]}: ${shown}`;
 };
 
 const isInt = (v: string) => /^\d+$/.test(v.trim());
@@ -128,6 +140,8 @@ export const BookingRequestPage: React.FC = () => {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [created, setCreated] = useState<Booking | null>(null);
   const submittingRef = useRef(false);
+  // State updates are asynchronous: a ref stops a second send in the same tick.
+  const chatBusyRef = useRef(false);
   const formRef = useRef(form);
   formRef.current = form;
 
@@ -142,7 +156,8 @@ export const BookingRequestPage: React.FC = () => {
 
   // ---- conversation -------------------------------------------------------
   const sendToAssistant = async (text: string) => {
-    if (chatBusy) return;
+    if (chatBusyRef.current) return;
+    chatBusyRef.current = true;
     setLastText(text);
     setMessages((m) => [...m, { id: chatId(), role: 'user', text }]);
     setChatBusy(true);
@@ -159,7 +174,9 @@ export const BookingRequestPage: React.FC = () => {
         reply = res.clarification || 'Tôi chỉ hỗ trợ đặt xe. Quý khách vui lòng mô tả chuyến đi cần đặt.';
       } else {
         const parts: string[] = [];
-        parts.push(changed.length ? `Đã điền vào biểu mẫu: ${changed.map((k) => LABELS[k]).join(', ')}.` : 'Không có thông tin mới để điền.');
+        parts.push(changed.length
+          ? `Tôi hiểu và đã điền vào biểu mẫu:\n${changed.map((k) => `• ${describeField(k, next)}`).join('\n')}`
+          : 'Không có thông tin mới để điền.');
         parts.push(res.missing_fields.length
           ? `Còn thiếu: ${res.missing_fields.join(', ')}.`
           : 'Thông tin bắt buộc đã đủ. Quý khách kiểm tra biểu mẫu rồi bấm "Xem lại và gửi yêu cầu".');
@@ -175,6 +192,7 @@ export const BookingRequestPage: React.FC = () => {
       }]);
       if (!info.retryable) setLastText(null);
     } finally {
+      chatBusyRef.current = false;
       setChatBusy(false);
     }
   };
