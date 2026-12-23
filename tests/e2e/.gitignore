@@ -1,0 +1,4 @@
+# Run output: screenshots, Chrome profiles, prompt log, probe results and the
+# seeded test accounts (accounts.json holds the random test password).
+out/
+__pycache__/
