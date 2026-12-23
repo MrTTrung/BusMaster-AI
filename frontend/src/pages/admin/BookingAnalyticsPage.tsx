@@ -31,6 +31,7 @@ import {
 const QUESTIONS = [
   'Kỳ này có bao nhiêu booking?',
   'Tổng giá chốt của các đơn trong kỳ là bao nhiêu?',
+  'So với kỳ trước, số đơn thay đổi thế nào?',
   'Ngày nào có nhu cầu đặt xe cao nhất?',
   'Có bao nhiêu booking bị hủy?',
   'Loại xe nào được yêu cầu nhiều nhất?',
@@ -45,6 +46,8 @@ const monthBounds = () => {
 };
 
 const fmtDay = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+/** "2026-12-01" (a calendar date) -> "01/12/2026". */
+const vnDate = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 const SHARED_LABEL = { vehicle: 'trùng xe', driver: 'trùng tài xế', 'vehicle+driver': 'trùng xe và tài xế' } as const;
 
 export const BookingAnalyticsPage: React.FC = () => {
@@ -375,7 +378,22 @@ const AIPanel: React.FC<{
                 </ul>
               </div>
             )}
-            <p className="text-[11px] text-muted-foreground">Mô hình: {answer.model}. Câu trả lời là diễn giải, không phải số liệu chính thức.</p>
+            {answer.previous_period && (
+              <div className="rounded-md border bg-background p-2 text-xs">
+                <p className="font-medium text-foreground">So với kỳ trước ({vnDate(answer.previous_period.date_from)}–{vnDate(answer.previous_period.date_to)})</p>
+                <p className="mt-0.5 tabular-nums text-muted-foreground">
+                  {answer.analytics.total_bookings} đơn so với {answer.previous_period.total_bookings} đơn
+                  {' · '}chênh lệch {answer.previous_period.total_change > 0 ? '+' : ''}{answer.previous_period.total_change}
+                  {answer.previous_period.total_percent_change !== null
+                    ? ` (${Number(answer.previous_period.total_percent_change) > 0 ? '+' : ''}${answer.previous_period.total_percent_change}%)`
+                    : ' (kỳ trước không có đơn, không tính phần trăm)'}
+                </p>
+              </div>
+            )}
+            <p className="text-[11px] text-muted-foreground">
+              Phạm vi dữ liệu: {vnDate(answer.analytics.date_from)}–{vnDate(answer.analytics.date_to)} theo {answer.analytics.basis === 'created' ? 'ngày tạo đơn' : 'ngày khởi hành'}, lấy lúc {formatVnDateTime(answer.analytics.generated_at)}.
+              {' '}Mô hình: {answer.model}. Câu trả lời là diễn giải, không phải số liệu chính thức.
+            </p>
           </div>
         )}
       </div>

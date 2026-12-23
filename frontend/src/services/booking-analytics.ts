@@ -81,7 +81,21 @@ export interface BookingAnalyticsAnswer {
   unverified_numbers: string[];
   follow_up_questions: string[];
   analytics: BookingAnalytics;
+  /** TASK 23: previous period of the same length and basis (real counts). */
+  previous_period?: PeriodComparison | null;
   model: string;
+}
+
+export interface PeriodComparison {
+  date_from: string;
+  date_to: string;
+  basis: DateBasis;
+  total_bookings: number;
+  passengers_total: number;
+  by_status: CountItem[];
+  total_change: number;
+  /** Decimal string; null when the previous period has no booking. */
+  total_percent_change: string | null;
 }
 
 export interface AnalyticsPeriodInput {

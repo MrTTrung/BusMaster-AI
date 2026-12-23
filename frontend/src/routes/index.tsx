@@ -32,6 +32,7 @@ const CustomersPage = lazy(() => import('@/pages/admin/CustomersPage').then(m =>
 const DeferredPage = lazy(() => import('@/pages/admin/DeferredPage').then(m => ({ default: m.DeferredPage })));
 const UsersPage = lazy(() => import('@/pages/admin/UsersPage').then(m => ({ default: m.UsersPage })));
 const AIAssistantPage = lazy(() => import('@/pages/admin/AIAssistantPage').then(m => ({ default: m.AIAssistantPage })));
+const AIOperationsPage = lazy(() => import('@/pages/admin/AIOperationsPage').then(m => ({ default: m.AIOperationsPage })));
 
 const DriverTripsPage = lazy(() => import('@/pages/driver/DriverTripsPage').then(m => ({ default: m.DriverTripsPage })));
 
@@ -92,6 +93,7 @@ export const router = createBrowserRouter([
       { path: 'operations', element: page(<OperationsPage />) },
       { path: 'customers', element: page(<CustomersPage />) },
       { path: 'ai-assistant', element: page(<AIAssistantPage />) },
+      { path: 'ai-operations', element: page(<AIOperationsPage />) },
       { path: 'reports', element: page(<DeferredPage title="Báo cáo" />) },
       {
         path: 'users',
