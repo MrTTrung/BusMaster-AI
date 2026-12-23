@@ -118,7 +118,7 @@ export const ToolResultCard: React.FC<{ result: CopilotToolResult; onOpenDraft?:
               <tbody>
                 {result.rows.map((row, i) => (
                   <tr key={i} className="border-t">
-                    {row.map((cell, j) => <td key={j} className={cn('px-2 py-1.5 align-top', j === 0 && 'font-mono')}>{cell}</td>)}
+                    {row.map((cell, j) => <td key={j} className={cn('px-2 py-1.5 align-top', j === 0 && 'whitespace-nowrap font-mono')}>{cell}</td>)}
                   </tr>
                 ))}
               </tbody>

@@ -1001,3 +1001,64 @@ Alternatives come from the existing availability rule for that trip's own window
 ### 12.5 Frontend (Phase 6)
 
 `/admin/ai-operations` (ADMIN, STAFF; menu "Copilot vận hành"): snapshot KPIs, ask tab with the four labelled parts of the answer, scheduling report with alternatives and a link to `/admin/trips` (no apply button), vehicle/maintenance, driver, trip, booking/incident tabs. `/admin/booking-analytics`: data scope line, previous-period comparison, reused-call column in the usage card. `/book`: lone return clock kept and the return date asked; values understood listed in the reply. Services: `services/ai-operations.ts`, `services/booking-analytics.ts`, `services/ai.ts`.
+
+## 13. TASK 24 addendum — voice, documents, writing, Copilot tools (2026-12-23)
+
+Router `app/api/v1/endpoints/ai_copilot.py`, mounted under `/api/v1/ai`. Schemas are in `app/schemas/ai_copilot.py`. Frontend client: `frontend/src/services/ai-copilot.ts`. "rate-limited" means the TASK 23 limits in §12.1 apply (30 per 10 min per user, 120 per IP, deduplication, usage tracking). All tests use fake providers.
+
+### 13.1 Capabilities and voice
+
+| Endpoint | Roles | LLM | Contract |
+|---|---|---|---|
+| `GET /ai/copilot/capabilities` | all 4 | no | → `{role, ai_enabled, voice {browser_stt, server_stt_enabled, max_seconds, languages}, documents {enabled, max_bytes, max_pages, max_rows, max_per_user, ttl_seconds, extensions}, writing_enabled, tools[]}`. `documents.enabled` and `writing_enabled` are true for ADMIN and STAFF only |
+| `POST /ai/voice/transcribe?language=vi\|en\|ko` | all 4 | yes, rate-limited | Raw body `audio/wav` (PCM16 mono, 8–48 kHz, 0.3–60 s). Returns `{text, language, unclear, seconds, model}`. The text is for the user to edit, never auto-sent. Errors: `503` when `AI_VOICE_SERVER_STT_ENABLED=false` (default); `415` wrong type; `413` too long or too big; `400` invalid or too short; `501` provider without audio. Audio is not stored |
+
+### 13.2 Documents (ADMIN, STAFF)
+
+| Endpoint | LLM | Contract |
+|---|---|---|
+| `POST /ai/documents?filename=` | no | Raw body, at most 5 MB. Extension, MIME and byte signature must match (pdf, docx, xlsx, csv, txt, png, jpg/jpeg). → `201 DocumentInfo {id, name, kind, size, pages, sheets[], rows, chars, chunks, width, height, warnings[], stats[], personal_data_found, expires_at}`. Errors: `415`/`400` invalid, macro, entity or encrypted; `413` over limits or zip bomb; `409` more than 5 open documents; `429` more than 20 uploads per 10 min. Stored in memory for 30 min, private to user and role |
+| `GET /ai/documents` | no | `{items: DocumentInfo[]}` |
+| `DELETE /ai/documents/{id}` | no | `204`; `404` for other users or expired documents |
+| `GET /ai/documents/{id}/search?q=` | no | Local keyword search → `{document_id, query, hits[{chunk_id, label, snippet, score}]}` |
+| `POST /ai/documents/ask` | yes, rate-limited | `{document_ids[1–2], question 3–1000, task qa\|summarize\|extract\|explain_table\|compare\|find\|report, consent}`. `consent` must be true for every question (`400`, no AI call). → `DocumentAnswer {answer, key_points[], citations[{document_id, document_name, source_id, label, quote, verified}], dropped_citations, insufficient_information, missing[], unverified_numbers[], excerpts_sent, total_excerpts, masked_items, coverage_note, model}` |
+
+### 13.3 Writing (ADMIN, STAFF)
+
+`POST /ai/writing` (rate-limited): `{task email|report|notice|customer_message|summarize|translate|proofread|rewrite_professional, text 1–8000, instructions?, audience?, target_language vi|en|ko, tone formal|friendly|neutral}` → `{task, language, title, content, notes[], placeholders[], warnings[], unverified_numbers[], personal_items_hidden, model}`. Emails and phone numbers are pseudonymised before the provider call and restored in the draft. Nothing is sent to anyone. A malformed provider answer returns `502`.
+
+### 13.4 Copilot orchestrator
+
+| Endpoint | Roles | Contract |
+|---|---|---|
+| `GET /ai/copilot/tools` | all 4 | `{role, tools[{name, description, kind READ\|PREPARE\|WRITE, api, confirmation, result}]}`, filtered by role. See `docs/ai/AI_TOOL_REGISTRY.md` |
+| `POST /ai/copilot/ask` | all 4, rate-limited | `{message 1–2000, conversation_id?, page?}` → `CopilotReply {conversation_id, mode reply\|clarify\|tools, answer, tool_results[{tool, kind, ok, title, summary, error, columns[], rows[][], notes[], link, draft}], rejected_calls[{tool, reason}], pending_actions[PendingAction], follow_up[], unverified_numbers[], refs{code: label}, model}`. Returns `409` while the same conversation is busy. Errors are made customer-safe for CUSTOMER and DRIVER |
+
+### 13.5 Confirmed actions
+
+| Endpoint | Roles | Contract |
+|---|---|---|
+| `GET /ai/copilot/actions` | all 4 | `{items: PendingAction[]}` of the caller (`{id, tool, title, impact[], fields[][], warnings[], expires_at, status}`) |
+| `POST /ai/copilot/actions/{id}/confirm` | all 4 (role re-checked per tool) | Body exactly `{"confirm": true}`. Re-validates permissions and data, then writes with audit `ai_action.*` → `ActionResultOut {id, tool, status DONE, already_executed, message, record[][], link}`. A repeat confirm returns `already_executed: true` and writes nothing. Errors: `404` not the owner; `409` running, cancelled or failed; `410` expired (10 min); `403` role no longer allowed |
+| `POST /ai/copilot/actions/{id}/cancel` | all 4 | `{status: CANCELLED}` |
+
+WRITE tools: `report_incident` (ADMIN, STAFF, DRIVER for own trips, behaves like `POST /trips/{id}/incidents`) and `create_maintenance` (ADMIN, STAFF, behaves like `POST /vehicles/{id}/maintenance`). No tool prices, assigns drivers, edits confirmed schedules, confirms payments, refunds or cancels bookings.
+
+### 13.6 Conversations
+
+| Endpoint | Contract |
+|---|---|
+| `GET /ai/copilot/conversations` | `{items[{id, title, turns, updated_at, expires_at}], ttl_seconds, max_turns}` |
+| `GET /ai/copilot/conversations/{id}` | `+ items[{role, text, at, tools[]}], refs{}`; `404` for other users, other roles or expired conversations |
+| `DELETE /ai/copilot/conversations/{id}` | `204` |
+
+Kept in memory per `user.id:role`: 30 min TTL, 20 turns, 6 turns sent as context, at most 5 conversations per user. Text only.
+
+### 13.7 Frontend
+
+- Routes:
+  - `/admin/copilot` (ADMIN, STAFF; menu "Trợ lý đa năng"; tabs Trò chuyện / Tài liệu / Soạn thảo);
+  - `/driver/copilot` (header icon);
+  - `/copilot` (CUSTOMER; top navigation and account menu "Trợ lý AI").
+- Voice: `src/lib/voice/{stt,tts,use-speech}.ts`.
+- `api-client` no longer forces `Content-Type: application/json` when the caller sets its own type (raw uploads).
