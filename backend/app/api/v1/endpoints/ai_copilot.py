@@ -29,11 +29,14 @@ from app.schemas.ai_copilot import (
     DocumentSearchResponse,
     TranscriptionResponse,
     VoiceCapabilities,
+    WritingRequest,
+    WritingResponse,
 )
 from app.services.ai.documents.assistant import answer_document_question, search
 from app.services.ai.documents.parsers import SUPPORTED_EXTENSIONS, parse_document
 from app.services.ai.documents.store import StoredDocument, document_store, find, owner_key, upload_limiter
 from app.services.ai.llm import LLMClient, get_llm_client
+from app.services.ai.writing import write_draft
 from app.services.ai.voice import VoiceLanguage, max_wav_bytes, too_long, transcribe
 
 router = APIRouter()
@@ -88,7 +91,7 @@ def capabilities(user: User = Depends(require_roles(*ALL_ROLES))) -> CopilotCapa
             ttl_seconds=settings.AI_DOC_TTL_SECONDS,
             extensions=SUPPORTED_EXTENSIONS,
         ),
-        writing_enabled=False,
+        writing_enabled=(user.role or "").upper() in DOCUMENT_ROLES,
         tools=[],
     )
 
@@ -191,3 +194,15 @@ def ask_document(
 ) -> DocumentAnswer:
     docs = find(owner_key(user), body.document_ids)
     return answer_document_question(tracked(llm, "document_qa", user), docs, body)
+
+
+# --- writing (phase 5) -----------------------------------------------------------
+
+@router.post("/writing", response_model=WritingResponse)
+def write(
+    body: WritingRequest,
+    user: User = Depends(rate_limited(*DOCUMENT_ROLES)),
+    llm: LLMClient = Depends(get_llm_client),
+) -> WritingResponse:
+    """A draft to preview, edit, copy or download. Nothing is sent to anyone."""
+    return write_draft(tracked(llm, "writing", user), body)

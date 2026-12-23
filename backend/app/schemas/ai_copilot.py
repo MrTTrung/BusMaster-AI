@@ -134,3 +134,41 @@ class DocumentAnswer(BaseModel):
     masked_items: int
     coverage_note: Optional[str] = None
     model: Optional[str] = None
+
+
+# --- writing (phase 5) ---------------------------------------------------------
+
+WritingTask = Literal[
+    "email", "report", "notice", "customer_message", "summarize", "translate", "proofread", "rewrite_professional",
+]
+
+
+class WritingRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    task: WritingTask
+    text: str = Field(..., min_length=1, max_length=8000)
+    instructions: Optional[str] = Field(None, max_length=1000)
+    audience: Optional[str] = Field(None, max_length=120)
+    target_language: Literal["vi", "en", "ko"] = "vi"
+    tone: Literal["formal", "friendly", "neutral"] = "formal"
+
+    @field_validator("text")
+    @classmethod
+    def not_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("Nội dung không được để trống")
+        return value
+
+
+class WritingResponse(BaseModel):
+    task: str
+    language: str
+    title: str
+    content: str
+    notes: list[str]
+    placeholders: list[str]
+    warnings: list[str]
+    unverified_numbers: list[str]
+    personal_items_hidden: int
+    model: Optional[str] = None
