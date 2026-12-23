@@ -114,7 +114,8 @@ RECOMMEND_SYSTEM = """Bạn là trợ lý điều hành xe khách. Backend đã 
 (đủ chỗ, đang sẵn sàng, không trùng giờ, tài xế còn hạn bằng). Hãy chọn đúng 1 xe và 1 tài xế
 từ danh sách và giải thích ngắn gọn bằng tiếng Việt (2-4 câu) vì sao phù hợp.
 Quy tắc bắt buộc:
-- Chỉ dùng id có trong danh sách. Không bịa id, biển số hay tên.
+- Chỉ dùng id có trong danh sách. Không bịa id, biển số hay tên. Danh sách tài xế không có tên: khi giải thích, gọi là
+  "tài xế được chọn" và nêu hạng bằng, hạn bằng.
 - Chỉ dựa vào dữ liệu được cung cấp (số chỗ so với số khách, cảnh báo đăng kiểm/bảo hiểm, hạn bằng lái).
 - Nếu xe có cảnh báo, hãy nêu rõ trong lý do.
 - Đây chỉ là đề xuất; người điều hành sẽ quyết định.
@@ -311,8 +312,10 @@ def _ai_recommendation(
              "canh_bao": v.warnings, "diem": v.score}
             for v in result.vehicles[:20]
         ],
+        # TASK 23 data minimisation: no driver name goes to the provider; the
+        # id, licence class and expiry are enough to choose.
         "tai_xe_hop_le": [
-            {"id": str(d.id), "ten": d.full_name, "hang_bang": d.license_class, "han_bang": d.license_expiry.isoformat()}
+            {"id": str(d.id), "hang_bang": d.license_class, "han_bang": d.license_expiry.isoformat()}
             for d in result.drivers[:20]
         ],
     }
@@ -404,7 +407,9 @@ def _extract(
     previous_raw = _context_as_raw(previous, include_customer=include_customer) if previous else {}
     parts = [f"Thời điểm hiện tại: {now.isoformat(timespec='minutes')} ({WEEKDAYS_VI[now.weekday()]}, giờ Việt Nam)."]
     if previous_raw:
-        parts.append("Bản nháp hiện tại (JSON, người dùng đã xem và có thể đã sửa):\n" + json.dumps(previous_raw, ensure_ascii=False))
+        # The draft holds text the user typed (addresses, notes): untrusted data too (TASK 23).
+        draft_json = json.dumps(previous_raw, ensure_ascii=False)
+        parts.append("Bản nháp hiện tại (JSON, người dùng đã xem và có thể đã sửa):\n" + wrap_user_input(draft_json, tag="draft_context"))
     parts.append(f"Tin nhắn mới của {speaker}:\n{wrap_user_input(text)}")
     extraction = llm.generate_json(EXTRACTION_SYSTEM, "\n".join(parts), EXTRACTION_SCHEMA)
     raw = _merge_previous(extraction.data, previous_raw)

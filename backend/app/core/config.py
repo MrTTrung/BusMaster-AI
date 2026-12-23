@@ -51,18 +51,38 @@ class Settings(BaseSettings):
     AI_API_KEY: Optional[str] = None
     AI_MODEL: str = "gemini-2.5-flash"
     AI_API_BASE_URL: str = "https://generativelanguage.googleapis.com/v1beta"
-    AI_TIMEOUT_SECONDS: float = 45.0
+    # TASK 23: one provider call waits at most this long (a transient 500/503
+    # is retried once, so a request can take about twice as long).
+    AI_TIMEOUT_SECONDS: float = 30.0
 
-    # AI cost/abuse controls (TASK 20). Every request to an endpoint that may
-    # call the LLM counts, per authenticated user, in a sliding window.
-    # 0 disables the limit. These are security settings, not business rules.
+    # AI token limits (TASK 23, cost control; technical settings, not business
+    # rules). Output tokens cap the visible answer; the thinking budget caps the
+    # model's hidden reasoning (Gemini 2.5 thinkingConfig.thinkingBudget, billed
+    # as output). A negative budget leaves the provider default (not capped).
+    # The prompt limit is checked before any provider call.
+    AI_MAX_OUTPUT_TOKENS: int = 2048
+    AI_THINKING_BUDGET: int = 512
+    AI_MAX_PROMPT_CHARS: int = 24000
+
+    # Identical AI request from the same user within this many seconds reuses
+    # the first answer instead of paying for a second provider call (double
+    # click, client retry). Concurrent identical requests share one call.
+    # 0 disables it.
+    AI_DEDUP_TTL_SECONDS: int = 120
+
     # Public registration throttling per client IP (TASK 21; security setting,
     # not a business rule). 0 disables the limit.
     REGISTER_MAX_PER_IP: int = 10
     REGISTER_WINDOW_SECONDS: int = 3600
 
+    # AI cost/abuse controls (TASK 20). Every request to an endpoint that may
+    # call the LLM counts, per authenticated user, in a sliding window.
+    # 0 disables the limit. These are security settings, not business rules.
     AI_MAX_REQUESTS_PER_USER: int = 30
     AI_RATE_LIMIT_WINDOW_SECONDS: int = 600
+    # TASK 23: the same requests also count per client IP (peer address, like
+    # the login limiter), so many accounts behind one address share a ceiling.
+    AI_MAX_REQUESTS_PER_IP: int = 120
 
     # Vehicle recommendation scoring (TASK 20). PROPOSED defaults, not an
     # approved business policy: they only order candidates that already pass

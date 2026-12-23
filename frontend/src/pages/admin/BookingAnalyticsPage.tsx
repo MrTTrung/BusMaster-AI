@@ -394,7 +394,10 @@ const UsageCard: React.FC<{ usage: AIUsageResponse }> = ({ usage }) => (
     <CardHeader className="pb-2">
       <CardTitle className="text-base">Mức dùng AI (chỉ ADMIN)</CardTitle>
       <CardDescription className="text-xs">
-        Từ {formatVnDateTime(usage.since)} · giới hạn {usage.rate_limit_per_user || 'không giới hạn'} yêu cầu/người/{Math.round(usage.rate_limit_window_seconds / 60)} phút. {usage.note}
+        Từ {formatVnDateTime(usage.since)} · mỗi {Math.round(usage.rate_limit_window_seconds / 60)} phút tối đa {usage.rate_limit_per_user || 'không giới hạn'} yêu cầu/người
+        {usage.rate_limit_per_ip ? ` và ${usage.rate_limit_per_ip} yêu cầu/địa chỉ IP` : ''}
+        {usage.max_output_tokens ? ` · tối đa ${usage.max_output_tokens.toLocaleString('vi-VN')} token trả lời` : ''}
+        {usage.dedup_ttl_seconds ? ` · yêu cầu giống hệt trong ${usage.dedup_ttl_seconds} giây được dùng lại, không tính token` : ''}. {usage.note}
       </CardDescription>
     </CardHeader>
     <CardContent>
@@ -404,7 +407,7 @@ const UsageCard: React.FC<{ usage: AIUsageResponse }> = ({ usage }) => (
         <div className="overflow-x-auto">
           <table className="w-full text-xs">
             <thead className="text-muted-foreground">
-              <tr className="text-left"><th className="py-1 pr-3 font-medium">Chức năng</th><th className="py-1 pr-3 font-medium">Mô hình</th><th className="py-1 pr-3 text-right font-medium">Lần gọi</th><th className="py-1 pr-3 text-right font-medium">Lỗi</th><th className="py-1 text-right font-medium">Token</th></tr>
+              <tr className="text-left"><th className="py-1 pr-3 font-medium">Chức năng</th><th className="py-1 pr-3 font-medium">Mô hình</th><th className="py-1 pr-3 text-right font-medium">Lần gọi</th><th className="py-1 pr-3 text-right font-medium">Dùng lại</th><th className="py-1 pr-3 text-right font-medium">Lỗi</th><th className="py-1 text-right font-medium">Token</th></tr>
             </thead>
             <tbody>
               {usage.rows.map((r) => (
@@ -412,6 +415,7 @@ const UsageCard: React.FC<{ usage: AIUsageResponse }> = ({ usage }) => (
                   <td className="py-1 pr-3">{FEATURE_LABEL[r.feature] ?? r.feature}</td>
                   <td className="py-1 pr-3 font-mono">{r.model}</td>
                   <td className="py-1 pr-3 text-right tabular-nums">{r.calls}</td>
+                  <td className="py-1 pr-3 text-right tabular-nums">{r.reused_calls ?? 0}</td>
                   <td className="py-1 pr-3 text-right tabular-nums">{r.failures}</td>
                   <td className="py-1 text-right tabular-nums">{r.total_tokens.toLocaleString('vi-VN')}</td>
                 </tr>

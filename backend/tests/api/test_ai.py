@@ -48,6 +48,14 @@ def _headers(user: User) -> dict:
     return {"Authorization": f"Bearer {create_access_token(user.id, user.role)}"}
 
 
+
+def _test_driver_ids(prefix: str) -> set[str]:
+    """Ids of drivers created by these tests. The provider no longer receives
+    driver names (TASK 23 data minimisation), so the fake finds them by id."""
+    with SessionLocal() as s:
+        rows = s.query(Driver.id).join(User, Driver.user_id == User.id).filter(User.full_name.like(f"{prefix}%"))
+        return {str(i) for (i,) in rows}
+
 class FakeLLM:
     """Plays both LLM roles. Picks the first test vehicle/driver it is offered."""
 
@@ -62,7 +70,7 @@ class FakeLLM:
             self.calls.append("recommend")
             offered = json.loads(prompt)
             vehicle = next((v for v in offered["xe_hop_le"] if v["bien_so"].startswith(PLATE_PREFIX)), None)
-            driver = next((d for d in offered["tai_xe_hop_le"] if d["ten"].startswith("Pytest AI")), None)
+            driver = next((d for d in offered["tai_xe_hop_le"] if d["id"] in _test_driver_ids("Pytest AI")), None)
             # Never stand in a pre-existing dev-DB vehicle/driver for a test-created one.
             # A test that reaches this point without its own candidates is set up wrongly:
             # fail loudly instead of leaking StopIteration through the endpoint.

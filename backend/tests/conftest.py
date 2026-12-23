@@ -161,3 +161,32 @@ def _reset_login_limiter():
     yield
     login_limiter.clear()
     register_limiter.clear()
+
+
+@pytest.fixture(autouse=True)
+def _isolate_ai():
+    """No test may reach a real AI provider, whatever the environment says (TASK 23).
+
+    The provider is set to 'gemini' WITHOUT a key, so the real dependency
+    always stops with 503 before any network call; tests that exercise AI
+    override get_llm_client with a fake or use httpx.MockTransport. The
+    duplicate-request cache is off by default so tests that send the same text
+    twice still see two calls; the dedup tests switch it on themselves.
+    Limiters, usage counters and the cache are process-wide: reset them.
+    Plain attribute assignment (not monkeypatch) so a test calling
+    monkeypatch.undo() cannot bring the real key back.
+    """
+    from app.core.config import settings
+    from app.services.ai.guard import ai_ip_limiter, ai_limiter, response_dedup, usage_tracker
+
+    saved = {name: getattr(settings, name) for name in ("AI_PROVIDER", "AI_API_KEY", "AI_DEDUP_TTL_SECONDS")}
+    settings.AI_PROVIDER = "gemini"
+    settings.AI_API_KEY = None
+    settings.AI_DEDUP_TTL_SECONDS = 0
+    for item in (ai_limiter, ai_ip_limiter, usage_tracker, response_dedup):
+        item.clear()
+    yield
+    for name, value in saved.items():
+        setattr(settings, name, value)
+    for item in (ai_limiter, ai_ip_limiter, usage_tracker, response_dedup):
+        item.clear()

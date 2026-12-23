@@ -45,6 +45,14 @@ def _h(user: User) -> dict:
     return {"Authorization": f"Bearer {create_access_token(user.id, user.role)}"}
 
 
+
+def _test_driver_ids(prefix: str) -> set[str]:
+    """Ids of drivers created by these tests. The provider no longer receives
+    driver names (TASK 23 data minimisation), so the fake finds them by id."""
+    with SessionLocal() as s:
+        rows = s.query(Driver.id).join(User, Driver.user_id == User.id).filter(User.full_name.like(f"{prefix}%"))
+        return {str(i) for (i,) in rows}
+
 class ScriptedLLM:
     """Returns the scripted answer for the extraction, recommendation or analytics call."""
 
@@ -65,7 +73,7 @@ class ScriptedLLM:
             self.prompts.append(("recommend", prompt))
             offered = json.loads(prompt)
             v = next((x for x in offered["xe_hop_le"] if x["bien_so"].startswith(PLATE)), offered["xe_hop_le"][0])
-            d = next((x for x in offered["tai_xe_hop_le"] if x["ten"].startswith("Pytest SB")), offered["tai_xe_hop_le"][0])
+            d = next((x for x in offered["tai_xe_hop_le"] if x["id"] in _test_driver_ids("Pytest SB")), offered["tai_xe_hop_le"][0])
             return LLMResult({"vehicle_id": v["id"], "driver_id": d["id"], "reasoning": "Phù hợp."}, self.model, self.usage)
         self.prompts.append(("extract", prompt))
         return LLMResult(dict(self.extraction), self.model, self.usage)

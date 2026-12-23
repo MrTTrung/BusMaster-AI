@@ -961,3 +961,18 @@ New endpoints (all under `/api/v1`). Every request body refuses unknown fields (
 Other changes: `PATCH /drivers/{id}/status` and `PUT /drivers/{id}` refuse `ACTIVE` for a profile whose account is not `DRIVER` (`409`); `POST/PUT /trips` refuse a driver profile whose account is not `DRIVER` (`409`). STAFF gets `403` on every `/admin/driver-applications` route.
 
 Frontend: `/register`, `/profile` (all signed-in roles; editing for CUSTOMER), `/driver-application` (CUSTOMER), `/my-driver-application` (CUSTOMER, DRIVER), `/admin/driver-applications` (ADMIN); role change with reason and confirmation in `/admin/users`. Services: `services/account.ts`, `services/driver-applications.ts`, `services/users.ts`.
+
+---
+
+## 12. TASK 23 addendum — AI safety, cost control and copilots (2026-12-23)
+
+### 12.1 Safety and cost controls (Phase 5, all AI endpoints that may call the LLM)
+
+- Rate limits: per user (`AI_MAX_REQUESTS_PER_USER`, default 30) **and** per client IP (`AI_MAX_REQUESTS_PER_IP`, default 120) in the same window (`AI_RATE_LIMIT_WINDOW_SECONDS`, default 600). Either limit answers `429` + `Retry-After`, after authentication and before any provider call.
+- Prompt length: system + prompt longer than `AI_MAX_PROMPT_CHARS` (default 24 000) → `413` with a Vietnamese message; no provider call.
+- Output: `maxOutputTokens` = `AI_MAX_OUTPUT_TOKENS` (default 2048) + `AI_THINKING_BUDGET` (default 512, sent as `thinkingConfig.thinkingBudget`; a negative value leaves the provider default). A cut-off answer (`finishReason: MAX_TOKENS`) → `502`, never a partial result.
+- Duplicate requests: an identical request (same user, feature, prompt) within `AI_DEDUP_TTL_SECONDS` (default 120; 0 = off) gets the first answer again without a provider call; concurrent identical requests share one call. Failures are not reused.
+- Timeout per provider call: `AI_TIMEOUT_SECONDS` (default 30, was 45); one retry on HTTP 500/503 only.
+- `AI_PROVIDER=disabled` → `503` "AI đang tắt" (customer endpoint: the generic customer message).
+- `GET /ai/usage` adds `rate_limit_per_ip`, `max_output_tokens`, `thinking_budget`, `max_prompt_chars`, `dedup_ttl_seconds`; each row adds `reused_calls`. No money cost is shown (no approved price list).
+- Data sent to the provider: driver names are no longer sent when choosing a vehicle/driver (id, licence class and expiry only). The conversation draft is sent inside an untrusted `<draft_context>` block.

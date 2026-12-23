@@ -163,6 +163,8 @@ export interface AIUsageRow {
   thinking_tokens: number;
   total_tokens: number;
   calls_without_usage: number;
+  /** TASK 23: identical requests answered from the duplicate cache (no provider call, no tokens). */
+  reused_calls?: number;
 }
 
 export interface AIUsageResponse {
@@ -170,7 +172,13 @@ export interface AIUsageResponse {
   rows: AIUsageRow[];
   total_tokens: number;
   rate_limit_per_user: number;
+  rate_limit_per_ip?: number;
   rate_limit_window_seconds: number;
+  /** TASK 23 cost limits in force (technical settings). */
+  max_output_tokens?: number;
+  thinking_budget?: number;
+  max_prompt_chars?: number;
+  dedup_ttl_seconds?: number;
   note: string;
 }
 

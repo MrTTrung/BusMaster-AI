@@ -44,7 +44,7 @@ from app.services.ai.analytics_assistant import answer_booking_question
 from app.services.ai.assistant import availability_to_schema, customer_booking_draft, parse_booking_request
 from app.services.ai.availability import check_availability, ensure_aware, suggest_time_slots
 from app.services.ai.confirm import confirm_draft
-from app.services.ai.guard import TrackedLLM, ai_limiter, usage_tracker
+from app.services.ai.guard import TrackedLLM, ai_ip_limiter, ai_limiter, response_dedup, usage_tracker
 from app.services.ai.llm import LLMClient, get_llm_client
 
 router = APIRouter()
@@ -86,43 +86,62 @@ def customer_llm_client(request: Request) -> LLMClient:
         raise _customer_safe(exc) from None
 
 
+def _too_many(retry_after: int) -> HTTPException:
+    return HTTPException(
+        status_code=http_status.HTTP_429_TOO_MANY_REQUESTS,
+        detail=f"Bạn đã gửi quá nhiều yêu cầu tới trợ lý AI. Vui lòng thử lại sau {retry_after} giây.",
+        headers={"Retry-After": str(retry_after)},
+    )
+
+
 def rate_limited(*roles: str):
-    """require_roles + the per-user AI request limit (TASK 20)."""
+    """require_roles + the per-user (TASK 20) and per-IP (TASK 23) AI request limits.
+
+    Both run after authentication, so anonymous callers never consume them,
+    and before the provider is built, so a refused request costs nothing. The
+    peer address is used, like the login limiter (X-Forwarded-For is not
+    trusted without a configured proxy).
+    """
     role_dependency = require_roles(*roles)
 
-    def dependency(user: User = Depends(role_dependency)) -> User:
+    def dependency(request: Request, user: User = Depends(role_dependency)) -> User:
         retry_after = ai_limiter.hit(str(user.id))
         if retry_after is not None:
-            raise HTTPException(
-                status_code=http_status.HTTP_429_TOO_MANY_REQUESTS,
-                detail=f"Bạn đã gửi quá nhiều yêu cầu tới trợ lý AI. Vui lòng thử lại sau {retry_after} giây.",
-                headers={"Retry-After": str(retry_after)},
-            )
+            raise _too_many(retry_after)
+        ip = request.client.host if request.client else "unknown"
+        retry_after = ai_ip_limiter.hit(f"ip:{ip}")
+        if retry_after is not None:
+            raise _too_many(retry_after)
         return user
 
     return dependency
+
+
+def tracked(llm: LLMClient, feature: str, user: User) -> TrackedLLM:
+    """Usage tracking, prompt-length check and per-user duplicate reuse (TASK 23)."""
+    return TrackedLLM(llm, feature, usage_tracker, user_key=str(user.id), dedup=response_dedup)
 
 
 @router.post("/parse-booking", response_model=AIParseResponse)
 def parse_booking(
     request: AIParseRequest,
     db: Session = Depends(get_db),
-    _: User = Depends(rate_limited(*AI_ROLES)),
+    user: User = Depends(rate_limited(*AI_ROLES)),
     llm: LLMClient = Depends(get_llm_client),
 ) -> AIParseResponse:
     """Read a natural-language request (or a follow-up), check real fleet data, propose a plan."""
-    return parse_booking_request(db, TrackedLLM(llm, "parse_booking", usage_tracker), request.text, request.previous)
+    return parse_booking_request(db, tracked(llm, "parse_booking", user), request.text, request.previous)
 
 
 @router.post("/customer/booking-draft", response_model=AICustomerDraftResponse)
 def customer_booking_draft_endpoint(
     request: AIParseRequest,
-    _: User = Depends(rate_limited(*CUSTOMER_ROLES)),
+    user: User = Depends(rate_limited(*CUSTOMER_ROLES)),
     llm: LLMClient = Depends(customer_llm_client),
 ) -> AICustomerDraftResponse:
     """CUSTOMER conversation turn: returns only the caller's own draft. Writes nothing."""
     try:
-        return customer_booking_draft(TrackedLLM(llm, "customer_booking_draft", usage_tracker), request.text, request.previous)
+        return customer_booking_draft(tracked(llm, "customer_booking_draft", user), request.text, request.previous)
     except HTTPException as exc:
         raise _customer_safe(exc) from None
 
@@ -185,11 +204,11 @@ def confirm(
 def ask_booking_analytics(
     request: BookingAnalyticsQuestion,
     db: Session = Depends(get_db),
-    _: User = Depends(rate_limited(*AI_ROLES)),
+    user: User = Depends(rate_limited(*AI_ROLES)),
     llm: LLMClient = Depends(get_llm_client),
 ) -> BookingAnalyticsAnswer:
     """Answer a question from aggregated booking data only. Writes nothing."""
-    return answer_booking_question(db, TrackedLLM(llm, "booking_analytics", usage_tracker), request)
+    return answer_booking_question(db, tracked(llm, "booking_analytics", user), request)
 
 
 @router.get("/usage", response_model=AIUsageResponse)
@@ -199,7 +218,12 @@ def usage(_: User = Depends(require_roles("ADMIN"))) -> AIUsageResponse:
     return AIUsageResponse(
         **snapshot,
         rate_limit_per_user=settings.AI_MAX_REQUESTS_PER_USER,
+        rate_limit_per_ip=settings.AI_MAX_REQUESTS_PER_IP,
         rate_limit_window_seconds=settings.AI_RATE_LIMIT_WINDOW_SECONDS,
+        max_output_tokens=settings.AI_MAX_OUTPUT_TOKENS,
+        thinking_budget=settings.AI_THINKING_BUDGET,
+        max_prompt_chars=settings.AI_MAX_PROMPT_CHARS,
+        dedup_ttl_seconds=settings.AI_DEDUP_TTL_SECONDS,
         note=(
             "Số liệu tính từ lúc tiến trình backend khởi động và mất khi khởi động lại. "
             "Chi phí tiền chưa được tính vì chưa có bảng giá nhà cung cấp được duyệt."

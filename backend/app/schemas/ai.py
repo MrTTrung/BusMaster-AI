@@ -230,6 +230,8 @@ class AIUsageRow(BaseModel):
     thinking_tokens: int
     total_tokens: int
     calls_without_usage: int
+    # TASK 23: identical requests answered from the duplicate cache (no tokens).
+    reused_calls: int = 0
 
 
 class AIUsageResponse(BaseModel):
@@ -237,7 +239,13 @@ class AIUsageResponse(BaseModel):
     rows: list[AIUsageRow]
     total_tokens: int
     rate_limit_per_user: int
+    rate_limit_per_ip: int = 0
     rate_limit_window_seconds: int
+    # TASK 23 cost limits in force (technical settings).
+    max_output_tokens: int = 0
+    thinking_budget: int = 0
+    max_prompt_chars: int = 0
+    dedup_ttl_seconds: int = 0
     note: str
 
 

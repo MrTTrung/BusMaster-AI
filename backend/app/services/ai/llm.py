@@ -70,9 +70,13 @@ class GeminiClient:
         timeout: float,
         transport: Optional[httpx.BaseTransport] = None,
         sleep=time.sleep,
+        max_output_tokens: int = 2048,
+        thinking_budget: int = 512,
     ) -> None:
         if not api_key:
             raise AINotConfiguredError()
+        self._max_output_tokens = max_output_tokens
+        self._thinking_budget = thinking_budget
         self._sleep = sleep
         self._api_key = api_key
         self.model = model
@@ -80,18 +84,33 @@ class GeminiClient:
         self._timeout = timeout
         self._transport = transport
 
+    def _generation_config(self, schema: dict[str, Any]) -> dict[str, Any]:
+        """Structured output with capped output and thinking tokens (TASK 23).
+
+        maxOutputTokens is the visible-answer cap plus the thinking budget, so a
+        model that thinks up to its budget still has room for the JSON.
+        """
+        config: dict[str, Any] = {
+            "temperature": 0.1,
+            "responseMimeType": "application/json",
+            "responseSchema": schema,
+        }
+        output_cap = max(1, int(self._max_output_tokens))
+        budget = int(self._thinking_budget)
+        if budget >= 0:
+            config["thinkingConfig"] = {"thinkingBudget": budget}
+            output_cap += budget
+        config["maxOutputTokens"] = output_cap
+        return config
+
     def generate_json(
         self, system: str, prompt: str, schema: dict[str, Any]
     ) -> LLMResult:
-        url = f"{self._base_url}/models/{self.model}:generateContent"
+        url =f"{self._base_url}/models/{self.model}:generateContent"
         body = {
             "systemInstruction": {"parts": [{"text": system}]},
             "contents": [{"role": "user", "parts": [{"text": prompt}]}],
-            "generationConfig": {
-                "temperature": 0.1,
-                "responseMimeType": "application/json",
-                "responseSchema": schema,
-            },
+            "generationConfig": self._generation_config(schema),
         }
         headers = {"x-goog-api-key": self._api_key, "Content-Type": "application/json"}
         response = None
@@ -123,6 +142,10 @@ class GeminiClient:
         candidates = payload.get("candidates") or []
         if not candidates:
             raise AIProviderError("AI không trả về kết quả")
+        if candidates[0].get("finishReason") == "MAX_TOKENS":
+            # The JSON is cut off; never try to use a partial answer.
+            logger.warning("Gemini output reached the token limit (AI_MAX_OUTPUT_TOKENS)")
+            raise AIProviderError("AI trả lời quá dài nên bị cắt (vượt giới hạn token đầu ra). Vui lòng thử câu ngắn hơn.")
         parts = (candidates[0].get("content") or {}).get("parts") or []
         text = "".join(part.get("text", "") for part in parts if not part.get("thought"))
         try:
@@ -176,6 +199,11 @@ def _provider_error_status(response: httpx.Response) -> str:
 def get_llm_client() -> LLMClient:
     """FastAPI dependency. Tests override it; production builds the configured provider."""
     provider = (settings.AI_PROVIDER or "").strip().lower()
+    if provider == "disabled":
+        raise AIProviderError(
+            "AI đang tắt (AI_PROVIDER=disabled trong cấu hình backend)",
+            status_code=http_status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
     if provider != "gemini":
         raise AIProviderError(
             f"AI_PROVIDER '{settings.AI_PROVIDER}' chưa được hỗ trợ (chỉ có 'gemini')",
@@ -186,4 +214,6 @@ def get_llm_client() -> LLMClient:
         model=settings.AI_MODEL,
         base_url=settings.AI_API_BASE_URL,
         timeout=settings.AI_TIMEOUT_SECONDS,
+        max_output_tokens=settings.AI_MAX_OUTPUT_TOKENS,
+        thinking_budget=settings.AI_THINKING_BUDGET,
     )
