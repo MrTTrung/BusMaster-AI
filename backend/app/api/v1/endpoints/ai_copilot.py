@@ -9,7 +9,9 @@ nothing is written to disk.
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status as http_status
+from datetime import datetime, timezone
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status as http_status
 from starlette.concurrency import run_in_threadpool
 
 from app.api.deps.auth import require_roles
@@ -18,16 +20,28 @@ from app.core.config import settings
 from app.models.user import User
 from app.schemas.ai_copilot import (
     CopilotCapabilities,
+    DocumentAnswer,
     DocumentCapabilities,
+    DocumentColumnStat,
+    DocumentInfo,
+    DocumentListResponse,
+    DocumentQuestion,
+    DocumentSearchResponse,
     TranscriptionResponse,
     VoiceCapabilities,
 )
+from app.services.ai.documents.assistant import answer_document_question, search
+from app.services.ai.documents.parsers import SUPPORTED_EXTENSIONS, parse_document
+from app.services.ai.documents.store import StoredDocument, document_store, find, owner_key, upload_limiter
 from app.services.ai.llm import LLMClient, get_llm_client
 from app.services.ai.voice import VoiceLanguage, max_wav_bytes, too_long, transcribe
 
 router = APIRouter()
 
 ALL_ROLES = ("ADMIN", "STAFF", "DRIVER", "CUSTOMER")
+# Documents and writing are internal tools: staff only for now (least privilege,
+# higher cost). Customers and drivers keep voice and the role-scoped Copilot.
+DOCUMENT_ROLES = ("ADMIN", "STAFF")
 
 
 def ai_configured() -> bool:
@@ -66,13 +80,13 @@ def capabilities(user: User = Depends(require_roles(*ALL_ROLES))) -> CopilotCapa
             languages=["vi", "en", "ko"],
         ),
         documents=DocumentCapabilities(
-            enabled=False,
+            enabled=(user.role or "").upper() in DOCUMENT_ROLES,
             max_bytes=settings.AI_DOC_MAX_BYTES,
             max_pages=settings.AI_DOC_MAX_PAGES,
             max_rows=settings.AI_DOC_MAX_ROWS,
             max_per_user=settings.AI_DOC_MAX_PER_USER,
             ttl_seconds=settings.AI_DOC_TTL_SECONDS,
-            extensions=[],
+            extensions=SUPPORTED_EXTENSIONS,
         ),
         writing_enabled=False,
         tools=[],
@@ -106,3 +120,74 @@ async def transcribe_voice(
     llm: LLMClient = factory()
     result = await run_in_threadpool(transcribe, tracked(llm, "voice_transcribe", user), data, language)
     return TranscriptionResponse(**result)
+
+
+# --- documents (phase 4) -------------------------------------------------------
+
+def _info(stored: StoredDocument) -> DocumentInfo:
+    doc = stored.doc
+    return DocumentInfo(
+        id=stored.id, name=doc.name, kind=doc.kind, size=doc.size, pages=doc.pages, sheets=doc.sheets, rows=doc.rows,
+        chars=doc.chars, chunks=len(doc.chunks), width=doc.width, height=doc.height, warnings=doc.warnings,
+        stats=[DocumentColumnStat(**vars(s)) for s in doc.stats[:40]],
+        personal_data_found=stored.personal_data_found,
+        expires_at=datetime.fromtimestamp(stored.expires_at, tz=timezone.utc),
+    )
+
+
+def _too_large_doc() -> HTTPException:
+    return HTTPException(
+        status_code=http_status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+        detail=f"Tệp lớn hơn {settings.AI_DOC_MAX_BYTES // (1024 * 1024)} MB",
+    )
+
+
+@router.post("/documents", response_model=DocumentInfo, status_code=201)
+async def upload_document(
+    request: Request,
+    filename: str = Query(..., min_length=1, max_length=255),
+    user: User = Depends(require_roles(*DOCUMENT_ROLES)),
+) -> DocumentInfo:
+    """Body: the raw file; Content-Type: its MIME type. Parsed locally, no AI call."""
+    retry_after = upload_limiter.hit(str(user.id))
+    if retry_after is not None:
+        raise HTTPException(
+            status_code=http_status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"Bạn đã tải lên quá nhiều tệp. Vui lòng thử lại sau {retry_after} giây.",
+            headers={"Retry-After": str(retry_after)},
+        )
+    data = await read_body_limited(request, settings.AI_DOC_MAX_BYTES, _too_large_doc())
+    doc = await run_in_threadpool(parse_document, filename, request.headers.get("content-type") or "", data)
+    return _info(document_store.put(owner_key(user), doc))
+
+
+@router.get("/documents", response_model=DocumentListResponse)
+def list_documents(user: User = Depends(require_roles(*DOCUMENT_ROLES))) -> DocumentListResponse:
+    return DocumentListResponse(items=[_info(d) for d in document_store.list(owner_key(user))])
+
+
+@router.delete("/documents/{document_id}", status_code=204)
+def delete_document(document_id: str, user: User = Depends(require_roles(*DOCUMENT_ROLES))) -> Response:
+    document_store.delete(owner_key(user), document_id)
+    return Response(status_code=204)
+
+
+@router.get("/documents/{document_id}/search", response_model=DocumentSearchResponse)
+def search_document(
+    document_id: str,
+    q: str = Query(..., min_length=2, max_length=200),
+    user: User = Depends(require_roles(*DOCUMENT_ROLES)),
+) -> DocumentSearchResponse:
+    """Keyword search inside the user's own document: no AI call."""
+    stored = document_store.get(owner_key(user), document_id)
+    return DocumentSearchResponse(document_id=document_id, query=q, hits=search(stored, q))
+
+
+@router.post("/documents/ask", response_model=DocumentAnswer)
+def ask_document(
+    body: DocumentQuestion,
+    user: User = Depends(rate_limited(*DOCUMENT_ROLES)),
+    llm: LLMClient = Depends(get_llm_client),
+) -> DocumentAnswer:
+    docs = find(owner_key(user), body.document_ids)
+    return answer_document_question(tracked(llm, "document_qa", user), docs, body)

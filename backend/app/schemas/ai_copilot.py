@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from typing import Optional
+from datetime import datetime
+from typing import Literal, Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class VoiceCapabilities(BaseModel):
@@ -38,4 +39,98 @@ class TranscriptionResponse(BaseModel):
     language: str
     unclear: bool
     seconds: float
+    model: Optional[str] = None
+
+
+# --- documents (phase 4) -----------------------------------------------------
+
+DocumentTask = Literal["qa", "summarize", "extract", "explain_table", "compare", "find", "report"]
+
+
+class DocumentColumnStat(BaseModel):
+    sheet: str
+    column: str
+    numeric_count: int
+    total_count: int
+    minimum: Optional[float] = None
+    maximum: Optional[float] = None
+    total: Optional[float] = None
+    mean: Optional[float] = None
+
+
+class DocumentInfo(BaseModel):
+    id: str
+    name: str
+    kind: str
+    size: int
+    pages: Optional[int] = None
+    sheets: list[str] = []
+    rows: Optional[int] = None
+    chars: int
+    chunks: int
+    width: Optional[int] = None
+    height: Optional[int] = None
+    warnings: list[str] = []
+    stats: list[DocumentColumnStat] = []
+    personal_data_found: int
+    expires_at: datetime
+
+
+class DocumentListResponse(BaseModel):
+    items: list[DocumentInfo]
+
+
+class DocumentSearchHit(BaseModel):
+    chunk_id: str
+    label: str
+    snippet: str
+    score: float
+
+
+class DocumentSearchResponse(BaseModel):
+    document_id: str
+    query: str
+    hits: list[DocumentSearchHit]
+
+
+class DocumentQuestion(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    document_ids: list[str] = Field(..., min_length=1, max_length=2)
+    question: str = Field(..., min_length=3, max_length=1000)
+    task: DocumentTask = "qa"
+    # The user must agree, for every question, to send masked excerpts (or the
+    # image) to the AI provider.
+    consent: bool = False
+
+    @field_validator("question")
+    @classmethod
+    def strip_question(cls, value: str) -> str:
+        value = value.strip()
+        if len(value) < 3:
+            raise ValueError("Câu hỏi quá ngắn")
+        return value
+
+
+class DocumentCitation(BaseModel):
+    document_id: str
+    document_name: str
+    source_id: str
+    label: str
+    quote: str
+    verified: bool
+
+
+class DocumentAnswer(BaseModel):
+    answer: str
+    key_points: list[str]
+    citations: list[DocumentCitation]
+    dropped_citations: int = 0
+    insufficient_information: bool
+    missing: list[str]
+    unverified_numbers: list[str]
+    excerpts_sent: int
+    total_excerpts: int
+    masked_items: int
+    coverage_note: Optional[str] = None
     model: Optional[str] = None
