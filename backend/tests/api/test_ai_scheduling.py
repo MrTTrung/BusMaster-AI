@@ -32,9 +32,23 @@ def test_report_lists_conflicts_and_inactive_resources_with_valid_alternatives(e
     assert res["trip_id"] == str(ops["t2"].id) and res["replace"] == "vehicle+driver"
     assert any("Trùng xe" in x for x in item["reasons"]) and any("Trùng tài xế" in x for x in item["reasons"])
     # TASK 26 ISSUE-05: the other trip is named by its departure time, never by a slice of its id.
+    # Driver names and plates are shown by design, and the fixture builds them from random
+    # 8-hex tokens: "Pytest SB Driver 59798347" looked like an id slice about 2% of the time
+    # (TASK 27 Phase 7). Those known names are removed before the generic id-slice search,
+    # and every real id of the scenario is also searched for directly, 8 characters at a time.
     t1_id = str(ops["t1"].id)
+    scenario_ids = [str(o.id).replace("-", "") for o in (ops["t1"], ops["t2"], ops["t3"], ops["v_ok"], ops["v_maint"],
+                                                            ops["v_expired"], ops["d1"], ops["d2"])]
+    shown_names = {d.user.full_name for d in (ops["d1"], ops["d2"])} | {
+        v.license_plate for v in (ops["v_ok"], ops["v_maint"], ops["v_expired"])}
     for reason in item["reasons"]:
-        assert t1_id[:8] not in reason and not re.search(r"\b[0-9a-f]{8}\b", reason), reason
+        assert t1_id[:8] not in reason, reason
+        scrubbed = reason
+        for name in shown_names:
+            scrubbed = scrubbed.replace(name, "")
+        assert not re.search(r"\b[0-9a-f]{8}\b", scrubbed), reason
+        compact = scrubbed.lower().replace("-", "")  # also catches a slice that spans a hyphen
+        assert not any(real[i:i + 8] in compact for real in scenario_ids for i in range(len(real) - 7)), reason
         assert "chuyến xe liên quan khởi hành" in reason
 
     # Every alternative is one the availability rule accepts for that trip's own window.
