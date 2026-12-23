@@ -27,6 +27,10 @@ from app.schemas.ai_copilot import (
     CopilotCapabilities,
     CopilotMessage,
     CopilotReply,
+    ConversationDetail,
+    ConversationListResponse,
+    ConversationSummary,
+    ConversationTurnOut,
     DocumentAnswer,
     DocumentCapabilities,
     DocumentColumnStat,
@@ -298,3 +302,41 @@ def confirm(
 def cancel(action_id: str, user: User = Depends(require_roles(*ALL_ROLES))) -> ActionResultOut:
     action = cancel_action(user, action_id)
     return ActionResultOut(id=action.id, tool=action.tool, status=action.status, message="Đã huỷ, không có gì được ghi.")
+
+
+# --- conversations (phase 8) -------------------------------------------------------
+
+def _ts(value: float) -> datetime:
+    return datetime.fromtimestamp(value, tz=timezone.utc)
+
+
+def _summary(conv) -> ConversationSummary:
+    return ConversationSummary(
+        id=conv.id, title=conv.title(), turns=len(conv.turns), updated_at=_ts(conv.updated_at),
+        expires_at=_ts(conv.updated_at + max(60, settings.AI_CONVERSATION_TTL_SECONDS)),
+    )
+
+
+@router.get("/copilot/conversations", response_model=ConversationListResponse)
+def list_conversations(user: User = Depends(require_roles(*ALL_ROLES))) -> ConversationListResponse:
+    return ConversationListResponse(
+        items=[_summary(c) for c in conversation_store.list(owner_key(user))],
+        ttl_seconds=max(60, settings.AI_CONVERSATION_TTL_SECONDS), max_turns=settings.AI_CONVERSATION_MAX_TURNS,
+    )
+
+
+@router.get("/copilot/conversations/{conversation_id}", response_model=ConversationDetail)
+def get_conversation(conversation_id: str, user: User = Depends(require_roles(*ALL_ROLES))) -> ConversationDetail:
+    conv = conversation_store.get(owner_key(user), conversation_id)
+    summary = _summary(conv)
+    return ConversationDetail(
+        **summary.model_dump(),
+        items=[ConversationTurnOut(role=t.role, text=t.text, at=_ts(t.at), tools=t.tools) for t in conv.turns],
+        refs=dict(conv.refs.labels),
+    )
+
+
+@router.delete("/copilot/conversations/{conversation_id}", status_code=204)
+def delete_conversation(conversation_id: str, user: User = Depends(require_roles(*ALL_ROLES))) -> Response:
+    conversation_store.delete(owner_key(user), conversation_id)
+    return Response(status_code=204)
