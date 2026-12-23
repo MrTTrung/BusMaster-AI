@@ -9,6 +9,7 @@ They do NOT prove the real Gemini API works; that needs a real AI_API_KEY call.
 """
 
 import json
+import re
 import uuid
 from datetime import datetime, timedelta
 from decimal import Decimal
@@ -28,6 +29,7 @@ from app.models.schedule import Schedule
 from app.models.trip import Trip
 from app.models.user import User
 from app.models.vehicle import Vehicle
+from app.services.ai import assistant as ai_assistant
 from app.services.ai.availability import VN_TZ
 from app.services.ai.llm import AIProviderError, LLMResult, get_llm_client
 
@@ -56,6 +58,28 @@ def _test_driver_ids(prefix: str) -> set[str]:
         rows = s.query(Driver.id).join(User, Driver.user_id == User.id).filter(User.full_name.like(f"{prefix}%"))
         return {str(i) for (i,) in rows}
 
+UUID_IN_TEXT = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.I)
+_OFFERED_REFS: list = []
+
+
+@pytest.fixture(autouse=True)
+def _spy_candidate_refs(monkeypatch):
+    """NEW-01: the provider only sees call-local codes (XE-01, TX-01). The fake
+    model must still pick this test's own driver, which the data the provider
+    sees (licence class and expiry) cannot tell apart from other drivers, so it
+    reads the codes the backend produced for the call. Observation only: the
+    production mapping and validation run unchanged."""
+    real = ai_assistant._candidate_refs
+
+    def spy(result):
+        refs = real(result)
+        _OFFERED_REFS.append(refs)
+        return refs
+
+    _OFFERED_REFS.clear()
+    monkeypatch.setattr(ai_assistant, "_candidate_refs", spy)
+
+
 class FakeLLM:
     """Plays both LLM roles. Picks the first test vehicle/driver it is offered."""
 
@@ -68,15 +92,17 @@ class FakeLLM:
     def generate_json(self, system, prompt, schema):
         if "vehicle_id" in schema["properties"]:
             self.calls.append("recommend")
+            assert not UUID_IN_TEXT.search(prompt), "NEW-01: a UUID reached the recommendation prompt"
             offered = json.loads(prompt)
-            vehicle = next((v for v in offered["xe_hop_le"] if v["bien_so"].startswith(PLATE_PREFIX)), None)
-            driver = next((d for d in offered["tai_xe_hop_le"] if d["id"] in _test_driver_ids("Pytest AI")), None)
+            vehicle = next((v["ma"] for v in offered["xe_hop_le"] if v["bien_so"].startswith(PLATE_PREFIX)), None)
+            test_drivers = _test_driver_ids("Pytest AI")
+            driver = next((code for code, d in _OFFERED_REFS[-1].drivers.items() if str(d.id) in test_drivers), None)
             # Never stand in a pre-existing dev-DB vehicle/driver for a test-created one.
             # A test that reaches this point without its own candidates is set up wrongly:
             # fail loudly instead of leaking StopIteration through the endpoint.
             assert vehicle is not None, "FakeLLM: no test-created (PYTAI) vehicle among the offered candidates"
             assert driver is not None, "FakeLLM: no test-created (Pytest AI) driver among the offered candidates"
-            return LLMResult({"vehicle_id": vehicle["id"], "driver_id": driver["id"], "reasoning": "Xe vừa đủ chỗ."}, self.model)
+            return LLMResult({"vehicle_id": vehicle, "driver_id": driver, "reasoning": "Xe vừa đủ chỗ."}, self.model)
         self.calls.append("extract")
         return LLMResult(self.extraction, self.model)
 

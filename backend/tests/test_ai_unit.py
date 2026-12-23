@@ -297,14 +297,15 @@ def _availability() -> AvailabilityResult:
 
 def test_mock_ai_recommendation_accepts_valid_candidate():
     result = _availability()
-    llm = FakeLLM({"vehicle_id": str(result.vehicles[0].id), "driver_id": str(result.drivers[0].id), "reasoning": "Phù hợp."})
+    # NEW-01: the model answers with the call-local codes it was shown, not ids.
+    llm = FakeLLM({"vehicle_id": "XE-01", "driver_id": "TX-01", "reasoning": "Phù hợp."})
     rec = assistant._ai_recommendation(llm, assistant.AIExtractedBooking(passenger_count=25), result)
-    assert rec.source == "ai" and rec.vehicle_id == result.vehicles[0].id
+    assert rec.source == "ai" and rec.vehicle_id == result.vehicles[0].id and rec.driver_id == result.drivers[0].id
 
 
 def test_mock_ai_recommendation_rejects_invented_id():
     result = _availability()
-    llm = FakeLLM({"vehicle_id": str(uuid.uuid4()), "driver_id": str(result.drivers[0].id), "reasoning": "x"})
+    llm = FakeLLM({"vehicle_id": "XE-99", "driver_id": "TX-01", "reasoning": "x"})
     rec = assistant._ai_recommendation(llm, assistant.AIExtractedBooking(passenger_count=25), result)
     assert rec.source == "rule"
     assert rec.vehicle_id == result.vehicles[1].id  # smallest adequate vehicle (29 seats)

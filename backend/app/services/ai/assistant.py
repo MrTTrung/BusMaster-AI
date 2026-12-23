@@ -6,7 +6,9 @@ Flow (ARCHITECTURE.md §6, human approval required by AGENTS.md §5):
 2. The backend validates those fields and computes vehicle/driver candidates
    from real database data (``availability.check_availability``).
 3. The LLM picks one vehicle and one driver *from those candidates only* and
-   explains why. The backend rejects any id that is not a candidate.
+   explains why. Candidates are shown to the LLM as call-local codes (XE-01,
+   TX-01), never as database ids (NEW-01, TASK 27); the backend maps the
+   chosen codes back and rejects anything that is not one of its candidates.
 4. Nothing is written. The operator reviews, edits and confirms; confirmation
    calls the existing /bookings and /trips endpoints.
 """
@@ -114,8 +116,9 @@ RECOMMEND_SYSTEM = """Bạn là trợ lý điều hành xe khách. Backend đã 
 (đủ chỗ, đang sẵn sàng, không trùng giờ, tài xế còn hạn bằng). Hãy chọn đúng 1 xe và 1 tài xế
 từ danh sách và giải thích ngắn gọn bằng tiếng Việt (2-4 câu) vì sao phù hợp.
 Quy tắc bắt buộc:
-- Chỉ dùng id có trong danh sách. Không bịa id, biển số hay tên. Danh sách tài xế không có tên: khi giải thích, gọi là
-  "tài xế được chọn" và nêu hạng bằng, hạn bằng.
+- Mỗi xe có mã "ma" dạng XE-01, mỗi tài xế có mã dạng TX-01. Trả về vehicle_id là đúng một mã XE-.. và driver_id là
+  đúng một mã TX-.. có trong danh sách. Không bịa mã, biển số hay tên. Danh sách tài xế không có tên: khi giải thích,
+  gọi là "tài xế được chọn" và nêu hạng bằng, hạn bằng.
 - Chỉ dựa vào dữ liệu được cung cấp (số chỗ so với số khách, cảnh báo đăng kiểm/bảo hiểm, hạn bằng lái).
 - Nếu xe có cảnh báo, hãy nêu rõ trong lý do.
 - Đây chỉ là đề xuất; người điều hành sẽ quyết định.
@@ -308,11 +311,57 @@ def _rule_recommendation(result: AvailabilityResult, reason_prefix: str) -> Opti
     )
 
 
+# NEW-01 (TASK 27): the provider never sees vehicle or driver UUIDs. Each call
+# numbers the candidates it offers (XE-01.., TX-01..) in the order they are
+# shown; the numbers carry no information about the real ids. The mapping lives
+# only in this function's local variables: it is not sent, logged or returned,
+# and a reference is accepted only if it belongs to this call's own list of the
+# right kind. Anything else (unknown code, a code of the other kind, a raw UUID)
+# falls back to the backend's rule, exactly like an invented id did before.
+VEHICLE_REF_PREFIX = "XE"
+DRIVER_REF_PREFIX = "TX"
+MAX_RECOMMEND_CANDIDATES = 20
+_REF_TOKEN = re.compile(rf"\b(?:{VEHICLE_REF_PREFIX}|{DRIVER_REF_PREFIX})-\d{{2}}\b")
+
+
+@dataclass(frozen=True)
+class _CandidateRefs:
+    vehicles: dict[str, Any]  # "XE-01" -> VehicleOption
+    drivers: dict[str, Any]   # "TX-01" -> DriverOption
+
+
+def _candidate_refs(result: AvailabilityResult) -> _CandidateRefs:
+    return _CandidateRefs(
+        vehicles={f"{VEHICLE_REF_PREFIX}-{i:02d}": v for i, v in enumerate(result.vehicles[:MAX_RECOMMEND_CANDIDATES], 1)},
+        drivers={f"{DRIVER_REF_PREFIX}-{i:02d}": d for i, d in enumerate(result.drivers[:MAX_RECOMMEND_CANDIDATES], 1)},
+    )
+
+
+def _resolve_ref(value: Any, table: dict[str, Any]) -> Optional[Any]:
+    """The candidate a model reference names in this call's table, or None."""
+    if not isinstance(value, str):
+        return None
+    return table.get(value.strip().upper())
+
+
+def _resolve_refs_in_text(text: str, refs: _CandidateRefs) -> str:
+    """Show the operator plates and names instead of the call-local codes."""
+    def name(match: re.Match) -> str:
+        code = match.group(0)
+        if code in refs.vehicles:
+            return f"xe {refs.vehicles[code].license_plate}"
+        if code in refs.drivers:
+            return f"tài xế {refs.drivers[code].full_name}"
+        return code
+    return _REF_TOKEN.sub(name, text)
+
+
 def _ai_recommendation(
     llm: LLMClient, extracted: AIExtractedBooking, result: AvailabilityResult
 ) -> Optional[AIRecommendation]:
     if not result.vehicles or not result.drivers:
         return None
+    refs = _candidate_refs(result)
     payload = {
         "yeu_cau": {
             "diem_don": extracted.pickup_address,
@@ -322,16 +371,17 @@ def _ai_recommendation(
             "so_khach": extracted.passenger_count,
             "so_cho_toi_thieu": result.required_seats,
         },
+        # NEW-01: call-local codes instead of UUIDs (see _candidate_refs).
         "xe_hop_le": [
-            {"id": str(v.id), "bien_so": v.license_plate, "loai": v.vehicle_type, "so_cho": v.seat_capacity,
+            {"ma": code, "bien_so": v.license_plate, "loai": v.vehicle_type, "so_cho": v.seat_capacity,
              "canh_bao": v.warnings, "diem": v.score}
-            for v in result.vehicles[:20]
+            for code, v in refs.vehicles.items()
         ],
         # TASK 23 data minimisation: no driver name goes to the provider; the
-        # id, licence class and expiry are enough to choose.
+        # code, licence class and expiry are enough to choose.
         "tai_xe_hop_le": [
-            {"id": str(d.id), "hang_bang": d.license_class, "han_bang": d.license_expiry.isoformat()}
-            for d in result.drivers[:20]
+            {"ma": code, "hang_bang": d.license_class, "han_bang": d.license_expiry.isoformat()}
+            for code, d in refs.drivers.items()
         ],
     }
     try:
@@ -340,16 +390,17 @@ def _ai_recommendation(
         logger.warning("AI recommendation unavailable: %s", exc.detail)
         return _rule_recommendation(result, "AI chưa đưa ra được đề xuất.")
 
-    vehicle_ids = {str(v.id) for v in result.vehicles[:20]}
-    driver_ids = {str(d.id) for d in result.drivers[:20]}
-    vehicle_id = str(answer.data.get("vehicle_id") or "")
-    driver_id = str(answer.data.get("driver_id") or "")
+    vehicle = _resolve_ref(answer.data.get("vehicle_id"), refs.vehicles)
+    driver = _resolve_ref(answer.data.get("driver_id"), refs.drivers)
     reasoning = _clean_text(answer.data.get("reasoning"), 1500)
-    if vehicle_id not in vehicle_ids or driver_id not in driver_ids or not reasoning:
-        # Backend is the source of truth: never pass on an id the model invented.
-        logger.warning("AI proposed an id outside the validated candidates; using rule fallback")
+    if vehicle is None or driver is None or not reasoning:
+        # Backend is the source of truth: never pass on a reference that is not
+        # one of this call's candidates, and never fall back to a raw id.
+        logger.warning("AI proposed a reference outside the validated candidates; using rule fallback")
         return _rule_recommendation(result, "AI đề xuất phương án không nằm trong danh sách hợp lệ nên đã bị loại.")
-    return AIRecommendation(vehicle_id=vehicle_id, driver_id=driver_id, reasoning=reasoning, source="ai")
+    return AIRecommendation(
+        vehicle_id=vehicle.id, driver_id=driver.id, reasoning=_resolve_refs_in_text(reasoning, refs), source="ai"
+    )
 
 
 def _no_option_reason(kind: str, excluded: list) -> str:

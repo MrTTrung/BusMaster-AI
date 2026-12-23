@@ -255,8 +255,9 @@ def test_driver_names_are_not_sent_to_the_provider():
     vehicle = VehicleOption(uuid.uuid4(), "29B-111.11", "Xe khách", 29, "AVAILABLE", None, None)
     driver = DriverOption(uuid.uuid4(), "Nguyễn Văn Bí Mật", "E", date(2030, 1, 1), "ACTIVE")
     result = AvailabilityResult(Window.build(start, None), 20, [vehicle], [driver], [], [], [])
-    inner = CountingLLM(data={"vehicle_id": str(vehicle.id), "driver_id": str(driver.id), "reasoning": "Phù hợp."})
+    inner = CountingLLM(data={"vehicle_id": "XE-01", "driver_id": "TX-01", "reasoning": "Phù hợp."})
     rec = assistant._ai_recommendation(inner, assistant.AIExtractedBooking(passenger_count=20), result)
     assert rec.source == "ai" and rec.driver_id == driver.id
     assert "Nguyễn Văn Bí Mật" not in inner.prompts[0]
-    assert str(driver.id) in inner.prompts[0]
+    # NEW-01 (TASK 27): the ids no longer go to the provider either.
+    assert str(driver.id) not in inner.prompts[0] and str(vehicle.id) not in inner.prompts[0]

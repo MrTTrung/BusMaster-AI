@@ -7,6 +7,7 @@ run for real against the dedicated *_test database.
 """
 
 import json
+import re
 import uuid
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -25,6 +26,7 @@ from app.models.maintenance import Maintenance
 from app.models.trip import Trip
 from app.models.user import User
 from app.models.vehicle import Vehicle
+from app.services.ai import assistant as ai_assistant
 from app.services.ai.availability import VN_TZ
 from app.services.ai.guard import ai_limiter, usage_tracker
 from app.services.ai.llm import AIProviderError, LLMResult, get_llm_client
@@ -53,6 +55,26 @@ def _test_driver_ids(prefix: str) -> set[str]:
         rows = s.query(Driver.id).join(User, Driver.user_id == User.id).filter(User.full_name.like(f"{prefix}%"))
         return {str(i) for (i,) in rows}
 
+UUID_IN_TEXT = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.I)
+_OFFERED_REFS: list = []
+
+
+@pytest.fixture(autouse=True)
+def _spy_candidate_refs(monkeypatch):
+    """NEW-01: the provider only sees call-local codes (XE-01, TX-01); the fake
+    model reads the codes the backend produced for the call to pick this test's
+    own driver. Observation only: mapping and validation run unchanged."""
+    real = ai_assistant._candidate_refs
+
+    def spy(result):
+        refs = real(result)
+        _OFFERED_REFS.append(refs)
+        return refs
+
+    _OFFERED_REFS.clear()
+    monkeypatch.setattr(ai_assistant, "_candidate_refs", spy)
+
+
 class ScriptedLLM:
     """Returns the scripted answer for the extraction, recommendation or analytics call."""
 
@@ -71,10 +93,13 @@ class ScriptedLLM:
             return LLMResult(self.analytics, self.model, self.usage)
         if "vehicle_id" in props:
             self.prompts.append(("recommend", prompt))
+            assert not UUID_IN_TEXT.search(prompt), "NEW-01: a UUID reached the recommendation prompt"
             offered = json.loads(prompt)
             v = next((x for x in offered["xe_hop_le"] if x["bien_so"].startswith(PLATE)), offered["xe_hop_le"][0])
-            d = next((x for x in offered["tai_xe_hop_le"] if x["id"] in _test_driver_ids("Pytest SB")), offered["tai_xe_hop_le"][0])
-            return LLMResult({"vehicle_id": v["id"], "driver_id": d["id"], "reasoning": "Phù hợp."}, self.model, self.usage)
+            test_drivers = _test_driver_ids("Pytest SB")
+            d = next((code for code, opt in _OFFERED_REFS[-1].drivers.items() if str(opt.id) in test_drivers),
+                     offered["tai_xe_hop_le"][0]["ma"])
+            return LLMResult({"vehicle_id": v["ma"], "driver_id": d, "reasoning": "Phù hợp."}, self.model, self.usage)
         self.prompts.append(("extract", prompt))
         return LLMResult(dict(self.extraction), self.model, self.usage)
 
