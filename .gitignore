@@ -37,3 +37,8 @@ Thumbs.db
 
 # Runtime logs and process state of start.ps1 / stop.ps1
 logs/
+
+# Database backups (TASK 27): never commit a dump, it holds customer data
+*.dump
+*.dump.partial
+backups/

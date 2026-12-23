@@ -1,0 +1,167 @@
+# AI Smart Bus - production stack (TASK 27).
+# NOT TESTED: written without a Docker engine; build, start-up and runtime are unverified.
+#
+#   docker volume create ai_smart_bus_pgdata          # once, see below
+#   docker compose -f docker-compose.prod.yml --env-file .env build
+#   docker compose -f docker-compose.prod.yml --env-file .env up -d db
+#   (backup, then migrate - docs/deployment/PRODUCTION_DEPLOYMENT.md)
+#   docker compose -f docker-compose.prod.yml --env-file .env up -d
+#
+# Values come from a .env file next to this file (copy .env.example; .env is
+# git-ignored). Required values have no default: Compose stops with an error
+# when one is missing instead of starting with a weak value.
+#
+# The proxy serves HTTPS only (HTTP redirects) and needs a real certificate in
+# TLS_CERT_DIR before it starts: docs/deployment/HTTPS_TLS.md.
+#
+# Networks:
+#   backplane (internal: no route to the outside) - db, backend, frontend, proxy.
+#   edge      - proxy only; the only service with published ports.
+#   egress    - backend only, for outgoing calls to the AI provider. Nothing is
+#               published on it, so it is not an entry point.
+# PostgreSQL is on the internal network only and publishes no port.
+
+name: ai-smart-bus
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+x-hardening: &hardening
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+
+services:
+  db:
+    image: postgres:18-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in .env}
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      # PostgreSQL 18 images keep data under /var/lib/postgresql/18/docker; the
+      # volume is mounted on the parent so major upgrades can sit side by side.
+      - pgdata:/var/lib/postgresql
+    networks:
+      - backplane
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+    shm_size: 256mb
+    stop_grace_period: 60s
+    logging: *default-logging
+
+  backend:
+    build:
+      context: ./backend
+    image: ai-smart-bus-backend:${APP_VERSION:-local}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      APP_ENV: production
+      SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY in .env (at least 32 random characters)}
+      POSTGRES_SERVER: db
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in .env}
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      BACKEND_CORS_ORIGINS: ${BACKEND_CORS_ORIGINS:?set BACKEND_CORS_ORIGINS in .env}
+      AI_PROVIDER: ${AI_PROVIDER:-gemini}
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_MODEL: ${AI_MODEL:-gemini-3.5-flash-lite}
+      # One worker: AI documents, conversations, pending actions and rate limits
+      # live in process memory (TASK 26 ISSUE-04). Do not raise.
+      WEB_CONCURRENCY: "1"
+      # Uvicorn takes X-Forwarded-For/-Proto only from this address: the proxy's
+      # fixed address on the backplane network (below).
+      FORWARDED_ALLOW_IPS: ${PROXY_IP:-172.30.0.10}
+    networks:
+      - backplane
+      - egress
+    read_only: true
+    tmpfs:
+      - /tmp
+    <<: *hardening
+    stop_grace_period: 30s
+    logging: *default-logging
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        # Public values only: they end up in the JavaScript bundle.
+        VITE_API_BASE_URL: ""
+        VITE_SUPPORT_PHONE: ${VITE_SUPPORT_PHONE:-}
+        VITE_SUPPORT_ZALO_URL: ${VITE_SUPPORT_ZALO_URL:-}
+    image: ai-smart-bus-frontend:${APP_VERSION:-local}
+    restart: unless-stopped
+    networks:
+      - backplane
+    <<: *hardening
+    logging: *default-logging
+
+  proxy:
+    image: nginxinc/nginx-unprivileged:stable-alpine
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+      frontend:
+        condition: service_healthy
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in .env (the public host name, e.g. bus.example.vn)}
+      # Seconds browsers keep forcing HTTPS. Start low, raise after HTTPS is
+      # confirmed (docs/deployment/HTTPS_TLS.md).
+      HSTS_MAX_AGE: ${HSTS_MAX_AGE:-300}
+    volumes:
+      - ./deploy/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./deploy/nginx/templates:/etc/nginx/templates:ro
+      - ./deploy/nginx/snippets:/etc/nginx/snippets:ro
+      # Real certificate for DOMAIN (fullchain.pem + privkey.pem), read-only.
+      # Required: Nginx does not start without it (no self-signed fallback).
+      - ${TLS_CERT_DIR:?set TLS_CERT_DIR in .env (folder with fullchain.pem and privkey.pem)}:/etc/nginx/certs:ro
+      # Let's Encrypt HTTP-01 challenge files, written by certbot on the host.
+      - ${ACME_WEBROOT:?set ACME_WEBROOT in .env (certbot --webroot folder)}:/var/www/acme:ro
+    ports:
+      # HTTP only redirects to HTTPS (and serves ACME challenges).
+      - "${HTTP_PORT:-80}:8080"
+      - "${HTTPS_PORT:-443}:8443"
+    networks:
+      backplane:
+        ipv4_address: ${PROXY_IP:-172.30.0.10}
+      edge: {}
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8081/nginx-health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    <<: *hardening
+    logging: *default-logging
+
+networks:
+  backplane:
+    internal: true
+    ipam:
+      config:
+        - subnet: ${BACKPLANE_SUBNET:-172.30.0.0/24}
+  edge: {}
+  egress: {}
+
+volumes:
+  # External on purpose: Compose never creates or deletes it, so
+  # "docker compose down -v" cannot remove the database. Create it once with
+  #   docker volume create ai_smart_bus_pgdata
+  pgdata:
+    external: true
+    name: ai_smart_bus_pgdata

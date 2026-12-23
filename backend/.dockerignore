@@ -1,0 +1,21 @@
+# Build context of backend/Dockerfile (TASK 27). Secrets, local state and tests never enter the image.
+.env
+.env.*
+**/.env
+**/.env.*
+.venv/
+venv/
+**/__pycache__/
+**/*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+tests/
+*.log
+*.dump
+*.dump.partial
+backups/
+Dockerfile
+.dockerignore
