@@ -1,13 +1,23 @@
 import json
 from typing import Any, List, Optional
 
-from pydantic import field_validator, model_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings
+from sqlalchemy.engine import make_url
 
 DEFAULT_DEV_CORS_ORIGINS = [
     "http://localhost:3000",
     "http://127.0.0.1:3000",
 ]
+
+# TASK 27: the only APP_ENV values the code knows. Anything else (a typo such
+# as "prod") used to be treated silently as a non-production environment.
+ALLOWED_APP_ENVS = frozenset({"development", "test", "production"})
+
+# Well-known database passwords refused in production (TASK 27).
+INSECURE_DB_PASSWORDS = frozenset(
+    {"", "postgres", "password", "changeme", "change-me", "admin", "root", "secret", "123456"}
+)
 
 INSECURE_SECRET_KEY_VALUES = frozenset(
     {
@@ -26,7 +36,8 @@ class Settings(BaseSettings):
     APP_NAME: str = "AI Smart Bus"
     APP_ENV: str = "development"
     API_V1_STR: str = "/api/v1"
-    SECRET_KEY: str
+    # Secrets (TASK 27): repr=False keeps them out of repr(settings) and logs.
+    SECRET_KEY: str = Field(..., repr=False)
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
 
@@ -37,10 +48,15 @@ class Settings(BaseSettings):
 
     POSTGRES_SERVER: str = "localhost"
     POSTGRES_USER: str = "postgres"
-    POSTGRES_PASSWORD: str = "postgres"
+    POSTGRES_PASSWORD: str = Field("postgres", repr=False)
     POSTGRES_DB: str = "ai_smart_bus"
     POSTGRES_PORT: int = 5432
-    DATABASE_URL: Optional[str] = None
+    DATABASE_URL: Optional[str] = Field(None, repr=False)
+    # TASK 27: at start-up production waits for the database this many times,
+    # this many seconds apart, then refuses to start (audit trail, D-16).
+    # Development and test try once. Technical settings, not business rules.
+    DB_STARTUP_MAX_ATTEMPTS: int = 10
+    DB_STARTUP_RETRY_SECONDS: float = 3.0
 
     BACKEND_CORS_ORIGINS: List[str] = DEFAULT_DEV_CORS_ORIGINS
 
@@ -48,7 +64,7 @@ class Settings(BaseSettings):
     # The key is read from the environment only; it is never logged or returned.
     # When AI_API_KEY is empty the AI endpoints answer 503 instead of faking output.
     AI_PROVIDER: str = "gemini"
-    AI_API_KEY: Optional[str] = None
+    AI_API_KEY: Optional[str] = Field(None, repr=False)
     # TASK 26: the model the project runs and validated (TASK 25). One source:
     # every call uses settings.AI_MODEL. gemini-2.5-flash is deprecated by Google
     # (shutdown 2026-12-01, requests are routed to gemini-3.5-flash-lite).
@@ -123,6 +139,16 @@ class Settings(BaseSettings):
     AI_SCORE_WEIGHT_DOCUMENTS: int = 30
     AI_SCORE_WEIGHT_PREFERENCE: int = 20
 
+    @field_validator("APP_ENV")
+    @classmethod
+    def validate_app_env(cls, value: str) -> str:
+        normalized = value.strip().lower()
+        if normalized not in ALLOWED_APP_ENVS:
+            raise ValueError(
+                "APP_ENV must be one of: development, test, production"
+            )
+        return normalized
+
     @field_validator("SECRET_KEY")
     @classmethod
     def validate_secret_key(cls, value: str) -> str:
@@ -187,11 +213,27 @@ class Settings(BaseSettings):
                 )
             if "*" in self.BACKEND_CORS_ORIGINS:
                 raise ValueError("Wildcard CORS origins are not allowed in production")
+            # TASK 27: never fall back to the development default credentials.
+            if "DATABASE_URL" in self.model_fields_set:
+                try:
+                    password = make_url(self.DATABASE_URL or "").password or ""
+                except Exception as exc:
+                    raise ValueError("DATABASE_URL is not a valid database URL") from exc
+            elif "POSTGRES_PASSWORD" in self.model_fields_set:
+                password = self.POSTGRES_PASSWORD
+            else:
+                raise ValueError(
+                    "POSTGRES_PASSWORD (or DATABASE_URL) must be explicitly configured in production"
+                )
+            if password.strip().lower() in INSECURE_DB_PASSWORDS:
+                raise ValueError("The database password is empty or a well-known default")
         return self
 
     class Config:
         env_file = ".env"
         case_sensitive = True
+        # TASK 27: validation errors never echo the rejected value (it may be a secret).
+        hide_input_in_errors = True
 
 
 settings = Settings()

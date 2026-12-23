@@ -3,13 +3,17 @@ import sys
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse
-from sqlalchemy import text
 
+from app.core.access_log import install_access_log_filter
 from app.core.config import settings
+from app.core.startup import initialize_audit
 from app.core.workers import check_single_worker
 from app.api.v1.router import api_router
 from app.db.session import engine
-from app.services.audit import configure_audit
+
+# TASK 27 Phase 9: keep query strings (search terms with phone numbers or
+# e-mails) out of Uvicorn's access log; see app/core/access_log.py.
+install_access_log_filter()
 
 app = FastAPI(
     title=settings.APP_NAME,
@@ -47,11 +51,12 @@ app.include_router(api_router, prefix=settings.API_V1_STR)
 async def startup_event():
     # TASK 26 (ISSUE-04): AI state is per process; warn when more than one worker runs.
     app.state.worker_count = check_single_worker(sys.argv)
-    try:
-        with engine.connect() as conn:
-            conn.execute(text("SELECT 1"))
-    except Exception:
-        return
-    # Audit trail (D-16): enabled when the audit_logs table exists; production
-    # refuses to start without it (see app/services/audit.py).
-    configure_audit(engine, settings.APP_ENV)
+    # Audit trail (D-16), TASK 27: production waits for the database and refuses
+    # to start if it stays unreachable or the audit trail cannot be enabled;
+    # development keeps starting with a warning (see app/core/startup.py).
+    app.state.audit_enabled = initialize_audit(
+        engine,
+        settings.APP_ENV,
+        attempts=settings.DB_STARTUP_MAX_ATTEMPTS,
+        delay=settings.DB_STARTUP_RETRY_SECONDS,
+    )

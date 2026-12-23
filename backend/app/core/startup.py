@@ -1,0 +1,100 @@
+"""Database readiness and audit-trail initialisation at start-up (TASK 27).
+
+Before TASK 27 the start-up hook returned silently when the database could not
+be reached, leaving the audit trail (D-16) switched off for the life of the
+process, even in production. Now:
+
+- production: the database is tried up to ``attempts`` times, ``delay`` seconds
+  apart. If it never answers, or the audit trail cannot be initialised for any
+  reason, start-up fails with a clear error (Uvicorn exits; the container's
+  restart policy starts it again). The application never serves requests in
+  production without the audit trail.
+- development / test: one attempt, as before. A missing database or audit
+  table only logs a warning and audit writing stays off, so a local server
+  still starts against a database that is not migrated yet.
+
+Log lines name the exception type only: driver messages can carry host, user
+or database names, and never belong in logs next to a connection string.
+"""
+
+from __future__ import annotations
+
+import logging
+import time
+from typing import Callable
+
+from sqlalchemy import text
+from sqlalchemy.engine import Engine
+
+from app.services import audit
+
+logger = logging.getLogger("app.startup")
+
+
+class StartupError(RuntimeError):
+    """The application must not start (production safety requirement)."""
+
+
+def _is_production(app_env: str) -> bool:
+    return (app_env or "").strip().lower() == "production"
+
+
+def wait_for_database(
+    engine: Engine,
+    attempts: int,
+    delay: float,
+    sleep: Callable[[float], None] = time.sleep,
+) -> bool:
+    """True as soon as ``SELECT 1`` succeeds; False after ``attempts`` failures."""
+    attempts = max(1, int(attempts))
+    for attempt in range(1, attempts + 1):
+        try:
+            with engine.connect() as connection:
+                connection.execute(text("SELECT 1"))
+            if attempt > 1:
+                logger.info("database reachable after %d attempts", attempt)
+            return True
+        except Exception as exc:  # any driver/network error means "not ready yet"
+            logger.warning(
+                "database not reachable (attempt %d/%d): %s", attempt, attempts, type(exc).__name__
+            )
+            if attempt < attempts:
+                sleep(delay)
+    return False
+
+
+def initialize_audit(
+    engine: Engine,
+    app_env: str,
+    *,
+    attempts: int,
+    delay: float,
+    sleep: Callable[[float], None] = time.sleep,
+) -> bool:
+    """Wait for the database, then switch the audit trail on.
+
+    Returns whether auditing is enabled. In production it either returns True
+    or raises StartupError.
+    """
+    production = _is_production(app_env)
+    if not wait_for_database(engine, attempts if production else 1, delay, sleep):
+        if production:
+            raise StartupError(
+                f"database unreachable after {max(1, int(attempts))} attempts: "
+                "refusing to start without the audit trail"
+            )
+        logger.warning("database unreachable at start-up; audit logging is disabled until restart")
+        audit.set_enabled(False)
+        return False
+    try:
+        return audit.configure_audit(engine, app_env)
+    except Exception as exc:
+        if production:
+            raise StartupError(
+                f"audit trail could not be initialised ({type(exc).__name__}): refusing to start"
+            ) from exc
+        logger.warning(
+            "audit trail could not be initialised (%s); audit logging is disabled", type(exc).__name__
+        )
+        audit.set_enabled(False)
+        return False
