@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
 
 
 class VoiceCapabilities(BaseModel):
@@ -284,8 +284,17 @@ class ConversationListResponse(BaseModel):
 class ActionConfirmRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    # Must be the literal true: an explicit user decision, never a default.
-    confirm: Literal[True]
+    # Must be the JSON boolean true: an explicit user decision, never a default.
+    # StrictBool + the check below (TASK 25): Literal[True] alone also accepted
+    # 1 and 1.0, because 1 == True in Python.
+    confirm: StrictBool
+
+    @field_validator("confirm")
+    @classmethod
+    def _must_be_true(cls, value: bool) -> bool:
+        if value is not True:
+            raise ValueError("confirm must be true")
+        return value
 
 
 class ActionResultOut(BaseModel):

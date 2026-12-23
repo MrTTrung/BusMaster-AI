@@ -1017,7 +1017,7 @@ Router `app/api/v1/endpoints/ai_copilot.py`, mounted under `/api/v1/ai`. Schemas
 
 | Endpoint | LLM | Contract |
 |---|---|---|
-| `POST /ai/documents?filename=` | no | Raw body, at most 5 MB. Extension, MIME and byte signature must match (pdf, docx, xlsx, csv, txt, png, jpg/jpeg). → `201 DocumentInfo {id, name, kind, size, pages, sheets[], rows, chars, chunks, width, height, warnings[], stats[], personal_data_found, expires_at}`. Errors: `415`/`400` invalid, macro, entity or encrypted; `413` over limits or zip bomb; `409` more than 5 open documents; `429` more than 20 uploads per 10 min. Stored in memory for 30 min, private to user and role |
+| `POST /ai/documents?filename=` | no | Raw body, at most 5 MB. Extension, MIME and byte signature must match (pdf, docx, xlsx, csv, txt, png, jpg/jpeg). → `201 DocumentInfo {id, name, kind, size, pages, sheets[], rows, chars, chunks, width, height, warnings[], stats[], personal_data_found, expires_at}`. Errors: `415`/`400` invalid, macro, entity, encrypted or abnormal compression ratio (zip bomb); `413` larger than 5 MB or too large once decompressed. A PDF over 50 pages or a table over 5000 rows is accepted, but only the first 50 pages / 5000 rows are read and a warning says so (verified in TASK 25); `409` more than 5 open documents; `429` more than 20 uploads per 10 min. Stored in memory for 30 min, private to user and role |
 | `GET /ai/documents` | no | `{items: DocumentInfo[]}` |
 | `DELETE /ai/documents/{id}` | no | `204`; `404` for other users or expired documents |
 | `GET /ai/documents/{id}/search?q=` | no | Local keyword search → `{document_id, query, hits[{chunk_id, label, snippet, score}]}` |
@@ -1039,7 +1039,7 @@ Router `app/api/v1/endpoints/ai_copilot.py`, mounted under `/api/v1/ai`. Schemas
 | Endpoint | Roles | Contract |
 |---|---|---|
 | `GET /ai/copilot/actions` | all 4 | `{items: PendingAction[]}` of the caller (`{id, tool, title, impact[], fields[][], warnings[], expires_at, status}`) |
-| `POST /ai/copilot/actions/{id}/confirm` | all 4 (role re-checked per tool) | Body exactly `{"confirm": true}`. Re-validates permissions and data, then writes with audit `ai_action.*` → `ActionResultOut {id, tool, status DONE, already_executed, message, record[][], link}`. A repeat confirm returns `already_executed: true` and writes nothing. Errors: `404` not the owner; `409` running, cancelled or failed; `410` expired (10 min); `403` role no longer allowed |
+| `POST /ai/copilot/actions/{id}/confirm` | all 4 (role re-checked per tool) | Body exactly `{"confirm": true}`: only the JSON boolean `true` is accepted; `1`, `1.0`, `"true"`, `false` or a missing field return `422` (tightened in TASK 25). Re-validates permissions and data, then writes with audit `ai_action.*` → `ActionResultOut {id, tool, status DONE, already_executed, message, record[][], link}`. A repeat confirm returns `already_executed: true` and writes nothing. Errors: `404` not the owner; `409` running, cancelled or failed; `410` expired (10 min); `403` role no longer allowed |
 | `POST /ai/copilot/actions/{id}/cancel` | all 4 | `{status: CANCELLED}` |
 
 WRITE tools: `report_incident` (ADMIN, STAFF, DRIVER for own trips, behaves like `POST /trips/{id}/incidents`) and `create_maintenance` (ADMIN, STAFF, behaves like `POST /vehicles/{id}/maintenance`). No tool prices, assigns drivers, edits confirmed schedules, confirms payments, refunds or cancels bookings.

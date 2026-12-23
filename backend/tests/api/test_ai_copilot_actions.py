@@ -73,6 +73,9 @@ def test_write_tool_only_prepares_and_confirmation_writes_once_with_audit(world)
     headers = _h(world["driver"])
     assert client.post(f"{ACT}/{action['id']}/confirm", json={}, headers=headers).status_code == 422
     assert client.post(f"{ACT}/{action['id']}/confirm", json={"confirm": False}, headers=headers).status_code == 422
+    # TASK 25: only the JSON boolean true confirms (1, 1.0 and "true" did or could coerce).
+    for loose in (1, 1.0, "true", "yes", None):
+        assert client.post(f"{ACT}/{action['id']}/confirm", json={"confirm": loose}, headers=headers).status_code == 422, loose
     assert _incidents(db, trip.id) == 0
 
     done = client.post(f"{ACT}/{action['id']}/confirm", json={"confirm": True}, headers=headers)

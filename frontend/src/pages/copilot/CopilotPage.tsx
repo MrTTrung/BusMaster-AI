@@ -195,8 +195,10 @@ const CopilotPage: React.FC = () => {
   const suggestions = SUGGESTIONS[role] ?? [];
 
   const chat = (
-    <div className="grid gap-4 xl:grid-cols-[1fr_260px]">
-      <section aria-label="Cuộc trò chuyện" className="flex min-h-[60vh] flex-col rounded-lg border bg-card">
+    // minmax(0,1fr) + min-w-0: a wide result table must scroll inside its own box
+    // instead of stretching the column past a phone screen (TASK 25 fix).
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4 xl:grid-cols-[minmax(0,1fr)_260px]">
+      <section aria-label="Cuộc trò chuyện" className="flex min-h-[60vh] min-w-0 flex-col rounded-lg border bg-card">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2">
           <StatusPill status={shownStatus} />
           <div className="flex items-center gap-1">
