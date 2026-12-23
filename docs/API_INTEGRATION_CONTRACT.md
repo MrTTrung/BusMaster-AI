@@ -1062,3 +1062,54 @@ Kept in memory per `user.id:role`: 30 min TTL, 20 turns, 6 turns sent as context
   - `/copilot` (CUSTOMER; top navigation and account menu "Trợ lý AI").
 - Voice: `src/lib/voice/{stt,tts,use-speech}.ts`.
 - `api-client` no longer forces `Content-Type: application/json` when the caller sets its own type (raw uploads).
+
+## 14. TASK 26 addendum — production hardening (2026-12-23)
+
+Additive changes. Existing clients keep working, except for the new `409` on `POST /ai/documents/ask`.
+
+### 14.1 Documents: names, addresses and the review gate (ISSUE-03)
+
+- Before anything is sent to the provider, these are replaced by placeholders: emails, phone numbers, ID-like digit runs, names (labelled, titled, Vietnamese family-name runs, table columns such as "Họ tên"/"Name") and addresses (labelled, street patterns, VN/UK/US/KR formats, table columns such as "Địa chỉ"/"Address"). Placeholders: `[email]`, `[số điện thoại]`, `[dãy số]`, `[họ tên]`, `[địa chỉ]`. This covers excerpts, the document name, sheet names and column labels. Citations keep their page/sheet/line labels. The stored original and the local search are not changed.
+- The rules cannot recognise every name. Capitalised phrases left after masking, address-like lines and every image are reported. Unless the user confirms, nothing is sent:
+  - `POST /ai/documents/ask` returns **`409`** with `detail = {code: "pii_review_required", message, phrases[≤20], more}`. Nothing is sent to the provider and the phrases are not logged.
+  - To send anyway, repeat the request with `allow_unmasked_personal_data: true` (default `false`). This is a separate tick in the UI, apart from `consent`.
+- New fields:
+  - `DocumentInfo.personal_data_kinds {email, phone, id_number, name, address: count}`;
+  - `DocumentAnswer.masked_by_kind {…}` and `DocumentAnswer.unmasked_phrases_confirmed`.
+
+### 14.2 Images (ISSUE-10)
+
+JPEG and PNG are rebuilt before they are stored or sent:
+- **JPEG:** keeps only the decode segments (DQT, DHT, DRI, SOF, SOS + entropy data for every scan, a 14-byte Adobe APP14) and a bare JFIF header. It drops APP1–APP13 and APP15 (EXIF/GPS/camera/time/orientation, XMP, ICC, MPF), COM, thumbnails, segments between scans and bytes after EOI (for example a Samsung MotionPhoto video).
+- **PNG:** keeps IHDR, PLTE, tRNS, IDAT and IEND only.
+
+Nothing is written to disk.
+
+### 14.3 Copilot: refusal kinds and business decisions (ISSUE-09)
+
+- `CopilotReply.refusal?: {kind, code?, message}`. The backend writes it and the model never words it.
+
+  | kind | When | AI calls |
+  |---|---|---|
+  | `not_approved` | the question depends on an open business decision: P-01 revenue/profit, P-02 pricing formula | none: the check runs before the provider is built and works with AI off |
+  | `permission` | every tool the plan named is outside the caller's role | plan only; its own text is discarded |
+  | `no_data` | every lookup succeeded and returned an empty table | plan only |
+
+  A system error is still an HTTP error (`5xx`, provider-safe text for CUSTOMER/DRIVER), never a refusal.
+- `GET /ai/copilot/business-decisions` (all 4 roles): `{items[{code, title, status, effect}]}` (P-01, P-02, D-08/Q6; status `PENDING_BUSINESS_APPROVAL`).
+
+### 14.4 No internal ids in user-visible text (ISSUE-05)
+
+- Conflict reasons name the other trip as "chuyến xe liên quan khởi hành dd/mm/yyyy HH:MM".
+- Action results no longer include "Mã sự cố" / "Mã bảo dưỡng" (8-character id slices); they show "Trạng thái: Đã lưu vào hệ thống" instead.
+
+### 14.5 One worker (ISSUE-04)
+
+- Conversations, documents, previews and the AI limits are kept in process memory. Run the backend as **one** process.
+- At startup the backend logs a warning when `--workers`/`-w`, `WEB_CONCURRENCY`, `UVICORN_WORKERS` or `GUNICORN_CMD_ARGS` ask for more than one worker.
+- After a restart, old conversations and previews return `404`, and confirming them writes nothing. The UI then explains that the preview is gone and nothing was written.
+
+### 14.6 Model configuration
+
+- `AI_MODEL` is the only model setting. The default and `.env.example` value is `gemini-3.5-flash-lite`, the model validated in TASK 25.
+- `temperature` is no longer sent.

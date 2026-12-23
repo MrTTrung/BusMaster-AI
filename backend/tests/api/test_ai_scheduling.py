@@ -4,6 +4,8 @@ No LLM is involved. The data problems come from the ``ops`` fixture of
 test_ai_operations (rows inserted with the ORM, bypassing trip_guard).
 """
 
+import re
+
 from app.services.ai import scheduling
 from app.services.ai.availability import AvailabilityResult, Window, check_availability
 from tests.api.test_ai_operations import _counts, ops  # noqa: F401
@@ -29,6 +31,11 @@ def test_report_lists_conflicts_and_inactive_resources_with_valid_alternatives(e
     res = item["resolution"]
     assert res["trip_id"] == str(ops["t2"].id) and res["replace"] == "vehicle+driver"
     assert any("Trùng xe" in x for x in item["reasons"]) and any("Trùng tài xế" in x for x in item["reasons"])
+    # TASK 26 ISSUE-05: the other trip is named by its departure time, never by a slice of its id.
+    t1_id = str(ops["t1"].id)
+    for reason in item["reasons"]:
+        assert t1_id[:8] not in reason and not re.search(r"\b[0-9a-f]{8}\b", reason), reason
+        assert "chuyến xe liên quan khởi hành" in reason
 
     # Every alternative is one the availability rule accepts for that trip's own window.
     b2 = ops["t2"].booking

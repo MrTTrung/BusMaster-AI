@@ -21,7 +21,7 @@ import { RATE_MAX, RATE_MIN, type TtsLang } from '@/lib/voice/tts';
 import { useSpeechOutput } from '@/lib/voice/use-speech';
 import { formatVnDateTime } from '@/services/ai';
 import {
-  copilotApi, type ConversationSummary, type CopilotCapabilities, type CopilotReply, type WritingResponse,
+  copilotApi, REFUSAL_LABEL, type ConversationSummary, type CopilotCapabilities, type CopilotReply, type WritingResponse,
 } from '@/services/ai-copilot';
 
 interface Message {
@@ -242,6 +242,12 @@ const CopilotPage: React.FC = () => {
                   <div className="mt-1 flex flex-wrap items-center gap-2">
                     <SpeakControls id={m.id} text={m.text} tts={tts} />
                     {m.reply?.mode === 'clarify' && <Badge variant="info">Cần thêm thông tin</Badge>}
+                    {m.reply?.refusal && (
+                      <Badge variant={m.reply.refusal.kind === 'no_data' ? 'info' : 'warning'}>
+                        {REFUSAL_LABEL[m.reply.refusal.kind] ?? m.reply.refusal.kind}
+                        {m.reply.refusal.code ? ` (${m.reply.refusal.code})` : ''}
+                      </Badge>
+                    )}
                   </div>
                 </div>
                 {m.reply?.unverified_numbers.length ? (

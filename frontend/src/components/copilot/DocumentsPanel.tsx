@@ -5,15 +5,15 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { getErrorMessage } from '@/lib/api-client';
+import { ApiError, getErrorMessage } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
 import { formatVnDateTime } from '@/services/ai';
 import {
-  copilotApi, DOCUMENT_TASKS, formatBytes,
-  type CopilotCapabilities, type DocumentAnswer, type DocumentInfo, type DocumentSearchHit, type DocumentTask,
+  copilotApi, DOCUMENT_TASKS, formatBytes, isPiiReview,
+  type CopilotCapabilities, type PiiReviewRequired, type DocumentAnswer, type DocumentInfo, type DocumentSearchHit, type DocumentTask,
 } from '@/services/ai-copilot';
 
-const KIND_LABEL: Record<string, string> = { pdf: 'PDF', docx: 'Word', xlsx: 'Excel', csv: 'CSV', txt: 'Văn bản', png: 'Ảnh PNG', jpeg: 'Ảnh JPG' };
+const KIND_LABEL: Record<string, string> = { pdf: 'PDF', docx: 'Word', xlsx: 'Excel', csv: 'CSV', txt: 'Văn bản', image: 'Ảnh' };
 
 const describe = (d: DocumentInfo): string => {
   const parts = [KIND_LABEL[d.kind] ?? d.kind, formatBytes(d.size)];
@@ -36,6 +36,9 @@ export const DocumentsPanel: React.FC<{
   const [task, setTask] = useState<DocumentTask>('qa');
   const [question, setQuestion] = useState('');
   const [consent, setConsent] = useState(false);
+  // TASK 26: phrases the server could not mask; sent only after an explicit second confirmation.
+  const [review, setReview] = useState<PiiReviewRequired | null>(null);
+  const [reviewOk, setReviewOk] = useState(false);
   const [asking, setAsking] = useState(false);
   const [answer, setAnswer] = useState<DocumentAnswer | null>(null);
   const [query, setQuery] = useState('');
@@ -89,7 +92,11 @@ export const DocumentsPanel: React.FC<{
     setSelected((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id].slice(-2)));
 
   const needTwo = task === 'compare';
-  const canAsk = consent && question.trim().length >= 3 && selected.length >= (needTwo ? 2 : 1) && !asking;
+  const canAsk = consent && question.trim().length >= 3 && selected.length >= (needTwo ? 2 : 1) && !asking
+    && (!review || reviewOk);
+
+  // A new question, task or selection needs a new review.
+  useEffect(() => { setReview(null); setReviewOk(false); }, [question, task, selected]);
 
   const ask = async () => {
     if (askRef.current || !canAsk) return;
@@ -101,14 +108,25 @@ export const DocumentsPanel: React.FC<{
     onStatus('reading');
     try {
       const res = await copilotApi.askDocuments(
-        { document_ids: needTwo ? selected.slice(0, 2) : selected.slice(0, 1), question: question.trim(), task, consent },
+        {
+          document_ids: needTwo ? selected.slice(0, 2) : selected.slice(0, 1), question: question.trim(), task, consent,
+          ...(review && reviewOk ? { allow_unmasked_personal_data: true } : {}),
+        },
         controller.signal,
       );
       setAnswer(res);
       // Consent is per question: ask again before the next one.
       setConsent(false);
+      setReview(null);
+      setReviewOk(false);
     } catch (err: unknown) {
-      if (!controller.signal.aborted) setError(getErrorMessage(err, 'Không phân tích được tài liệu.'));
+      if (err instanceof ApiError && err.status === 409 && isPiiReview(err.details)) {
+        setAnswer(null);
+        setReview(err.details);
+        setReviewOk(false);
+      } else if (!controller.signal.aborted) {
+        setError(getErrorMessage(err, 'Không phân tích được tài liệu.'));
+      }
     } finally {
       askRef.current = false;
       setAsking(false);
@@ -129,7 +147,7 @@ export const DocumentsPanel: React.FC<{
   };
 
   const selectedDocs = docs.filter((d) => selected.includes(d.id));
-  const hasImage = selectedDocs.some((d) => d.kind === 'png' || d.kind === 'jpeg');
+  const hasImage = selectedDocs.some((d) => d.kind === 'image');
 
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(260px,340px)_1fr]">
@@ -188,7 +206,7 @@ export const DocumentsPanel: React.FC<{
                   </div>
                   {d.personal_data_found > 0 && (
                     <p className="mt-1 text-[11px] text-amber-700 dark:text-amber-300">
-                      Có {d.personal_data_found} thông tin cá nhân (email, số điện thoại…) — sẽ được che trước khi gửi cho AI.
+                      Có {d.personal_data_found} thông tin cá nhân (email, số điện thoại, tên, địa chỉ…) — sẽ được che trước khi gửi cho AI.
                     </p>
                   )}
                   {d.warnings.map((w) => <p key={w} className="mt-1 text-[11px] text-amber-700 dark:text-amber-300">{w}</p>)}
@@ -227,7 +245,25 @@ export const DocumentsPanel: React.FC<{
             để trả lời câu hỏi này. Nội dung trong tệp chỉ được xem là dữ liệu, không phải chỉ dẫn.
           </span>
         </label>
-        <Button type="button" onClick={() => void ask()} disabled={!canAsk} isLoading={asking}>Phân tích</Button>
+        {review && (
+          <div role="alert" className="space-y-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-xs dark:border-amber-700 dark:bg-amber-950/30">
+            <p className="flex gap-1.5 font-medium text-amber-800 dark:text-amber-200">
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
+              Chưa gửi gì cho AI. {review.message}
+            </p>
+            <ul className="list-disc space-y-0.5 pl-5 text-amber-900 dark:text-amber-100">
+              {review.phrases.map((p) => <li key={p} className="break-words">{p}</li>)}
+              {review.more > 0 && <li>… và {review.more} cụm khác</li>}
+            </ul>
+            <label className="flex items-start gap-2">
+              <input type="checkbox" id="doc-pii-ok" className="mt-0.5 h-4 w-4" checked={reviewOk} onChange={(e) => setReviewOk(e.target.checked)} />
+              <span>Tôi đã xem các cụm trên. Chúng không phải thông tin cá nhân, hoặc tôi được phép gửi chúng cho nhà cung cấp AI.</span>
+            </label>
+          </div>
+        )}
+        <Button type="button" onClick={() => void ask()} disabled={!canAsk} isLoading={asking}>
+          {review ? 'Gửi sau khi đã xem' : 'Phân tích'}
+        </Button>
 
         {answer && (
           <article className="space-y-3 rounded-lg border p-4" aria-live="polite">
@@ -237,6 +273,7 @@ export const DocumentsPanel: React.FC<{
                 : <Badge variant="success">Có nguồn trích dẫn</Badge>}
               <span className="text-[11px] text-muted-foreground">
                 Đã gửi {answer.excerpts_sent}/{answer.total_excerpts} đoạn · che {answer.masked_items} thông tin cá nhân
+                {answer.unmasked_phrases_confirmed ? ` · ${answer.unmasked_phrases_confirmed} cụm gửi nguyên theo xác nhận của bạn` : ''}
               </span>
             </div>
             <p className="whitespace-pre-wrap text-sm leading-relaxed">{answer.answer}</p>

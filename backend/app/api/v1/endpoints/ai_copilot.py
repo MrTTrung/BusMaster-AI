@@ -23,6 +23,8 @@ from app.models.user import User
 from app.schemas.ai_copilot import (
     ActionConfirmRequest,
     ActionResultOut,
+    BusinessDecisionListResponse,
+    BusinessDecisionOut,
     PendingActionListResponse,
     CopilotCapabilities,
     CopilotMessage,
@@ -47,7 +49,8 @@ from app.schemas.ai_copilot import (
 )
 from app.services.ai.copilot.actions import action_store, cancel_action, confirm_action, prepare_action
 from app.services.ai.copilot.conversation import conversation_store
-from app.services.ai.copilot.orchestrator import handle_message
+from app.services.ai.business_decisions import DECISIONS, detect
+from app.services.ai.copilot.orchestrator import business_reply, handle_message
 from app.services.ai.copilot.tools import tools_for
 from app.services.ai.documents.assistant import answer_document_question, search
 from app.services.ai.documents.parsers import SUPPORTED_EXTENSIONS, parse_document
@@ -150,7 +153,7 @@ def _info(stored: StoredDocument) -> DocumentInfo:
         id=stored.id, name=doc.name, kind=doc.kind, size=doc.size, pages=doc.pages, sheets=doc.sheets, rows=doc.rows,
         chars=doc.chars, chunks=len(doc.chunks), width=doc.width, height=doc.height, warnings=doc.warnings,
         stats=[DocumentColumnStat(**vars(s)) for s in doc.stats[:40]],
-        personal_data_found=stored.personal_data_found,
+        personal_data_found=stored.personal_data_found, personal_data_kinds=stored.personal_data_kinds,
         expires_at=datetime.fromtimestamp(stored.expires_at, tz=timezone.utc),
     )
 
@@ -227,6 +230,14 @@ def write(
 
 # --- orchestrator (phases 6–8) ---------------------------------------------------
 
+@router.get("/copilot/business-decisions", response_model=BusinessDecisionListResponse)
+def business_decisions(user: User = Depends(require_roles(*ALL_ROLES))) -> BusinessDecisionListResponse:
+    """Open business decisions the assistant does not answer around (TASK 26)."""
+    return BusinessDecisionListResponse(items=[
+        BusinessDecisionOut(code=d.code, title=d.title, status=d.status, effect=d.effect) for d in DECISIONS
+    ])
+
+
 @router.get("/copilot/tools", response_model=ToolListResponse)
 def list_tools(user: User = Depends(require_roles(*ALL_ROLES))) -> ToolListResponse:
     """The tool registry as this user's role sees it."""
@@ -255,6 +266,13 @@ def copilot_ask(
     if not conv.busy.acquire(blocking=False):
         raise HTTPException(status_code=http_status.HTTP_409_CONFLICT, detail="Tin nhắn trước vẫn đang được xử lý. Vui lòng chờ.")
     try:
+        # TASK 26 (ISSUE-09): an unapproved business definition gets the
+        # backend's fixed answer before any provider is built (no cost, works with AI off).
+        decision = detect(body.message)
+        if decision is not None:
+            reply = business_reply(conv, body, decision)
+            conversation_store.touch(conv)
+            return reply
         factory = request.app.dependency_overrides.get(get_llm_client, get_llm_client)
         try:
             llm: LLMClient = factory()

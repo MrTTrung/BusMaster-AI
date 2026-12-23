@@ -26,9 +26,14 @@ from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
 from app.models.user import User
-from app.schemas.ai_copilot import CopilotMessage, CopilotReply, CopilotToolResult, PendingActionOut, RejectedToolCall
+from app.schemas.ai_copilot import (
+    CopilotMessage, CopilotRefusal, CopilotReply, CopilotToolResult, PendingActionOut, RejectedToolCall,
+)
 from app.services.ai.analytics_assistant import unverified_numbers
 from app.services.ai.availability import VN_TZ
+from app.services.ai.business_decisions import (
+    REFUSAL_NO_DATA, REFUSAL_NOT_APPROVED, REFUSAL_PERMISSION, BusinessDecision, detect,
+)
 from app.services.ai.copilot.conversation import Conversation
 from app.services.ai.copilot.tools import REGISTRY, Tool, ToolContext, ToolError, ToolOutput, catalogue
 from app.services.ai.guard import UNTRUSTED_INPUT_RULE, wrap_user_input
@@ -153,6 +158,24 @@ def _result(tool: Tool, out: ToolOutput) -> CopilotToolResult:
     )
 
 
+ROLE_REJECTED = "Vai trò của bạn không được dùng công cụ này"
+PERMISSION_ANSWER = (
+    "Tôi không thực hiện được yêu cầu này: vai trò của bạn không có quyền dùng chức năng cần thiết. "
+    "Vui lòng liên hệ quản trị viên hoặc người phụ trách."
+)
+NO_DATA_ANSWER = "Không có dữ liệu phù hợp với yêu cầu."
+
+
+def business_reply(conv: Conversation, body: CopilotMessage, decision: BusinessDecision) -> CopilotReply:
+    """Fixed answer for a question that depends on an unapproved decision. No AI call."""
+    conv.add("user", body.message, now=time.time())
+    conv.add("assistant", decision.answer, now=time.time())
+    return CopilotReply(
+        conversation_id=conv.id, mode="reply", answer=decision.answer, model=None,
+        refusal=CopilotRefusal(kind=REFUSAL_NOT_APPROVED, code=decision.code, message=decision.answer),
+    )
+
+
 def _error(tool: Tool, detail: str) -> CopilotToolResult:
     return CopilotToolResult(tool=tool.name, kind=tool.kind, ok=False, title=tool.name, summary="Không thực hiện được", error=detail)
 
@@ -173,6 +196,10 @@ def handle_message(
     now = now or datetime.now(timezone.utc)
     if body.page:
         conv.page = body.page.strip("/")
+    # TASK 26 (ISSUE-09): checked before any AI call; the endpoint checks too.
+    decision = detect(body.message)
+    if decision is not None:
+        return business_reply(conv, body, decision)
     page_label = PAGE_LABEL.get(conv.page or "", "không rõ")
     known = conv.refs.known_for_prompt()
 
@@ -208,7 +235,7 @@ def handle_message(
             continue
         if role not in tool.roles:
             logger.warning("Copilot plan named tool %s outside role %s", name, role)
-            rejected.append(RejectedToolCall(tool=name, reason="Vai trò của bạn không được dùng công cụ này"))
+            rejected.append(RejectedToolCall(tool=name, reason=ROLE_REJECTED))
             continue
         try:
             raw_args = _parse_arguments(call.get("arguments_json"))
@@ -254,8 +281,21 @@ def handle_message(
     answer = reply_text.strip()
     follow_up: list[str] = []
     model_name = plan.model
+    refusal: Optional[CopilotRefusal] = None
     reads_ok = [d for d in model_data if "du_lieu" in d]
-    if reads_ok:
+    empty_reads = (
+        mode == "tools" and results and not pending and not rejected
+        and all(r.ok and r.kind == "READ" and r.columns and not r.rows for r in results)
+    )
+    if mode == "tools" and not results and not pending and rejected and all(r.reason == ROLE_REJECTED for r in rejected):
+        # Backend wording only: the plan's own reply text is not used.
+        answer = PERMISSION_ANSWER
+        refusal = CopilotRefusal(kind=REFUSAL_PERMISSION, message=answer)
+    elif empty_reads:
+        # Every lookup ran and found nothing: say so from the tools' own summaries, no answer call.
+        answer = NO_DATA_ANSWER + " " + " ".join(r.summary.rstrip(".") + "." for r in results)
+        refusal = CopilotRefusal(kind=REFUSAL_NO_DATA, message=answer)
+    elif reads_ok:
         payload = json.dumps(model_data, ensure_ascii=False, default=str)
         if len(payload) > MAX_DATA_CHARS:
             payload = payload[:MAX_DATA_CHARS] + "…(đã cắt bớt)"
@@ -295,5 +335,5 @@ def handle_message(
         conversation_id=conv.id, mode=mode, answer=answer, tool_results=results, rejected_calls=rejected,
         pending_actions=pending, follow_up=follow_up, unverified_numbers=numbers,
         refs=conv.refs.used_in(answer + " " + " ".join(" ".join(r) for res in results for r in res.rows)),
-        model=model_name,
+        model=model_name, refusal=refusal,
     )

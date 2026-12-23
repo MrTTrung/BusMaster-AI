@@ -49,7 +49,11 @@ class Settings(BaseSettings):
     # When AI_API_KEY is empty the AI endpoints answer 503 instead of faking output.
     AI_PROVIDER: str = "gemini"
     AI_API_KEY: Optional[str] = None
-    AI_MODEL: str = "gemini-2.5-flash"
+    # TASK 26: the model the project runs and validated (TASK 25). One source:
+    # every call uses settings.AI_MODEL. gemini-2.5-flash is deprecated by Google
+    # (shutdown 2026-12-01, requests are routed to gemini-3.5-flash-lite).
+    # Changing the model is an owner decision; set AI_MODEL in .env, not here.
+    AI_MODEL: str = "gemini-3.5-flash-lite"
     AI_API_BASE_URL: str = "https://generativelanguage.googleapis.com/v1beta"
     # TASK 23: one provider call waits at most this long (a transient 500/503
     # is retried once, so a request can take about twice as long).
@@ -57,7 +61,7 @@ class Settings(BaseSettings):
 
     # AI token limits (TASK 23, cost control; technical settings, not business
     # rules). Output tokens cap the visible answer; the thinking budget caps the
-    # model's hidden reasoning (Gemini 2.5 thinkingConfig.thinkingBudget, billed
+    # model's hidden reasoning (Gemini thinkingConfig.thinkingBudget, billed
     # as output). A negative budget leaves the provider default (not capped).
     # The prompt limit is checked before any provider call.
     AI_MAX_OUTPUT_TOKENS: int = 2048

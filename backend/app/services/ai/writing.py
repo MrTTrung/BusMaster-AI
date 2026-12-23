@@ -20,7 +20,7 @@ import re
 
 from app.schemas.ai_copilot import WritingRequest, WritingResponse
 from app.services.ai.analytics_assistant import unverified_numbers
-from app.services.ai.documents.store import _EMAIL, _LONG_DIGITS, _PHONE
+from app.services.ai.documents.pii import _EMAIL, _LONG_DIGITS, _PHONE_VN as _PHONE
 from app.services.ai.guard import UNTRUSTED_INPUT_RULE, wrap_user_input
 from app.services.ai.llm import AIProviderError
 

@@ -144,8 +144,9 @@ def execute_incident(db: Session, user: User, args: dict, action_id: str) -> Act
         raise
     return ActionOutcome(
         message=f"Đã ghi nhận sự cố cho chuyến {args['trip_code']}.",
-        record=[["Mã sự cố", str(incident.id)[:8]], ["Chuyến", args["trip_code"]], ["Loại", INCIDENT_TYPE_LABEL.get(incident.incident_type, incident.incident_type)],
-                ["Nhóm", CATEGORY_LABEL.get(incident.category, incident.category)], ["Thời điểm", vn(incident.occurred_at)]],
+        record=[["Chuyến", args["trip_code"]], ["Loại", INCIDENT_TYPE_LABEL.get(incident.incident_type, incident.incident_type)],
+                ["Nhóm", CATEGORY_LABEL.get(incident.category, incident.category)], ["Thời điểm", vn(incident.occurred_at)],
+                ["Trạng thái", "Đã lưu vào hệ thống"]],
         link="/driver/trips" if (user.role or "").upper() == "DRIVER" else "/admin/operations",
         record_id=str(incident.id),
     )
@@ -253,8 +254,8 @@ def execute_maintenance(db: Session, user: User, args: dict, action_id: str) -> 
         raise
     return ActionOutcome(
         message=f"Đã tạo lịch bảo dưỡng cho xe {args['license_plate']}.",
-        record=[["Mã bảo dưỡng", str(record.id)[:8]], ["Xe", args["license_plate"]], ["Loại", record.maintenance_type],
-                ["Thời gian", f"{record.start_date:%d/%m/%Y} – {record.end_date:%d/%m/%Y}"]],
+        record=[["Xe", args["license_plate"]], ["Loại", record.maintenance_type],
+                ["Thời gian", f"{record.start_date:%d/%m/%Y} – {record.end_date:%d/%m/%Y}"], ["Trạng thái", "Đã lưu vào hệ thống"]],
         link="/admin/vehicles", record_id=str(record.id),
     )
 

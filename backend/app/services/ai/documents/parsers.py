@@ -558,21 +558,59 @@ def clean_png(data: bytes) -> tuple[bytes, int, int]:
 _SOF = {0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF}
 
 
+# Tables and parameters a decoder needs: DHT, DAC, DQT, DNL, DRI.
+_JPEG_DECODE_SEGMENTS = {0xC4, 0xCC, 0xDB, 0xDC, 0xDD}
+# A bare JFIF header (version 1.1, no density, no thumbnail).
+_JFIF_MINIMAL = b"\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00"
+
+
+def _scan_end(data: bytes, pos: int) -> int:
+    """Return the offset of the first real marker after entropy-coded data.
+
+    Inside a scan, 0xFF00 is a stuffed byte and 0xFFD0–D7 are restart markers;
+    any other 0xFF?? ends the scan.
+    """
+    n = len(data)
+    while pos < n - 1:
+        if data[pos] == 0xFF:
+            nxt = data[pos + 1]
+            if nxt == 0x00 or 0xD0 <= nxt <= 0xD7:
+                pos += 2
+                continue
+            if nxt == 0xFF:  # fill byte before a marker
+                pos += 1
+                continue
+            return pos
+        pos += 1
+    return n
+
+
 def clean_jpeg(data: bytes) -> tuple[bytes, int, int]:
-    """Drop APP1–APP15 (EXIF, XMP, GPS…) and comments; keep the image data."""
+    """Re-emit only the segments needed to decode the image.
+
+    Dropped everywhere in the file (also between progressive scans): APP1–APP13
+    and APP15 (EXIF, GPS, camera, timestamps, orientation, XMP, ICC, maker
+    notes), comments and any unknown segment. APP0 is replaced by a bare JFIF
+    header (no thumbnail); APP14 is kept only when it is the 12-byte Adobe colour
+    transform flag. Everything after EOI (phone trailers, motion-photo video) is
+    discarded. TASK 26: the old version copied the rest of the file after the
+    first SOS verbatim.
+    """
     pos = 2
     out = [b"\xff\xd8"]
     width = height = 0
-    while pos + 4 <= len(data):
+    jfif_written = False
+    while pos + 2 <= len(data):
         if data[pos] != 0xFF:
             raise _reject("Ảnh JPEG bị hỏng")
         marker = data[pos + 1]
         if marker == 0xFF:  # fill byte
             pos += 1
             continue
-        if marker == 0xD9:
-            out.append(b"\xff\xd9")
+        if marker == 0xD9:  # EOI: stop, ignore any trailer
             break
+        if pos + 4 > len(data):
+            raise _reject("Ảnh JPEG bị hỏng")
         (length,) = struct.unpack(">H", data[pos + 2:pos + 4])
         end = pos + 2 + length
         if length < 2 or end > len(data):
@@ -580,14 +618,26 @@ def clean_jpeg(data: bytes) -> tuple[bytes, int, int]:
         segment = data[pos:end]
         if marker in _SOF and length >= 7:
             height, width = struct.unpack(">HH", data[pos + 5:pos + 9])
-        if marker == 0xDA:  # start of scan: the rest is image data
-            out.append(data[pos:])
-            break
-        if not (0xE1 <= marker <= 0xEF or marker == 0xFE):
+        if marker == 0xDA:  # start of scan: header + entropy-coded data
+            scan_end = _scan_end(data, end)
+            out.append(data[pos:scan_end])
+            pos = scan_end
+            continue
+        if marker == 0xE0:
+            if not jfif_written and segment[4:9] == b"JFIF\x00":
+                out.append(_JFIF_MINIMAL)
+                jfif_written = True
+        elif marker == 0xEE:
+            if length == 14 and segment[4:9] == b"Adobe":
+                out.append(segment)
+        elif marker in _SOF or marker in _JPEG_DECODE_SEGMENTS:
             out.append(segment)
+        # everything else (APP1–APP13, APP15, COM, unknown) is dropped
         pos = end
     if not width or not height:
         raise _reject("Ảnh JPEG bị hỏng hoặc thiếu kích thước")
+    # A truncated file (no EOI) still gets a well-formed end marker.
+    out.append(b"\xff\xd9")
     return b"".join(out), width, height
 
 

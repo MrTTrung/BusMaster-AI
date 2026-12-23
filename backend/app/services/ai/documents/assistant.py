@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import re
 import unicodedata
+from collections import Counter
 from typing import Optional
 
 from fastapi import HTTPException, status as http_status
@@ -24,7 +25,8 @@ from app.core.config import settings
 from app.schemas.ai_copilot import DocumentAnswer, DocumentCitation, DocumentQuestion, DocumentSearchHit
 from app.services.ai.analytics_assistant import unverified_numbers
 from app.services.ai.documents.parsers import Chunk
-from app.services.ai.documents.store import StoredDocument, mask_personal_data
+from app.services.ai.documents.pii import redact, review
+from app.services.ai.documents.store import StoredDocument
 from app.services.ai.guard import UNTRUSTED_INPUT_RULE, wrap_user_input
 from app.services.ai.llm import AIProviderError, MediaPart
 
@@ -137,7 +139,8 @@ SYSTEM = (
     "- Nếu tài liệu không có thông tin: insufficient_information=true, nói rõ, liệt kê thứ còn thiếu trong missing.\n"
     "- Không tự tính toán số mới ngoài thống kê cột đã cho. Không tự định nghĩa doanh thu, lợi nhuận hay công thức giá "
     "của AI Smart Bus; chỉ thuật lại điều tài liệu ghi.\n"
-    "- Thông tin cá nhân đã được che ([email], [số điện thoại], [dãy số]); không cố đoán lại.\n"
+    "- Thông tin cá nhân đã được che ([email], [số điện thoại], [dãy số], [họ tên], [địa chỉ]); không cố đoán lại, "
+    "không suy ra danh tính.\n"
     "- Chỉ một phần tài liệu được gửi khi tài liệu dài; nếu cần, nói rõ kết luận chỉ dựa trên phần đã đọc.\n"
     + UNTRUSTED_INPUT_RULE
 )
@@ -177,24 +180,52 @@ def answer_document_question(llm, docs: list[StoredDocument], req: DocumentQuest
 
     budget = max(1000, settings.AI_DOC_CONTEXT_CHARS) // max(1, len(docs))
     sent: dict[str, tuple[StoredDocument, Chunk, str]] = {}
-    meta, blocks, masked_total, total_chunks = [], [], 0, 0
+    meta, blocks, total_chunks = [], [], 0
+    masked: Counter = Counter()
+    flagged: list[str] = []
+
+    def clean(value: str) -> str:
+        result = redact(value)
+        masked.update(result.counts)
+        for phrase in review(result.text):
+            if phrase not in flagged:
+                flagged.append(phrase)
+        return result.text
+
     for index, stored in enumerate(docs, start=1):
         code = f"D{index}"
         chosen = select_chunks(stored.doc.chunks, req.question, req.task, budget)
         total_chunks += len(stored.doc.chunks)
-        name, n = mask_personal_data(stored.doc.name)
-        masked_total += n
         meta.append({
-            "ma": code, "ten": name, "loai": stored.doc.kind, "so_trang": stored.doc.pages, "so_dong": stored.doc.rows,
-            "sheet": stored.doc.sheets or None, "thong_ke_cot": _stats_payload(stored) or None,
+            "ma": code, "ten": clean(re.sub(r"[-_]+", " ", stored.doc.name)), "loai": stored.doc.kind, "so_trang": stored.doc.pages,
+            "so_dong": stored.doc.rows, "sheet": [clean(s) for s in stored.doc.sheets] or None,
+            "thong_ke_cot": [{**st, "sheet": clean(st["sheet"]) if st["sheet"] else None, "cot": clean(st["cot"])}
+                             for st in _stats_payload(stored)] or None,
             "pham_vi": f"Đã gửi {len(chosen)}/{len(stored.doc.chunks)} đoạn" if stored.doc.kind != "image" else "Ảnh đính kèm",
         })
         for chunk in chosen:
-            text, n = mask_personal_data(chunk.text)
-            masked_total += n
+            text = clean(chunk.text)
             source_id = f"{code}:{chunk.id}"
             sent[source_id] = (stored, chunk, text)
             blocks.append(f"[{source_id}] ({chunk.label})\n{text}")
+
+    # TASK 26 (ISSUE-03): nothing that may still identify a person leaves the
+    # server unless the user has seen it. The phrases go back only to the
+    # document's owner and are never logged.
+    if images:
+        flagged.insert(0, "Ảnh: máy chủ không đọc được chữ, khuôn mặt hay biển số trong ảnh nên không che được")
+    if flagged and not req.allow_unmasked_personal_data:
+        raise HTTPException(
+            status_code=http_status.HTTP_409_CONFLICT,
+            detail={
+                "code": "pii_review_required",
+                "message": "Phần sắp gửi cho AI có thể còn tên người hoặc địa chỉ chưa che được. "
+                           "Hãy xem danh sách và xác nhận nếu vẫn muốn gửi.",
+                "phrases": flagged[:20],
+                "more": max(0, len(flagged) - 20),
+            },
+        )
+    masked_total = sum(masked.values())
 
     prompt = (
         f"Nhiệm vụ: {TASK_GUIDE[req.task]}\n"
@@ -246,6 +277,8 @@ def answer_document_question(llm, docs: list[StoredDocument], req: DocumentQuest
         excerpts_sent=sent_count,
         total_excerpts=total_chunks,
         masked_items=masked_total,
+        masked_by_kind={k: v for k, v in masked.items() if v},
+        unmasked_phrases_confirmed=len(flagged),
         coverage_note=coverage,
         model=result.model,
     )

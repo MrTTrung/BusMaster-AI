@@ -208,13 +208,73 @@ def test_images_lose_metadata_before_storage(env):
     assert (png["width"], png["height"]) == (2, 2) and png["kind"] == "image"
     jpg = upload(staff, "anh.jpg", make_jpeg(), "image/jpeg").json()
     assert (jpg["width"], jpg["height"]) == (640, 480)
+    # TASK 26: the server cannot read text or faces in an image, so a second,
+    # explicit confirmation is needed before the image leaves the server.
     r = client.post(f"{BASE}/ask", json={"document_ids": [png["id"]], "question": "Ảnh có gì?", "consent": True}, headers=_h(staff))
+    assert r.status_code == 409 and r.json()["detail"]["code"] == "pii_review_required" and fake.media == []
+    r = client.post(f"{BASE}/ask", json={"document_ids": [png["id"]], "question": "Ảnh có gì?", "consent": True,
+                                         "allow_unmasked_personal_data": True}, headers=_h(staff))
     assert r.status_code == 200, r.text
     sent = fake.media[0][0]
     assert sent.mime_type == "image/png" and b"tEXt" not in sent.data and b"eXIf" not in sent.data and b"0912345678" not in sent.data
-    client.post(f"{BASE}/ask", json={"document_ids": [jpg["id"]], "question": "Ảnh có gì?", "consent": True}, headers=_h(staff))
+    client.post(f"{BASE}/ask", json={"document_ids": [jpg["id"]], "question": "Ảnh có gì?", "consent": True,
+                                      "allow_unmasked_personal_data": True}, headers=_h(staff))
     jpeg_sent = fake.media[1][0].data
     assert b"GPSLatitude" not in jpeg_sent and b"secret!" not in jpeg_sent and jpeg_sent.endswith(b"\xff\xd9")
+
+
+def _seg(marker, payload):
+    return b"\xff" + bytes([marker]) + struct.pack(">H", len(payload) + 2) + payload
+
+
+def test_phone_jpeg_metadata_between_scans_and_after_eoi_never_reaches_the_provider(env):
+    """TASK 26 ISSUE-10: EXIF/GPS/camera/time/orientation anywhere in the file,
+    a JFIF thumbnail, APP segments between progressive scans and phone trailers
+    after EOI (Samsung SEFT, motion-photo video) are all removed from the bytes
+    sent to the AI provider. The old cleaner copied everything after the first SOS."""
+    staff = env["user"]("STAFF")
+    fake = _use(DocFake())
+    tiff = (b"Exif\x00\x00II*\x00\x08\x00\x00\x00" + b"Make=PhoneCam Model=SM-SECRET DateTimeOriginal=2026:12:20 "
+            b"Orientation=6 GPSLatitude=21.0285 GPSLongitude=105.8542")
+    sof = b"\xff\xc2" + struct.pack(">HBHHB", 11, 8, 480, 640, 1) + b"\x01\x11\x00"  # progressive
+    scan = _seg(0xDA, b"\x01\x01\x00\x00\x3f\x00") + b"\x12\xff\x00\x34\xff\xd0\x56"  # stuffed byte + RST
+    jpeg = (b"\xff\xd8" + _seg(0xE0, b"JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x02\x02" + b"\x99" * 12)  # 2x2 thumbnail
+            + _seg(0xE1, tiff) + _seg(0xE2, b"ICC_PROFILE\x00owner-profile") + _seg(0xDB, b"\x00" + b"\x01" * 64)
+            + sof + _seg(0xC4, b"\x00" + b"\x00" * 16) + scan
+            + _seg(0xE1, b"http://ns.adobe.com/xap/1.0/\x00<x:xmpmeta>GPSLatitude SM-SECRET</x:xmpmeta>")  # between scans
+            + _seg(0xFE, b"owner: Nguyen Van A") + scan + b"\xff\xd9"
+            + b"SEFH\x00Samsung_Capture_Info GPS=21.0285 ftypmp42 MotionPhoto_Data")
+    info = upload(staff, "dien-thoai.jpg", jpeg, "image/jpeg").json()
+    assert (info["width"], info["height"]) == (640, 480)
+    r = client.post(f"{BASE}/ask", json={"document_ids": [info["id"]], "question": "Ảnh có gì?", "consent": True,
+                                         "allow_unmasked_personal_data": True}, headers=_h(staff))
+    assert r.status_code == 200, r.text
+    sent = fake.media[0][0].data
+    for leak in (b"Exif", b"PhoneCam", b"SM-SECRET", b"2026:12:20", b"Orientation", b"GPS", b"xmpmeta", b"ICC_PROFILE",
+                 b"Nguyen", b"SEFH", b"Samsung", b"MotionPhoto", b"\x99" * 12):
+        assert leak not in sent, leak
+    assert sent.endswith(b"\xff\xd9") and sent.count(b"\xff\xd9") == 1
+    assert sent.count(b"\xff\xda") == 2 and b"\x12\xff\x00\x34\xff\xd0\x56" in sent  # both scans kept intact
+    assert b"\xff\xdb" in sent and b"\xff\xc4" in sent and b"\xff\xc2" in sent  # decode tables kept
+    assert sent.startswith(b"\xff\xd8\xff\xe0\x00\x10JFIF\x00")  # bare JFIF header, no thumbnail
+
+
+def test_png_text_time_profile_chunks_and_trailing_bytes_are_removed(env):
+    staff = env["user"]("STAFF")
+    fake = _use(DocFake())
+    raw = b"".join(b"\x00" + b"\x10\x20\x30" * 2 for _ in range(2))
+    png = (b"\x89PNG\r\n\x1a\n" + _png_chunk(b"IHDR", struct.pack(">IIBBBBB", 2, 2, 8, 2, 0, 0, 0))
+           + _png_chunk(b"eXIf", b"MM\x00*GPSLatitude Model=SM-SECRET") + _png_chunk(b"iTXt", b"XML:com.adobe.xmp\x00\x00\x00\x00\x00<x:xmpmeta/>")
+           + _png_chunk(b"zTXt", b"Comment\x00\x00" + zlib.compress(b"owner Nguyen Van A")) + _png_chunk(b"tIME", b"\x07\xea\x0c\x14\x08\x1e\x00")
+           + _png_chunk(b"iCCP", b"prof\x00\x00" + zlib.compress(b"icc")) + _png_chunk(b"IDAT", zlib.compress(raw))
+           + _png_chunk(b"IEND", b"") + b"TRAILER GPS=21.02")
+    info = upload(staff, "anh.png", png, "image/png").json()
+    client.post(f"{BASE}/ask", json={"document_ids": [info["id"]], "question": "Ảnh có gì?", "consent": True,
+                                     "allow_unmasked_personal_data": True}, headers=_h(staff))
+    sent = fake.media[0][0].data
+    for leak in (b"eXIf", b"iTXt", b"zTXt", b"tIME", b"iCCP", b"SM-SECRET", b"TRAILER", b"GPS"):
+        assert leak not in sent, leak
+    assert sent.endswith(_png_chunk(b"IEND", b""))
 
 
 # --- rejections ------------------------------------------------------------------

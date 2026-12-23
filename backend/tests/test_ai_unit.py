@@ -320,3 +320,19 @@ def test_no_recommendation_without_candidates():
     result = _availability()
     result.drivers = []
     assert assistant._ai_recommendation(FakeLLM({}), assistant.AIExtractedBooking(), result) is None
+
+
+
+def test_request_has_no_sampling_parameters():
+    """TASK 26: temperature/topP/topK are not sent (ignored by current Gemini models,
+    may be rejected later); the model in the URL is the configured one only."""
+    seen = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["url"] = str(request.url)
+        seen["body"] = json.loads(request.content)
+        return _gemini_ok({"a": "ok"})
+
+    _client(handler).generate_json("sys", "prompt", SCHEMA)
+    assert not {"temperature", "topP", "topK"} & set(seen["body"]["generationConfig"])
+    assert seen["url"].endswith("/models/gemini-test:generateContent")

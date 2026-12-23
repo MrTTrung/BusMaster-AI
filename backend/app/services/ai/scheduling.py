@@ -119,12 +119,15 @@ def scheduling_report(db: Session, horizon_days: int = 7, now: Optional[datetime
         target = trips.get(_later(c))
         if target is None:
             continue
-        other_id = str(c.trip_id) if str(target.id) == str(c.other_trip_id) else str(c.other_trip_id)
+        # TASK 26 (ISSUE-05): describe the other trip by its departure time,
+        # never by (a slice of) its internal id.
+        other_departure = c.departure_time if str(target.id) == str(c.other_trip_id) else c.other_departure_time
+        other = f"chuyến xe liên quan khởi hành {other_departure.astimezone(VN_TZ):%d/%m/%Y %H:%M}"
         reasons = []
         if "vehicle" in c.shared:
-            reasons.append(f"Trùng xe {c.license_plate} với chuyến {other_id[:8]}")
+            reasons.append(f"Trùng xe {c.license_plate} với {other}")
         if "driver" in c.shared:
-            reasons.append(f"Trùng tài xế {c.driver_name or ''} với chuyến {other_id[:8]}".replace("  ", " "))
+            reasons.append(f"Trùng tài xế {c.driver_name or ''} với {other}".replace("  ", " "))
         items.append(SchedulingConflictItem(kind="conflict", conflict=c, reasons=reasons, resolution=_resolution(db, target, c.shared)))
         handled.add(str(target.id))
 

@@ -117,8 +117,9 @@ class GeminiClient:
         maxOutputTokens is the visible-answer cap plus the thinking budget, so a
         model that thinks up to its budget still has room for the JSON.
         """
+        # No temperature (TASK 26): current Gemini models ignore it and Google
+        # asks clients to remove it, as later models may reject it with HTTP 400.
         config: dict[str, Any] = {
-            "temperature": 0.1,
             "responseMimeType": "application/json",
             "responseSchema": schema,
         }

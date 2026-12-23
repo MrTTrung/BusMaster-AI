@@ -70,6 +70,8 @@ export interface DocumentInfo {
   warnings: string[];
   stats: DocumentColumnStat[];
   personal_data_found: number;
+  /** TASK 26: items masked per kind (email, phone, id_number, name, address). */
+  personal_data_kinds?: Record<string, number>;
   expires_at: string;
 }
 
@@ -95,6 +97,8 @@ export interface DocumentAnswer {
   excerpts_sent: number;
   total_excerpts: number;
   masked_items: number;
+  masked_by_kind?: Record<string, number>;
+  unmasked_phrases_confirmed?: number;
   coverage_note?: string | null;
   model?: string | null;
 }
@@ -175,7 +179,23 @@ export interface CopilotReply {
   unverified_numbers: string[];
   refs: Record<string, string>;
   model?: string | null;
+  /** TASK 26: why the copilot could not answer, worded by the backend. System errors are HTTP errors instead. */
+  refusal?: CopilotRefusal | null;
 }
+
+export type CopilotRefusalKind = 'permission' | 'not_approved' | 'no_data';
+
+export interface CopilotRefusal {
+  kind: CopilotRefusalKind;
+  code?: string | null;
+  message: string;
+}
+
+export const REFUSAL_LABEL: Record<CopilotRefusalKind, string> = {
+  permission: 'Không có quyền',
+  not_approved: 'Chưa được duyệt nghiệp vụ',
+  no_data: 'Không có dữ liệu',
+};
 
 export interface ActionResult {
   id: string;
@@ -234,11 +254,26 @@ export const copilotApi = {
   deleteDocument: (id: string) => apiClient.request<void>(`${BASE}/documents/${enc(id)}`, { method: 'DELETE' }),
   searchDocument: (id: string, q: string) =>
     apiClient.get<{ document_id: string; query: string; hits: DocumentSearchHit[] }>(`${BASE}/documents/${enc(id)}/search?q=${enc(q)}`),
-  askDocuments: (body: { document_ids: string[]; question: string; task: DocumentTask; consent: boolean }, signal?: AbortSignal) =>
+  askDocuments: (
+    body: { document_ids: string[]; question: string; task: DocumentTask; consent: boolean; allow_unmasked_personal_data?: boolean },
+    signal?: AbortSignal,
+  ) =>
     apiClient.post<DocumentAnswer>(`${BASE}/documents/ask`, body, { signal }),
 
   write: (body: WritingRequest, signal?: AbortSignal) => apiClient.post<WritingResponse>(`${BASE}/writing`, body, { signal }),
 };
+
+/** TASK 26: 409 detail when excerpts may still hold names or addresses the rules could not mask. */
+export interface PiiReviewRequired {
+  code: 'pii_review_required';
+  message: string;
+  phrases: string[];
+  more: number;
+}
+
+export const isPiiReview = (details: unknown): details is PiiReviewRequired =>
+  !!details && typeof details === 'object' && (details as { code?: unknown }).code === 'pii_review_required'
+  && Array.isArray((details as { phrases?: unknown }).phrases);
 
 export const formatBytes = (n: number): string =>
   n >= 1024 * 1024 ? `${(n / (1024 * 1024)).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;

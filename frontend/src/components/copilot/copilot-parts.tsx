@@ -7,7 +7,7 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { getErrorMessage } from '@/lib/api-client';
+import { ApiError, getErrorMessage } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
 import { formatVnDateTime } from '@/services/ai';
 import { copilotApi, type ActionResult, type CopilotToolResult, type PendingAction, type WritingResponse } from '@/services/ai-copilot';
@@ -156,7 +156,15 @@ export const PendingActionCard: React.FC<{ action: PendingAction; onBusy: (busy:
       setState({ phase: 'done', result });
       setOpen(false);
     } catch (err: unknown) {
-      setState({ phase: 'failed', error: getErrorMessage(err, 'Không thực hiện được thao tác.') });
+      // TASK 26 (ISSUE-04): previews live in server memory; after a restart or
+      // expiry the server no longer has it (404/410) and nothing was written.
+      const gone = err instanceof ApiError && (err.status === 404 || err.status === 410);
+      setState({
+        phase: 'failed',
+        error: gone
+          ? 'Bản xem trước này không còn trên máy chủ (đã hết hạn hoặc máy chủ vừa khởi động lại). Chưa có dữ liệu nào được ghi. Vui lòng yêu cầu lại để tạo bản xem trước mới.'
+          : getErrorMessage(err, 'Không thực hiện được thao tác.'),
+      });
       setOpen(false);
     } finally {
       busyRef.current = false;

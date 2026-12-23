@@ -10,7 +10,6 @@ intended retention: no file is kept longer than needed.
 
 from __future__ import annotations
 
-import re
 import secrets
 import threading
 import time
@@ -21,28 +20,18 @@ from fastapi import HTTPException, status as http_status
 
 from app.core.config import settings
 from app.services.ai.documents.parsers import ParsedDocument
+from app.services.ai.documents.pii import redact
 from app.services.ai.guard import AIRequestLimiter
-
-_PHONE = re.compile(r"(?<![\w])(?:\+?84|0)(?:[\s.\-]?\d){8,10}(?![\w])")
-_EMAIL = re.compile(r"[\w.+\-]+@[\w\-]+(?:\.[\w\-]+)+")
-_LONG_DIGITS = re.compile(r"(?<!\d)\d{9,}(?!\d)")
 
 
 def mask_personal_data(text: str) -> tuple[str, int]:
-    """Mask e-mail addresses, phone numbers and long digit runs (ID cards,
-    bank accounts) before text is sent to the AI provider."""
-    count = 0
+    """Redact personal data before text is sent to the AI provider.
 
-    def sub(pattern: re.Pattern, label: str, value: str) -> str:
-        nonlocal count
-        value, n = pattern.subn(label, value)
-        count += n
-        return value
-
-    text = sub(_EMAIL, "[email]", text)
-    text = sub(_PHONE, "[số điện thoại]", text)
-    text = sub(_LONG_DIGITS, "[dãy số]", text)
-    return text, count
+    TASK 26: delegates to ``pii.redact`` (e-mail, phone, ID numbers, names,
+    addresses); kept for callers that only need the masked text and a count.
+    """
+    result = redact(text)
+    return result.text, result.total
 
 
 @dataclass
@@ -53,6 +42,7 @@ class StoredDocument:
     created_at: float
     expires_at: float
     personal_data_found: int
+    personal_data_kinds: dict[str, int]
 
 
 def owner_key(user) -> str:
@@ -70,7 +60,12 @@ class DocumentStore:
             self._docs.pop(key, None)
 
     def put(self, owner: str, doc: ParsedDocument) -> StoredDocument:
-        found = sum(mask_personal_data(c.text)[1] for c in doc.chunks)
+        kinds: dict[str, int] = {}
+        for chunk in doc.chunks:
+            for kind, n in redact(chunk.text).counts.items():
+                if n:
+                    kinds[kind] = kinds.get(kind, 0) + n
+        found = sum(kinds.values())
         with self._lock:
             now = self._clock()
             self._prune(now)
@@ -82,7 +77,7 @@ class DocumentStore:
                 )
             stored = StoredDocument(
                 id=secrets.token_urlsafe(12), owner=owner, doc=doc, created_at=now,
-                expires_at=now + max(60, settings.AI_DOC_TTL_SECONDS), personal_data_found=found,
+                expires_at=now + max(60, settings.AI_DOC_TTL_SECONDS), personal_data_found=found, personal_data_kinds=kinds,
             )
             self._docs[stored.id] = stored
             return stored

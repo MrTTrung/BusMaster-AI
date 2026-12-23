@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Mic, MicOff, Pause, Play, Square } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import { STT_LANGS, type SttLang, type SttState, type Transcriber } from '@/lib/voice/stt';
+import { STT_LANGS, STT_MESSAGES, type SttLang, type SttState, type Transcriber } from '@/lib/voice/stt';
 import { useSpeechInput } from '@/lib/voice/use-speech';
 import { copilotApi, type CopilotCapabilities } from '@/services/ai-copilot';
 
@@ -43,6 +43,28 @@ export const MicControl: React.FC<{
     localStorage.setItem(LANG_KEY, value);
   };
 
+  // TASK 26 (ISSUE-07): no recogniser in this browser (and server STT off) ->
+  // say so up front and keep the button inert. Nothing calls start(), so the
+  // microphone permission is never requested. Typing and read-aloud are unaffected.
+  if (!mic.supported) {
+    return (
+      <div className={cn('space-y-1.5', compact && 'text-xs')}>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="gap-1.5"
+          disabled
+          aria-label="Micro không khả dụng trên trình duyệt này"
+          aria-describedby="stt-unsupported"
+        >
+          <MicOff className="h-4 w-4" aria-hidden />Nói
+        </Button>
+        <p id="stt-unsupported" className="text-xs text-muted-foreground">{STT_MESSAGES['not-supported']}</p>
+      </div>
+    );
+  }
+
   return (
     <div className={cn('space-y-1.5', compact && 'text-xs')}>
       <div className="flex flex-wrap items-center gap-2">
@@ -56,7 +78,7 @@ export const MicControl: React.FC<{
             disabled={mic.state === 'processing'}
             aria-label="Bật micro để nói"
           >
-            {mic.supported ? <Mic className="h-4 w-4" aria-hidden /> : <MicOff className="h-4 w-4" aria-hidden />}
+            <Mic className="h-4 w-4" aria-hidden />
             {mic.state === 'processing' ? 'Đang chép lời…' : 'Nói'}
           </Button>
         ) : (

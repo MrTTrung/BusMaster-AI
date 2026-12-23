@@ -73,6 +73,8 @@ class DocumentInfo(BaseModel):
     warnings: list[str] = []
     stats: list[DocumentColumnStat] = []
     personal_data_found: int
+    # TASK 26: items masked per kind (email, phone, id_number, name, address).
+    personal_data_kinds: dict[str, int] = {}
     expires_at: datetime
 
 
@@ -102,6 +104,12 @@ class DocumentQuestion(BaseModel):
     # The user must agree, for every question, to send masked excerpts (or the
     # image) to the AI provider.
     consent: bool = False
+    # TASK 26 (ISSUE-03): rules cannot recognise every name or address. When the
+    # excerpts still contain phrases that may be personal data (or the document
+    # is an image the server cannot read), the request is refused with 409
+    # "pii_review_required" and the phrases; it is sent only if the user has
+    # looked at them and sets this flag.
+    allow_unmasked_personal_data: bool = False
 
     @field_validator("question")
     @classmethod
@@ -132,6 +140,9 @@ class DocumentAnswer(BaseModel):
     excerpts_sent: int
     total_excerpts: int
     masked_items: int
+    masked_by_kind: dict[str, int] = {}
+    # Phrases the user confirmed to send unmasked (empty when nothing was flagged).
+    unmasked_phrases_confirmed: int = 0
     coverage_note: Optional[str] = None
     model: Optional[str] = None
 
@@ -226,6 +237,28 @@ class PendingActionOut(BaseModel):
     status: str
 
 
+class CopilotRefusal(BaseModel):
+    """Why the copilot could not answer, worded by the backend (TASK 26, ISSUE-09).
+
+    kind: permission | not_approved | no_data. A system error is an HTTP 5xx, not a reply.
+    """
+
+    kind: str
+    code: Optional[str] = None  # business decision code for not_approved, e.g. P-01
+    message: str
+
+
+class BusinessDecisionOut(BaseModel):
+    code: str
+    title: str
+    status: str
+    effect: str
+
+
+class BusinessDecisionListResponse(BaseModel):
+    items: list[BusinessDecisionOut]
+
+
 class CopilotReply(BaseModel):
     conversation_id: str
     mode: str
@@ -237,6 +270,7 @@ class CopilotReply(BaseModel):
     unverified_numbers: list[str] = []
     refs: dict[str, str] = {}
     model: Optional[str] = None
+    refusal: Optional[CopilotRefusal] = None
 
 
 class ToolInfo(BaseModel):

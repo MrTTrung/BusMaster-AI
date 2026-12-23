@@ -448,12 +448,16 @@ def test_list_incidents_filters_and_pagination(factory):
     driver = factory["make_driver"]()
     trip = factory["make_trip"](booking, vehicle_one, driver)
     now = datetime.now(timezone.utc)
+    # TASK 26 (ISSUE-06): every query below is narrowed with search=<run> so it
+    # only counts the three incidents this test creates, whatever else the
+    # shared test database holds (other tests, E2E runs).
+    run = _token()
 
     first = _create(
         headers,
         incident_type="VEHICLE",
         category="BREAKDOWN",
-        description=f"Pytest Incident engine failure {_token()}",
+        description=f"Pytest Incident engine failure {run}",
         occurred_at=(now - timedelta(hours=3)).isoformat(),
         vehicle_id=str(vehicle_one.id),
         driver_id=str(driver.id),
@@ -463,7 +467,7 @@ def test_list_incidents_filters_and_pagination(factory):
         headers,
         incident_type="DRIVER",
         category="CUSTOMER_LATE",
-        description=f"Pytest Incident late arrival {_token()}",
+        description=f"Pytest Incident late arrival {run}",
         occurred_at=(now - timedelta(hours=2)).isoformat(),
         vehicle_id=str(vehicle_two.id),
     )
@@ -471,51 +475,51 @@ def test_list_incidents_filters_and_pagination(factory):
         headers,
         incident_type="ROUTE",
         category="SEVERE_TRAFFIC",
-        description=f"Pytest Incident traffic jam {_token()}",
+        description=f"Pytest Incident traffic jam {run}",
         occurred_at=(now - timedelta(hours=1)).isoformat(),
     )
 
     by_type = client.get(
-        BASE, params={"incident_type": "vehicle"}, headers=headers
+        BASE, params={"incident_type": "vehicle", "search": run}, headers=headers
     )
     assert by_type.status_code == 200, by_type.text
     assert by_type.json()["total"] == 1
     assert by_type.json()["items"][0]["id"] == first["id"]
 
     by_category = client.get(
-        BASE, params={"category": "BREAKDOWN"}, headers=headers
+        BASE, params={"category": "BREAKDOWN", "search": run}, headers=headers
     )
     assert by_category.status_code == 200, by_category.text
     assert by_category.json()["total"] == 1
 
     by_vehicle = client.get(
-        BASE, params={"vehicle_id": str(vehicle_one.id)}, headers=headers
+        BASE, params={"vehicle_id": str(vehicle_one.id), "search": run}, headers=headers
     )
     assert by_vehicle.status_code == 200, by_vehicle.text
     assert by_vehicle.json()["total"] == 1
     assert by_vehicle.json()["items"][0]["id"] == first["id"]
 
     by_driver = client.get(
-        BASE, params={"driver_id": str(driver.id)}, headers=headers
+        BASE, params={"driver_id": str(driver.id), "search": run}, headers=headers
     )
     assert by_driver.status_code == 200, by_driver.text
     assert by_driver.json()["total"] == 1
 
     by_trip = client.get(
-        BASE, params={"trip_id": str(trip.id)}, headers=headers
+        BASE, params={"trip_id": str(trip.id), "search": run}, headers=headers
     )
     assert by_trip.status_code == 200, by_trip.text
     assert by_trip.json()["total"] == 1
 
     by_search = client.get(
-        BASE, params={"search": "traffic jam"}, headers=headers
+        BASE, params={"search": f"traffic jam {run}"}, headers=headers
     )
     assert by_search.status_code == 200, by_search.text
     assert by_search.json()["total"] == 1
     assert by_search.json()["items"][0]["id"] == third["id"]
 
     page = client.get(
-        BASE, params={"skip": 1, "limit": 1}, headers=headers
+        BASE, params={"skip": 1, "limit": 1, "search": run}, headers=headers
     )
     assert page.status_code == 200, page.text
     assert page.json()["total"] == 3

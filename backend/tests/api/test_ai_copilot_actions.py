@@ -82,6 +82,9 @@ def test_write_tool_only_prepares_and_confirmation_writes_once_with_audit(world)
     assert done.status_code == 200, done.text
     body = done.json()
     assert body["status"] == "DONE" and body["already_executed"] is False and dict(body["record"])["Nhóm"] == "Hỏng xe"
+    # TASK 26 ISSUE-05: no slice of an internal id in what the user sees or hears.
+    incident_id = str(db.query(Incident).filter(Incident.trip_id == trip.id).one().id)
+    assert incident_id[:8] not in json.dumps(body)
     assert _incidents(db, trip.id) == 1
 
     again = client.post(f"{ACT}/{action['id']}/confirm", json={"confirm": True}, headers=headers).json()
