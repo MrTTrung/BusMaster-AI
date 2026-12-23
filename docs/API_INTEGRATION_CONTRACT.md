@@ -985,3 +985,7 @@ Frontend: `/register`, `/profile` (all signed-in roles; editing for CUSTOMER), `
 | `POST /ai/operations/ask` | ADMIN, STAFF | yes, rate-limited | no | `{question (3–500), horizon_days?}` → `OperationsAnswer`: `answer`, `answerable`, `facts[]` (cited metrics with backend values), `insights[]`, `suggestions[]` (`{text, reason}`; no reason → dropped), `insufficient_data[]`, `unverified_numbers[]`, `snapshot`, `model`, `requires_human_action: true` |
 
 The provider receives driver and trip aliases (`TX-01`, `CH-01`), never driver names, phone numbers, licence numbers, customer data or incident descriptions; the backend maps aliases back in the answer. Flags are "cần kiểm tra" warnings only (D-08, Q6, D-10 open).
+
+### 12.3 Analytics comparison (Phase 3)
+
+`POST /ai/booking-analytics/ask` adds `previous_period`: `{date_from, date_to, basis, total_bookings, passengers_total, by_status[], total_change, total_percent_change}` for the period of the same length and basis that ends the day before the current one. Counts use the same fixed queries; `total_percent_change` is `null` when the previous count is 0. The model also receives `prev:*` and `change:*` metrics. Revenue, profit and pricing questions are answered `answerable: false` while P-01 and P-02 are pending; "Tổng giá chốt" keeps its own label.

@@ -119,6 +119,24 @@ class CitedMetric(BaseModel):
     value: str
 
 
+class PeriodComparison(BaseModel):
+    """The previous period of the same length and basis (TASK 23 Phase 3).
+
+    Counts come from the same fixed queries as the current period. A change
+    is plain arithmetic on those counts; percent_change is null when the
+    previous count is 0 (no ratio is invented).
+    """
+
+    date_from: date
+    date_to: date
+    basis: DateBasis
+    total_bookings: int
+    passengers_total: int
+    by_status: list[CountItem]
+    total_change: int
+    total_percent_change: Optional[Decimal] = None
+
+
 class BookingAnalyticsAnswer(BaseModel):
     question: str
     answer: str
@@ -128,4 +146,6 @@ class BookingAnalyticsAnswer(BaseModel):
     unverified_numbers: list[str]
     follow_up_questions: list[str]
     analytics: BookingAnalyticsResponse
+    # TASK 23: what the comparison metrics were computed from.
+    previous_period: Optional[PeriodComparison] = None
     model: str

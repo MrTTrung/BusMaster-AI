@@ -15,22 +15,24 @@ from __future__ import annotations
 
 import json
 import re
-from datetime import datetime
-from decimal import Decimal
+from datetime import datetime, timedelta
+from decimal import Decimal, ROUND_HALF_UP
 from typing import Any
 
 from sqlalchemy.orm import Session
 
 from app.schemas.booking_analytics import (
+    AnalyticsPeriod,
     BookingAnalyticsAnswer,
     BookingAnalyticsQuestion,
     BookingAnalyticsResponse,
     CitedMetric,
+    PeriodComparison,
 )
 from app.services.ai.availability import VN_TZ
 from app.services.ai.guard import UNTRUSTED_INPUT_RULE, wrap_user_input
 from app.services.ai.llm import LLMClient
-from app.services.booking_analytics import booking_analytics
+from app.services.booking_analytics import booking_analytics, resolve_period
 
 SYSTEM = """Bạn là trợ lý phân tích dữ liệu đặt xe cho nhân viên điều hành một công ty xe khách tại Việt Nam.
 Bạn chỉ được dùng các số liệu trong JSON "metrics" (key -> {label, value}) do hệ thống cung cấp.
@@ -46,6 +48,8 @@ Quy tắc bắt buộc:
 - Tiền tệ là VND. Viết số tiền đúng như value (có thể thêm dấu chấm phân cách hàng nghìn).
 - Trả lời bằng tiếng Việt, ngắn gọn (tối đa 6 câu). cited_metric_keys: các key trong metrics bạn đã dùng.
 - follow_up_questions: tối đa 3 câu hỏi tiếp theo hữu ích, trả lời được bằng các metrics này.
+- Các key bắt đầu bằng "prev:" là kỳ trước cùng độ dài; "change:" là chênh lệch đã được hệ thống tính sẵn. Khi so sánh,
+  dùng đúng các giá trị đó, nêu rõ hai kỳ, và không gọi một thay đổi là "bất thường" nếu không có cờ (flag:) tương ứng.
 """ + UNTRUSTED_INPUT_RULE
 
 SCHEMA: dict[str, Any] = {
@@ -139,10 +143,46 @@ def unverified_numbers(answer: str, metrics: dict[str, tuple[str, str]], extra: 
     return found
 
 
+def previous_period(db: Session, request: AnalyticsPeriod, today) -> PeriodComparison:
+    """Same length and basis, ending the day before the current period starts."""
+    start, end = resolve_period(request, today)
+    days = (end - start).days + 1
+    prev_to = start - timedelta(days=1)
+    prev_from = prev_to - timedelta(days=days - 1)
+    prev = booking_analytics(db, AnalyticsPeriod(date_from=prev_from, date_to=prev_to, basis=request.basis))
+    return PeriodComparison(
+        date_from=prev.date_from, date_to=prev.date_to, basis=prev.basis,
+        total_bookings=prev.total_bookings, passengers_total=prev.passengers_total, by_status=prev.by_status,
+        total_change=0, total_percent_change=None,
+    )
+
+
+def comparison_metrics(current: BookingAnalyticsResponse, prev: PeriodComparison) -> dict[str, tuple[str, str]]:
+    period = f"{prev.date_from:%d/%m/%Y}–{prev.date_to:%d/%m/%Y}"
+    m: dict[str, tuple[str, str]] = {
+        "prev:period": ("Kỳ trước (cùng độ dài)", period),
+        "prev:total_bookings": (f"Tổng số đơn kỳ trước ({period})", _fmt(prev.total_bookings)),
+        "prev:passengers_total": (f"Tổng số khách kỳ trước ({period})", _fmt(prev.passengers_total)),
+        "change:total_bookings": ("Chênh lệch số đơn so với kỳ trước", _fmt(prev.total_change)),
+    }
+    if prev.total_percent_change is not None:
+        m["change:total_bookings_percent"] = ("Thay đổi số đơn so với kỳ trước (%)", _fmt(prev.total_percent_change))
+    for item in prev.by_status:
+        m[f"prev:status:{item.key}"] = (f"Số đơn trạng thái {item.label} kỳ trước", _fmt(item.count))
+    return m
+
+
 def answer_booking_question(db: Session, llm: LLMClient, request: BookingAnalyticsQuestion) -> BookingAnalyticsAnswer:
     analytics = booking_analytics(db, request)
     metrics = build_metrics(analytics)
     today = datetime.now(VN_TZ)
+    prev = previous_period(db, request, today.date())
+    prev.total_change = analytics.total_bookings - prev.total_bookings
+    if prev.total_bookings:
+        prev.total_percent_change = (
+            Decimal(prev.total_change) * 100 / Decimal(prev.total_bookings)
+        ).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
+    metrics.update(comparison_metrics(analytics, prev))
     payload = {
         "hom_nay": today.date().isoformat(),
         "metrics": {key: {"label": label, "value": value} for key, (label, value) in metrics.items()},
@@ -175,5 +215,6 @@ def answer_booking_question(db: Session, llm: LLMClient, request: BookingAnalyti
         unverified_numbers=unverified_numbers(answer, metrics, [today.date().isoformat(), request.question]),
         follow_up_questions=follow_ups,
         analytics=analytics,
+        previous_period=prev,
         model=result.model,
     )
