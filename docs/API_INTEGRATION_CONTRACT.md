@@ -1375,3 +1375,39 @@ Prefix `/api/v1/showcase`. No account needed; it serves the public company only 
 - `GET /drivers` → `[{id, display_name, bio, years_experience, languages, rating_avg, rating_count, published_at}]`;
 - `GET /drivers/{profile_id}` → the same fields plus `reviews[]`.
 - Unknown or unpublished → `404`.
+
+### 16.8 Blog (SM-F1, BR-25)
+
+Prefix `/api/v1/blog`. Migration `a7b9c1d3e5f7`: `blog_categories`, `blog_posts`, `blog_bookmarks` (RLS FORCE, composite tenant FKs).
+
+**Workflow.** `DRAFT` → `PENDING_REVIEW` → `PUBLISHED` or `REJECTED`. Only the published snapshot is public.
+- Authors (ADMIN, STAFF, DRIVER) create posts. Only the author edits or submits a post: anyone else gets `404`.
+- Submit needs a non-empty `body` (`422`).
+- Editing a `PUBLISHED` post sends it back to `PENDING_REVIEW`; the published snapshot stays public until the new version is approved. Editing a `REJECTED` post makes it `DRAFT`.
+- ADMIN/STAFF approve (content → published snapshot) or reject `{reason ≥ 5}` (an earlier snapshot stays public).
+- ADMIN only: take a published post down `{reason}`. The post becomes `REJECTED` and the snapshot is removed.
+- Every step is audited (`blog_post.*`, `blog_category.*`).
+- The blog is company-wide, not branch-scoped (SM-Q11).
+
+**Endpoints.**
+- Public (no account, public company only):
+  - `GET /public/categories` (active only);
+  - `GET /public/posts?category_id&q` → `[{id, title, excerpt, category, published_at}]`;
+  - `GET /public/posts/{id}` → the same fields plus `body`.
+  - No author identity.
+- Any signed-in user: `GET /bookmarks`, `PUT /bookmarks/{post_id}` (published posts only, idempotent, `204`), `DELETE /bookmarks/{post_id}` (`204`).
+- Authors:
+  - `GET /categories`;
+  - `GET /posts/mine`;
+  - `POST /posts` and `PUT /posts/{id}` `{title 3–160, excerpt? ≤ 300, body? ≤ 20000, category_id?}`;
+  - `GET /posts/{id}` (a DRIVER only their own);
+  - `POST /posts/{id}/submit`.
+- ADMIN/STAFF:
+  - `GET /posts?status`;
+  - `POST /posts/{id}/approve`, `POST /posts/{id}/reject`;
+  - `POST /categories` and `PUT /categories/{id}` `{name 2–80, is_active}`. Names are unique per company, case-insensitive (`409`). An inactive category cannot be used (`422`).
+- ADMIN: `POST /posts/{id}/take-down`.
+
+**Content.** Plain text: the client renders no HTML. Unknown fields such as an image URL → `422`, because storage is not approved (Q-04).
+
+**Response (author and staff view):** `{id, author_id, author_name, content, status, published, published_at, submitted_at, reviewed_at, review_note, has_unpublished_changes, updated_at}`.

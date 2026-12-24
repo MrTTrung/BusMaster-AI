@@ -129,6 +129,15 @@ class World:
                 o.execute(text("DELETE FROM reviews WHERE organization_id = :ob OR customer_id IN "
                                "(SELECT id FROM customers WHERE user_id IN (SELECT id FROM users WHERE email LIKE :d))"),
                           {"ob": self.org_b, "d": f"%@{DOMAIN}"})
+            if o.execute(text("SELECT to_regclass('public.blog_posts')")).scalar() is not None:
+                mine = "(SELECT id FROM users WHERE email LIKE :d)"
+                o.execute(text(f"DELETE FROM blog_bookmarks WHERE organization_id = :ob OR user_id IN {mine} "
+                               f"OR post_id IN (SELECT id FROM blog_posts WHERE author_id IN {mine})"),
+                          {"ob": self.org_b, "d": f"%@{DOMAIN}"})
+                o.execute(text(f"DELETE FROM blog_posts WHERE organization_id = :ob OR author_id IN {mine}"),
+                          {"ob": self.org_b, "d": f"%@{DOMAIN}"})
+                o.execute(text("DELETE FROM blog_categories WHERE organization_id = :ob OR name LIKE 'PYM%'"),
+                          {"ob": self.org_b})
             for table, parent_col, parent in BRANCH_SCOPED_CLEANUP:
                 if o.execute(text("SELECT to_regclass(:t)"), {"t": f"public.{table}"}).scalar() is None:
                     continue

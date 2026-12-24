@@ -4,6 +4,7 @@ from app.api.v1.endpoints import (
     ai,
     ai_copilot,
     audit_logs,
+    blog,
     auth,
     bookings,
     customers,
@@ -38,6 +39,7 @@ api_router.include_router(vehicle_documents.router, prefix="/vehicle-documents",
 api_router.include_router(profiles.router, prefix="/profiles", tags=["profiles"])
 api_router.include_router(reviews.router, prefix="/reviews", tags=["reviews"])
 api_router.include_router(showcase.router, prefix="/showcase", tags=["showcase"])
+api_router.include_router(blog.router, prefix="/blog", tags=["blog"])
 api_router.include_router(drivers.router, prefix="/drivers", tags=["drivers"])
 api_router.include_router(
     driver_applications.router, prefix="/driver-applications", tags=["driver-applications"]

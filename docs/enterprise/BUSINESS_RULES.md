@@ -32,10 +32,10 @@ Chỉ ghi các quy tắc **đã được duyệt** và quy tắc **đang có tro
 |---|---|---|
 | BR-20 | Charter và Shared Ride song song; không đổi hành vi, dữ liệu, API của Charter | Bảng và API Shared Ride tách riêng (`/mobility`); test Charter giữ nguyên |
 | BR-21 | ADMIN quản lý mọi chi nhánh; STAFF chỉ chi nhánh được phân công; DRIVER chỉ dữ liệu, xe, chuyến của mình; CUSTOMER chỉ dữ liệu và booking của mình | Đang triển khai (SM-A2) |
-| BR-22 | Shared Ride: chỉ đón/trả ở điểm dừng đã duyệt; không bán vượt số ghế; không trùng ghế | Đang triển khai (SM-B1, SM-B5) |
-| BR-23 | Hồ sơ tài xế/xe chỉ công khai khi ADMIN đã duyệt; thay đổi quan trọng phải duyệt lại; không công khai SĐT, giấy tờ, thông tin nhạy cảm | Chưa triển khai (SM-D2) |
-| BR-24 | Review chỉ sau chuyến hoàn thành; tách review xe và tài xế; không trùng, không giả | Chưa triển khai (SM-E2) |
-| BR-25 | Blog: chỉ bài đã duyệt mới công khai; DRIVER chỉ gửi duyệt | Chưa triển khai (SM-F1) |
+| BR-22 | Shared Ride: chỉ đón/trả ở điểm dừng đã duyệt; không bán vượt số ghế; không trùng ghế | Đã triển khai (SM-B1..B8, `tests/mobility/test_shared_ride.py`) |
+| BR-23 | Hồ sơ tài xế/xe chỉ công khai khi ADMIN đã duyệt; thay đổi quan trọng phải duyệt lại; không công khai SĐT, giấy tờ, thông tin nhạy cảm | Đã triển khai (SM-D2, SM-E1; `test_profiles.py`, `test_showcase.py`) |
+| BR-24 | Review chỉ sau chuyến hoàn thành; tách review xe và tài xế; không trùng, không giả | Đã triển khai (SM-E2, `tests/mobility/test_reviews.py`) |
+| BR-25 | Blog: chỉ bài đã duyệt mới công khai; DRIVER chỉ gửi duyệt | Đã triển khai (SM-F1, `tests/mobility/test_blog.py`) |
 | BR-26 | Không GPS giả; vị trí chỉ chia sẻ cho khách của chuyến, trong lúc chuyến chạy; có trạng thái dữ liệu cũ/mất tín hiệu | Chưa triển khai (SM-C1, SM-C2) |
 | BR-27 | Giấy tờ xe: cảnh báo 30/15/7/1 ngày và khi quá hạn, trong hệ thống | Chưa triển khai (SM-D1) |
 

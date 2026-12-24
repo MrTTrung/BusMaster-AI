@@ -29,6 +29,10 @@ const ReviewsPage = lazy(() => import('@/pages/admin/ReviewsPage').then(m => ({ 
 const ShowcasePage = lazy(() => import('@/pages/public/ShowcasePages').then(m => ({ default: m.ShowcasePage })));
 const ShowcaseVehiclePage = lazy(() => import('@/pages/public/ShowcasePages').then(m => ({ default: m.ShowcaseVehiclePage })));
 const ShowcaseDriverPage = lazy(() => import('@/pages/public/ShowcasePages').then(m => ({ default: m.ShowcaseDriverPage })));
+const BlogListPage = lazy(() => import('@/pages/public/BlogPages').then(m => ({ default: m.BlogListPage })));
+const BlogPostPage = lazy(() => import('@/pages/public/BlogPages').then(m => ({ default: m.BlogPostPage })));
+const BlogPage = lazy(() => import('@/pages/admin/BlogPage').then(m => ({ default: m.BlogPage })));
+const DriverBlogPage = lazy(() => import('@/pages/driver/DriverBlogPage').then(m => ({ default: m.DriverBlogPage })));
 const DriverRidesPage = lazy(() => import('@/pages/driver/DriverRidesPage').then(m => ({ default: m.DriverRidesPage })));
 const BookingAnalyticsPage = lazy(() => import('@/pages/admin/BookingAnalyticsPage').then(m => ({ default: m.BookingAnalyticsPage })));
 
@@ -83,6 +87,8 @@ export const router = createBrowserRouter([
       { path: 'fleet', element: page(<ShowcasePage />) },
       { path: 'fleet/vehicles/:id', element: page(<ShowcaseVehiclePage />) },
       { path: 'fleet/drivers/:id', element: page(<ShowcaseDriverPage />) },
+      { path: 'blog', element: page(<BlogListPage />) },
+      { path: 'blog/:id', element: page(<BlogPostPage />) },
       // Customer booking tracking (TASK 20): the backend scopes data to the caller.
       { path: 'my-bookings', element: <ProtectedRoute allowedRoles={['CUSTOMER']}>{page(<MyBookingsPage />)}</ProtectedRoute> },
       { path: 'my-bookings/:bookingId', element: <ProtectedRoute allowedRoles={['CUSTOMER']}>{page(<MyBookingsPage />)}</ProtectedRoute> },
@@ -109,6 +115,7 @@ export const router = createBrowserRouter([
       { path: 'vehicle-documents', element: page(<VehicleDocumentsPage />) },
       { path: 'profiles', element: page(<ProfilesPage />) },
       { path: 'reviews', element: page(<ReviewsPage />) },
+      { path: 'blog', element: page(<BlogPage />) },
       { path: 'drivers', element: page(<DriversPage />) },
       { path: 'bookings', element: page(<BookingsPage />) },
       { path: 'booking-analytics', element: page(<BookingAnalyticsPage />) },
@@ -148,6 +155,7 @@ export const router = createBrowserRouter([
       { path: 'trips', element: page(<DriverTripsPage />) },
       { path: 'rides', element: page(<DriverRidesPage />) },
       { path: 'my-profile', element: page(<DriverProfilePage />) },
+      { path: 'blog', element: page(<DriverBlogPage />) },
       { path: 'copilot', element: page(<CopilotPage />) },
     ],
   },

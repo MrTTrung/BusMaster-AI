@@ -239,6 +239,10 @@ export class ApiClient {
     });
   }
 
+  delete<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
+    return this.request<T>(path, { ...options, method: 'DELETE' });
+  }
+
   getApiHealth<T>(): Promise<T> {
     return this.get<T>('/api/v1/health');
   }

@@ -18,7 +18,7 @@ import {
   Sparkles,
   KeyRound,
   BarChart3,
-  IdCard, Activity, MessagesSquare, Building2, Waypoints, FileCheck2, BadgeCheck, Star } from 'lucide-react';
+  IdCard, Activity, MessagesSquare, Building2, Waypoints, FileCheck2, BadgeCheck, Star, Newspaper } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { SimpleTooltip } from '@/components/ui/tooltip';
 import { AdminTriggerFace, adminTriggerClass } from './account-trigger';
@@ -114,6 +114,7 @@ export const AdminLayout: React.FC = () => {
         { title: 'Giấy tờ xe', href: '/admin/vehicle-documents', icon: FileCheck2 },
         { title: 'Hồ sơ công khai', href: '/admin/profiles', icon: BadgeCheck },
         { title: 'Đánh giá', href: '/admin/reviews', icon: Star },
+        { title: 'Blog', href: '/admin/blog', icon: Newspaper },
         { title: 'Đội ngũ tài xế', href: '/admin/drivers', icon: UserCheck },
         { title: 'Khách hàng', href: '/admin/customers', icon: Users },
         { title: 'Công ty & chi nhánh', href: '/admin/organization', icon: Building2 },
