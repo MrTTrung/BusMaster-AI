@@ -144,6 +144,7 @@ cp .env.example .env
 chmod 600 .env
 python3 -c "import secrets; print(secrets.token_urlsafe(48))"   # dán vào SECRET_KEY
 python3 -c "import secrets; print(secrets.token_urlsafe(32))"   # dán vào POSTGRES_PASSWORD
+python3 -c "import secrets; print(secrets.token_urlsafe(32))"   # dán vào APP_DB_PASSWORD (giá trị khác)
 nano .env    # hoặc trình soạn thảo khác; điền các mục bên dưới
 python3 scripts/check_prod_env.py .env
 ```
@@ -153,7 +154,8 @@ python3 scripts/check_prod_env.py .env
 | `DOMAIN` | Tên miền thuần, ví dụ `bus.example.vn` |
 | `BACKEND_CORS_ORIGINS` | `["https://bus.example.vn"]` |
 | `TLS_CERT_DIR`, `ACME_WEBROOT` | `/srv/bus/certs`, `/srv/bus/acme` |
-| `SECRET_KEY`, `POSTGRES_PASSWORD` | Sinh bằng hai lệnh ở trên, **trên chính máy chủ** |
+| `SECRET_KEY`, `POSTGRES_PASSWORD`, `APP_DB_PASSWORD` | Sinh bằng các lệnh ở trên, **trên chính máy chủ**; mỗi biến một giá trị khác nhau |
+| `APP_DB_USER` | Role runtime của backend, mặc định `bus_app`; phải khác `POSTGRES_USER` (`DATABASE_ROLES_RLS.md`) |
 | `APP_VERSION` | Commit đang triển khai: `git rev-parse --short=12 HEAD`. **Không để trống**: để trống thì mọi bản build dùng chung nhãn `local` và không rollback được (mục 7.2) |
 | `AI_API_KEY` | Khoá Gemini, hoặc để trống để tắt AI |
 
@@ -233,14 +235,19 @@ dc logs --tail=50 db
 
 ### 3.7 Chạy migration (thủ công, có kiểm soát)
 
-Container **không bao giờ** tự chạy migration. Chạy bằng một container tạm từ chính image backend vừa build:
+Container **không bao giờ** tự chạy migration. Migration chạy bằng dịch vụ một lần `migrate`: cùng image backend, nhưng kết nối bằng **owner** (`POSTGRES_USER`). Backend đang chạy chỉ dùng role runtime `APP_DB_USER`, không có quyền DDL (`DATABASE_ROLES_RLS.md`).
 
 ```bash
-dc run --rm backend alembic heads          # revision đích, ví dụ c5e7a9d1f3b4 (head)
-dc run --rm backend alembic current        # database mới: chưa có revision nào
-dc run --rm backend alembic upgrade head
-dc run --rm backend alembic current        # phải trùng với "heads"
+dc run --rm migrate alembic heads          # revision đích, ví dụ f2b3c4d5e6a7 (head)
+dc run --rm migrate alembic current        # database mới: chưa có revision nào
+dc run --rm migrate alembic upgrade head
+dc run --rm migrate alembic current        # phải trùng với "heads"
+# Role runtime của backend (tạo mới hoặc cập nhật mật khẩu từ APP_DB_PASSWORD; không in mật khẩu):
+dc run --rm migrate python -m app.cli.db_roles ensure-runtime-login --name "$APP_DB_USER"
+dc run --rm migrate python -m app.cli.db_roles verify --name "$APP_DB_USER"     # phải thoát mã 0
 ```
+
+`$APP_DB_USER` là giá trị trong `.env` (ví dụ `bus_app`); gõ thẳng tên nếu shell chưa nạp `.env`. Ở production, backend từ chối khởi động nếu kết nối bằng role bỏ qua được RLS.
 
 Lần đầu database còn trống nên chưa cần sao lưu. **Từ lần cập nhật thứ hai trở đi, luôn sao lưu trước khi migration** (mục 5).
 
@@ -259,6 +266,7 @@ dc run --rm backend python -m app.cli.create_user \
 - Mật khẩu không bao giờ là tham số dòng lệnh, nên không nằm trong lịch sử shell.
 - Email đã tồn tại thì lệnh từ chối và không ghi gì.
 - Quên mật khẩu: `dc run --rm backend python -m app.cli.reset_password --email <email>`.
+- `create_user` và `reset_password` chạy bằng role runtime. Tạo thêm công ty cần owner: `dc run --rm migrate python -m app.cli.create_organization --code <mã> --name "<Tên>"`, sau đó `create_user ... --organization <mã>`.
 - Các tài khoản STAFF/DRIVER tạo sau bằng cùng lệnh với `--role STAFF` hoặc `--role DRIVER`. Khách hàng tự đăng ký trên trang web.
 
 Nếu console báo lỗi mã hoá ký tự khi in thông báo tiếng Việt, thêm `-e PYTHONIOENCODING=utf-8` sau `run`. Phase 3 đã gặp lỗi này trên console Windows cp1252: tài khoản **vẫn được tạo**, chỉ dòng thông báo cuối bị lỗi. Kiểm lại bằng cách đăng nhập trước khi chạy lại lệnh.
@@ -374,7 +382,7 @@ dc() { docker compose -f docker-compose.prod.yml --env-file .env "$@"; }
 OLD_COMMIT=$(git rev-parse HEAD)
 OLD_VERSION=$(grep '^APP_VERSION=' .env | cut -d= -f2)
 echo "$OLD_COMMIT $OLD_VERSION"                       # ghi vào nhật ký triển khai
-dc run --rm backend alembic current                    # revision hiện tại
+dc run --rm migrate alembic current                    # revision hiện tại
 
 git fetch origin
 NEW=<commit-mới-đã-được-duyệt>
@@ -419,8 +427,9 @@ Image cũ vẫn còn, dùng để rollback ứng dụng. Build xong mà chưa `u
 
 ```bash
 dc stop backend                       # dừng ghi; người dùng thấy lỗi API trong lúc này
-dc run --rm backend alembic upgrade head     # dùng image NEW_VERSION
-dc run --rm backend alembic current          # phải là head mới
+dc run --rm migrate alembic upgrade head     # dùng image NEW_VERSION, bằng owner
+dc run --rm migrate alembic current          # phải là head mới
+dc run --rm migrate python -m app.cli.db_roles verify --name "$APP_DB_USER"
 dc up -d                                     # tạo lại backend, frontend (và proxy nếu cấu hình đổi)
 ```
 
@@ -626,7 +635,14 @@ SQL
 
 `bus_verify_restore` so tập bảng và số dòng từng bảng với tệp `.rowcounts` lúc sao lưu, và so revision Alembic với tệp `.alembic`. Chỉ dùng database đã khôi phục khi hàm in `KHỚP` và không có `LỆCH`.
 
-Revision Alembic còn phải là revision mà phiên bản ứng dụng sẽ chạy cần tới (`dc run --rm backend alembic heads`).
+Revision Alembic còn phải là revision mà phiên bản ứng dụng sẽ chạy cần tới (`dc run --rm migrate alembic heads`).
+
+Khôi phục dùng `--no-privileges`, nên quyền của role runtime **không** được khôi phục. Trước khi cho backend dùng database đã khôi phục, cấp lại quyền trên đúng database đó (`DATABASE_ROLES_RLS.md` mục 6):
+
+```bash
+dc run --rm -e POSTGRES_DB="$TARGET" migrate python -m app.cli.db_roles apply-grants
+dc run --rm -e POSTGRES_DB="$TARGET" migrate python -m app.cli.db_roles verify --name "$APP_DB_USER"
+```
 
 Chép bản sao lưu ra ngoài máy chủ (ổ ngoài, kho lưu trữ có kiểm soát truy cập, có mã hoá) theo `DATABASE_BACKUP_RESTORE.md` mục 7. Một bản sao lưu nằm cùng máy với database không bảo vệ được khi máy hỏng.
 
@@ -775,7 +791,9 @@ smoke test mục 4: đạt | ghi chú: ...
 | `external volume "ai_smart_bus_pgdata" not found` | `docker volume ls` | Lần đầu: tạo theo 3.3. Nếu máy chủ **đã từng có dữ liệu** thì không tạo volume mới; tìm nguyên nhân volume biến mất |
 | Backend thoát ngay, log có `APP_ENV must be one of`, `SECRET_KEY`, `BACKEND_CORS_ORIGINS`, `database password` | `dc logs backend` (log không in giá trị bí mật) | Sửa `.env` theo thông báo, `dc up -d backend` |
 | Backend thoát, log `database unreachable after N attempts` | `dc ps db`, `dc logs db` | Database chưa lên hoặc sai mật khẩu. Nếu vừa đổi `POSTGRES_PASSWORD` trong `.env`: biến này không đổi mật khẩu của database đã có (`PRODUCTION_CONFIGURATION.md` mục 6) |
-| Backend thoát, log `audit trail could not be initialised` | `dc run --rm backend alembic current` | Thường là chưa chạy migration (thiếu bảng `audit_logs`). Chạy 3.7 hoặc 5.4. Backend production **không chạy khi không có audit**, theo thiết kế |
+| Backend thoát, log `audit trail could not be initialised` | `dc run --rm migrate alembic current` | Thường là chưa chạy migration (thiếu bảng `audit_logs`). Chạy 3.7 hoặc 5.4. Backend production **không chạy khi không có audit**, theo thiết kế |
+| Backend thoát, log `database role is not restricted by row-level security` | `dc run --rm migrate python -m app.cli.db_roles verify --name "$APP_DB_USER"` | Backend đang dùng owner/superuser, hoặc chưa chạy migration RLS. Kiểm `APP_DB_USER`/`APP_DB_PASSWORD` trong `.env`, chạy 3.7. Theo thiết kế (`DATABASE_ROLES_RLS.md`) |
+| Backend báo `permission denied for table ...` | `db_roles verify` | Sau khôi phục chưa cấp lại quyền: `db_roles apply-grants` (mục 6.5) |
 | Đang chạy thì mất kết nối database | `/api/v1/health` báo `database: error: ...`, backend `unhealthy` | `dc logs db`, kiểm dung lượng đĩa. Khi database lên lại, request mới tự kết nối lại; nếu không thì `dc restart backend` |
 | Thao tác nghiệp vụ báo lỗi 500 trong khi health vẫn OK | `dc logs backend` | Audit được ghi **cùng transaction** với thao tác: audit lỗi thì thao tác cũng không được lưu. Không có chế độ bỏ qua audit; xử lý nguyên nhân gốc (database, dung lượng) |
 | Proxy không khởi động, log `cannot load certificate` | `ls -l /srv/bus/certs` | Thiếu chứng chỉ hoặc sai quyền (`root:101`, `640`). Xem `HTTPS_TLS.md` |

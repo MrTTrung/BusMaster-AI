@@ -1123,6 +1123,7 @@ Nothing is written to disk.
 - Every business row belongs to one organization. A signed-in request sees and writes only its account's organization; the organization is taken from the account on the server and is **never** read from the request body, query or headers.
 - An id that belongs to another organization behaves exactly like an unknown id (`404`, or `422` where the endpoint validates references). Lists never include other organizations' rows.
 - Public sign-up (`POST /api/v1/auth/register`) creates the account in the organization configured by `PUBLIC_ORGANIZATION_CODE` (default `default`). Login is by e-mail, which stays unique across organizations; phone numbers also stay unique across organizations.
+- The database enforces the same rule with PostgreSQL Row-Level Security (migration `f2b3c4d5e6a7`). No endpoint, header or parameter changes. Registering with an e-mail or phone already used in any organization returns `409` with the usual message, and never names the other organization.
 - An account whose organization is inactive gets `403 {"detail": "Organization is inactive"}` on login and on every authenticated request.
 - `vehicles.license_plate` and `drivers.license_number` are unique **per organization** (`409` on a duplicate inside the same organization).
 - Organizations are created on the server only: `python -m app.cli.create_organization --code <code> --name <name>`, then `python -m app.cli.create_user --organization <code> ...`. There is no API to create or delete an organization, and no new role.

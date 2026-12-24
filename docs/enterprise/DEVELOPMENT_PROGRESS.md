@@ -82,6 +82,27 @@ Trạng thái lúc đó: dừng chờ quyết định Q-01, Q-02, Q-03 (đã đ�
 | Q-04 | Chỉ duyệt vitest + `@testing-library/react` (dev). Kèm 2 gói bắt buộc để chạy: `@testing-library/dom` (peer dependency), `jsdom` (môi trường). Job nền chưa duyệt |
 | Q-05, Q-06, Q-07 | Chưa trả lời. Chưa push |
 
+### Đã làm: Row-Level Security PostgreSQL (lớp thứ hai của Q-01), 2026-12-24
+
+| Phần | Nội dung |
+|---|---|
+| Database | Migration `f2b3c4d5e6a7`: `ENABLE` + `FORCE ROW LEVEL SECURITY` và policy `tenant_isolation` trên 16 bảng nghiệp vụ và `organizations`; hàm `app_current_org()` báo lỗi khi thiếu ngữ cảnh; 3 hàm tra cứu `SECURITY DEFINER` trả một UUID; nhóm `bus_app_runtime` với quyền tối thiểu (`audit_logs` chỉ ghi thêm, không TRUNCATE/DDL) |
+| Ngữ cảnh | `tenancy.py` đặt `app.organization_id` bằng `set_config(..., true)` ở đầu mỗi transaction, từ công ty của tài khoản; hết transaction thì mất |
+| Vận hành | `app.cli.db_roles` (`ensure-runtime-login`, `apply-grants`, `verify`); dịch vụ `migrate` (owner) trong compose; backend dùng `APP_DB_USER`/`APP_DB_PASSWORD`; backend production từ chối khởi động nếu role bỏ qua được RLS |
+| Sửa lỗi phát hiện được | Đăng ký bằng email đã dùng ở công ty khác trả 500 → nay 409 |
+| Tài liệu | `docs/deployment/DATABASE_ROLES_RLS.md`; cập nhật `PRODUCTION_DEPLOYMENT.md`, `PRODUCTION_VALIDATION_CHECKLIST.md`, `DATABASE_BACKUP_RESTORE.md`, `.env.example` |
+
+| Kiểm tra (database cô lập) | Kết quả |
+|---|---|
+| Migration trên PostgreSQL 18 tạm (tmpfs) | `upgrade → downgrade → upgrade` đạt |
+| Toàn bộ backend pytest **bằng role runtime** (không superuser, không BYPASSRLS, không sở hữu bảng) | **708 passed** |
+| Test RLS (`test_rls.py` 35, `test_startup_rls.py` 3) | Đạt |
+| Ma trận đột biến | Tắt lọc ORM: RLS vẫn chặn. Tắt RLS: 12 test RLS hỏng. Tắt cả hai: test cách ly API hỏng. Không đặt ngữ cảnh: 17 test hỏng |
+| Docker (stack TASK 28) | Migrate qua `migrate` trên dữ liệu có sẵn (số dòng không đổi); 4 container healthy, backend là `bus_app`; smoke 35/35 ×2; thăm dò chéo công ty 18/18; log không chứa mật khẩu |
+| Static checks | `check_deploy_config.py` 54/54; `check_prod_env.py` bắt thiếu/yếu/trùng role |
+
+Giới hạn còn lại (`DATABASE_ROLES_RLS.md` mục 4): SQL tuỳ ý chạy bằng role runtime có thể tự đặt ngữ cảnh; owner/superuser bỏ qua RLS; khôi phục phải chạy `apply-grants`. Test trên máy phát triển cần container PostgreSQL tạm; `ai_smart_bus_test` cũ (superuser) bị conftest từ chối.
+
 ### Đã làm: đa công ty (lớp ứng dụng + khoá ngoại kép) và Công ty & chi nhánh
 
 | Phần | Nội dung |
@@ -102,7 +123,6 @@ Trạng thái lúc đó: dừng chờ quyết định Q-01, Q-02, Q-03 (đã đ�
 | Docker cục bộ (stack TASK 28, `APP_ENV=production`) | Gate 0 lỗi; build 2 image; migration trên database có dữ liệu (0 dòng thiếu công ty); 4 container healthy; smoke **35/35**; tạo công ty B bằng CLI trong container: admin B thấy 0 xe, chỉ 2 user của B, user của `default` → 404 |
 
 **Chưa làm và chưa xác minh**
-- Row-Level Security (lớp thứ hai của Q-01).
 - Gắn dữ liệu nghiệp vụ vào chi nhánh; phạm vi theo chi nhánh (cần quy tắc).
 - Phòng ban.
 - E2E giao diện và UI smoke sau thay đổi.
@@ -110,6 +130,6 @@ Trạng thái lúc đó: dừng chờ quyết định Q-01, Q-02, Q-03 (đã đ�
 
 ### Tiếp theo
 
-1. Row-Level Security trên database test/Docker (tài khoản DB không phải owner).
+1. ~~Row-Level Security~~ (đã làm, xem trên).
 2. Fleet mở rộng (Q-03 cho phép): giấy tờ xe, hạn đăng kiểm/bảo hiểm, nhiên liệu, chi phí xe.
 3. Lợi nhuận chuyến.

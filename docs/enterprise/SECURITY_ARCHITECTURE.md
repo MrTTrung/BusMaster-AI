@@ -12,6 +12,7 @@ Báo cáo chi tiết: `docs/SECURITY_HARDENING_REPORT.md`, `docs/deployment/PROD
 | Log | Không ghi query, body, header nhạy cảm; log Nginx không ghi query/Referer | `core/access_log.py`, `scripts/nginx_log_policy.py` (43 test), TASK 28C runtime |
 | Vận chuyển | TLS 1.2/1.3, HSTS, header bảo mật ở Nginx | TASK 28 (cục bộ, chứng chỉ tự ký) |
 | Container | Image chạy non-root | TASK 28 |
+| Cách ly công ty ở database | Row-Level Security `FORCE` trên mọi bảng nghiệp vụ; backend dùng role runtime (không superuser/BYPASSRLS/owner), production từ chối khởi động nếu sai; ngữ cảnh theo transaction | `docs/deployment/DATABASE_ROLES_RLS.md`, `tests/integration/test_rls.py` |
 | Bí mật | `.env` bị ignore; bí mật nằm trong biến môi trường container (thấy được qua `docker inspect`, giới hạn đã biết) | TASK 28 báo cáo |
 
-**Chưa có:** quyền chi tiết theo hành động, Row-Level Security PostgreSQL, mã hoá cột dữ liệu nhạy cảm, theo dõi lỗi tập trung, quét phụ thuộc tự động, kiểm thử xâm nhập độc lập.
+**Chưa có:** quyền chi tiết theo hành động, mã hoá cột dữ liệu nhạy cảm, theo dõi lỗi tập trung, quét phụ thuộc tự động, kiểm thử xâm nhập độc lập.

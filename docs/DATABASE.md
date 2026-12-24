@@ -520,7 +520,18 @@ Migration `e1a2b3c4d5f6` (after `c5e7a9d1f3b4`):
 - `organization_id UUID NOT NULL` (FK `organizations.id`, indexed) on the 15 business tables, plus `UNIQUE (organization_id, id)`.
 - Composite foreign keys `(organization_id, <parent>_id) → <parent> (organization_id, id)` on 20 references: the database refuses a row that points at another organization's row. `audit_logs.actor_user_id` and `driver_applications.reviewed_by` (ON DELETE SET NULL) keep single-column keys.
 - `vehicles.license_plate` and `drivers.license_number`: unique per organization instead of globally. `users.email` and the canonical phone index stay global (login identity).
-- Query filtering and stamping of new rows: `backend/app/core/tenancy.py` (fail-closed). Row-Level Security is planned as a second layer and is **not** in this migration.
+- Query filtering and stamping of new rows: `backend/app/core/tenancy.py` (fail-closed). Row-Level Security is the second layer, added by migration `f2b3c4d5e6a7` (section 12).
 - Downgrade removes the new tables and columns; it stops if two organizations share a plate or licence number.
 
 Tables: 17 business tables + `alembic_version`.
+
+## 12. Enterprise addendum — Row-Level Security (2026-12-24, decision Q-01)
+
+Migration `f2b3c4d5e6a7` (after `e1a2b3c4d5f6`); definitions in `backend/app/db/rls.py`; operations in `docs/deployment/DATABASE_ROLES_RLS.md`.
+
+- `ENABLE` and `FORCE ROW LEVEL SECURITY` on the 16 tables with `organization_id` and on `organizations`. One policy per table, `tenant_isolation`: `organization_id = app_current_org()` (`id = app_current_org()` on `organizations`) for both `USING` and `WITH CHECK`.
+- `app_current_org()` reads the transaction-local setting `app.organization_id` and raises `42501` when it is not set: a missing context is an error, never an empty or full result.
+- `SECURITY DEFINER` lookups with a fixed `search_path`, not executable by `PUBLIC`: `app_org_for_email(text)`, `app_org_for_user(uuid)`, `app_org_for_code(text)` (active organizations only). Each returns one UUID.
+- Group role `bus_app_runtime` (`NOLOGIN NOBYPASSRLS`, no superuser): DML on the business tables; `audit_logs` `SELECT, INSERT` only; `organizations` `SELECT` and `UPDATE (name, updated_at)`; nothing on `alembic_version`; no `TRUNCATE`. The backend's login role is a member and owns nothing.
+- Global unique keys that cross organizations: `users.email` and the canonical phone index. Under RLS a duplicate is detected by the constraint and returned as `409`.
+- Downgrade drops the policies, functions and grants and disables RLS; no data changes; roles are kept.

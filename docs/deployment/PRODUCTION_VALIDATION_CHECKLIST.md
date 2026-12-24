@@ -165,8 +165,8 @@ Kết quả lần này: `____` (PASS / FAIL / NOT TESTED / PENDING) — Bằng c
 ```bash
 dc ps db                                                     # healthy
 dc exec -T db sh -c 'psql -X -At -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SHOW server_version"'
-dc run --rm backend alembic heads
-dc run --rm backend alembic current                          # = heads (sau khi migrate)
+dc run --rm migrate alembic heads                            # migrate = owner (DATABASE_ROLES_RLS.md)
+dc run --rm migrate alembic current                          # = heads (sau khi migrate)
 ```
 
 - [ ] B1. `dc ps db` là `healthy`. Ghi phiên bản PostgreSQL.
@@ -179,7 +179,9 @@ dc run --rm backend alembic current                          # = heads (sau khi 
 - [ ] B8. (Staging) Trỏ một backend thử vào database đã khôi phục, kiểm `/api/v1/health` = `connected`, đăng nhập, mở danh sách xe/chuyến/đặt chỗ. **Không** làm bước này bằng backend production.
 - [ ] B9. Xoá database khôi phục thử theo mục 6.6, **chỉ** sau khi đã kiểm tên hai lần. Không bao giờ xoá `POSTGRES_DB`.
 - [ ] B10. Chép bản sao lưu ra ngoài máy chủ (nơi do chủ hệ thống chỉ định). Ghi nơi lưu, không ghi thông tin đăng nhập.
-- [ ] B11. Migration: `dc run --rm backend alembic upgrade head`, rồi `alembic current` = `heads`. Lỗi thì **dừng**, không chạy lại, và làm theo B12.
+- [ ] B11. Migration: `dc run --rm migrate alembic upgrade head`, rồi `alembic current` = `heads`. Lỗi thì **dừng**, không chạy lại, và làm theo B12.
+- [ ] B11a. Role runtime: `dc run --rm migrate python -m app.cli.db_roles ensure-runtime-login --name <APP_DB_USER>`, rồi `... db_roles verify --name <APP_DB_USER>` thoát mã 0 (17 bảng `rls=True force=True policies=1`; role không superuser, không bypassrls). Sau khi khôi phục (B6), chạy `db_roles apply-grants` trên database khôi phục trước B8.
+- [ ] B11b. Backend chạy bằng role runtime: `dc exec -T backend python -c "from app.db.session import engine; from sqlalchemy import text; print(engine.connect().execute(text('select current_user')).scalar())"` in ra `APP_DB_USER`, không phải `POSTGRES_USER`. Log khởi động không có `not restricted by row-level security`.
 - [ ] B12. Khi migration lỗi hoặc bản mới phải lùi: dùng `PRODUCTION_DEPLOYMENT.md` mục 7.3 (khôi phục bản sao lưu vào database mới, rồi chuyển). **Không dùng `alembic downgrade` làm phương án mặc định**: mọi `downgrade()` trong repo xoá bảng và dữ liệu (mục 7.4). Chỉ dùng khi đủ ba điều kiện: chủ hệ thống duyệt bằng văn bản, có bản sao lưu ngay trước đó, và đã thử đúng lệnh đó trên một bản khôi phục.
 
 > **Cảnh báo.** `bus_restore`, `createdb`, `dropdb` và mọi thay đổi `POSTGRES_DB` đều tác động lên server database. Đọc lại tên database đích trước khi nhấn Enter. Không có lệnh nào trong checklist này ghi đè database đang chạy. Nếu thấy một bước yêu cầu làm vậy, dừng lại (mục 0.5).

@@ -27,7 +27,7 @@ Bằng chứng chạy lại trong phiên này: backend pytest **667 passed, 2 sk
 | Tài khoản người dùng | `VERIFIED` | `models/user.py`, `endpoints/users.py`, `endpoints/auth.py`, `pages/admin/UsersPage.tsx`, `test_users.py`, `test_auth.py`, `test_registration.py` |
 | RBAC | `VERIFIED` (4 vai trò cố định) | `ADMIN`, `STAFF`, `DRIVER`, `CUSTOMER`; `api/deps/auth.py::require_roles`, vai trò đọc lại từ DB mỗi request; `test_role_change.py` |
 | Permission chi tiết (quyền theo hành động, cấu hình được) | `NOT STARTED` | Quyền đang gắn cứng theo vai trò trong từng endpoint |
-| Data scope / tenant isolation | `VERIFIED` (lớp ứng dụng + khoá ngoại kép) · RLS `NOT STARTED` | Lọc mọi truy vấn ORM theo công ty, đóng khi thiếu ngữ cảnh; khoá ngoại `(organization_id, id)` chặn tham chiếu chéo ở DB; 4 đột biến đều bị test bắt. Row-Level Security PostgreSQL chưa làm |
+| Data scope / tenant isolation | `VERIFIED` (lớp ứng dụng + khoá ngoại kép) · RLS `VERIFIED` (database test cô lập + Docker cục bộ) | Lọc mọi truy vấn ORM theo công ty, đóng khi thiếu ngữ cảnh; khoá ngoại `(organization_id, id)` chặn tham chiếu chéo ở DB; 4 đột biến đều bị test bắt. RLS: `FORCE` + policy trên 17 bảng, test chạy bằng role runtime, ma trận đột biến (`DATABASE_ROLES_RLS.md` mục 8). Chưa kiểm trên máy chủ thật |
 | Cấu hình hệ thống | `PARTIAL` | Cấu hình qua biến môi trường (`core/config.py`); không có cấu hình nghiệp vụ trong DB |
 | Audit log | `TESTED` | `models/audit_log.py`, `endpoints/audit_logs.py`, `test_audit_logs.py`; chưa có trang xem riêng ở frontend. Thời hạn lưu: D-16 còn mở |
 

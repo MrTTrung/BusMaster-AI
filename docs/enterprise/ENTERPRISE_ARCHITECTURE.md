@@ -19,6 +19,6 @@ Luồng gọi: endpoint → `require_roles` (đọc tài khoản, gắn công ty
 ## 2. Hướng mở rộng
 
 - **Modular monolith.** Mỗi phân hệ mới là một gói miền (`models`, `schemas`, `services`, `endpoints`) có ranh giới rõ; phân hệ chỉ gọi nhau qua service, không truy vấn chéo bảng của nhau.
-- **Đa tổ chức (Q-01, ĐÃ LÀM lớp 1).** Một schema chung, `organization_id` trên mọi bảng nghiệp vụ; lọc và gán công ty ở session ORM, đóng khi thiếu ngữ cảnh; khoá ngoại kép ở DB. Còn lại: Row-Level Security làm lớp thứ hai.
+- **Đa tổ chức (Q-01, ĐÃ LÀM hai lớp).** Một schema chung, `organization_id` trên mọi bảng nghiệp vụ; lọc và gán công ty ở session ORM, đóng khi thiếu ngữ cảnh; khoá ngoại kép ở DB. Lớp thứ hai: Row-Level Security PostgreSQL (`FORCE`, ngữ cảnh theo transaction, backend dùng role runtime không bypass được; `docs/deployment/DATABASE_ROLES_RLS.md`).
 - **Job nền (CHƯA DUYỆT, Q-04 chỉ duyệt khung test frontend).** Nhắc lịch, thông báo, báo cáo định kỳ cần duyệt gói; hiện chỉ có worker trong tiến trình cho AI.
 - **Tích hợp ngoài.** Interface adapter cho thanh toán, hoá đơn, SMS, bản đồ, GPS; bản giả chỉ dùng trong test và được đánh dấu rõ.

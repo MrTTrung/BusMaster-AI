@@ -149,6 +149,8 @@ Khi database chạy trong Docker, làm theo `PRODUCTION_DEPLOYMENT.md` mục 6. 
 - `--single-transaction --exit-on-error --no-owner --no-privileges`;
 - so số dòng sau khi khôi phục.
 
+**Row-Level Security (từ migration `f2b3c4d5e6a7`).** Sao lưu luôn chạy bằng owner (`POSTGRES_USER`), vì owner thấy mọi công ty. Bản sao lưu chứa policy và trạng thái RLS, nhưng không chứa role (role thuộc cluster). Vì `--no-privileges`, sau khi khôi phục phải chạy `python -m app.cli.db_roles apply-grants` bằng owner trên database vừa khôi phục. Trên cluster mới, chạy thêm `ensure-runtime-login`. Chi tiết: `docs/deployment/DATABASE_ROLES_RLS.md` mục 6. Với script PowerShell của Phase 1 trên máy phát triển, chạy lệnh đó với `DATABASE_URL` trỏ tới database khôi phục.
+
 Các lệnh Docker đó **chưa chạy thử** (máy kiểm thử của TASK 27 không có Docker).
 
 ## 10. Bằng chứng kiểm chứng (TASK 27, 2026-12-23)

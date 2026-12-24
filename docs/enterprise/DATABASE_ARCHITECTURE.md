@@ -29,4 +29,4 @@ Cộng `alembic_version`: 18 bảng. Mọi bảng nghiệp vụ có `organizatio
 - Thêm cột theo kiểu mở rộng rồi thu hẹp: thêm cột cho phép null, điền dữ liệu, rồi mới đặt `NOT NULL`. Không xoá cột trong cùng bản phát hành với thay đổi code.
 - Mọi migration có `downgrade` và được chạy thử `upgrade → downgrade → upgrade` trên database `*_test`.
 - Không chạy migration trên database thật khi chưa được chủ dự án cho phép.
-- Q-01 đã làm: `organization_id` trên 15 bảng (thêm cột, điền `default`, rồi `NOT NULL`), đã chạy `upgrade → downgrade → upgrade` trên `ai_smart_bus_test` và upgrade trên database Docker có dữ liệu. **Database phát triển `ai_smart_bus` chưa được nâng cấp** (cần chủ dự án chạy `alembic upgrade head` sau khi sao lưu). RLS là bước tiếp theo.
+- Q-01 đã làm: `organization_id` trên 15 bảng (thêm cột, điền `default`, rồi `NOT NULL`), đã chạy `upgrade → downgrade → upgrade` trên `ai_smart_bus_test` và upgrade trên database Docker có dữ liệu. **Database phát triển `ai_smart_bus` chưa được nâng cấp** (cần chủ dự án chạy `alembic upgrade head` sau khi sao lưu). RLS (lớp thứ hai) đã làm ở migration `f2b3c4d5e6a7`: `docs/deployment/DATABASE_ROLES_RLS.md`.
