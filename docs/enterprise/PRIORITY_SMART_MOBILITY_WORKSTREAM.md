@@ -29,11 +29,13 @@ Môi trường kiểm thử: PostgreSQL 18 tạm (tmpfs, không volume), test ch
 
 ## Phase C — Live Trip
 
-| TASK | Nội dung | Phụ thuộc | Trạng thái | Acceptance criteria |
-|---|---|---|---|---|
-| SM-C1 | Tài xế gửi vị trí; cập nhật trạng thái điểm (đến/rời) | SM-B7 | TODO | Chỉ tài xế được giao, chỉ `IN_PROGRESS`; toạ độ hợp lệ; không nhận vị trí tương lai |
-| SM-C2 | Khách theo dõi chuyến: vị trí, `freshness`, ETA theo lịch + độ trễ | SM-C1 | TODO | Chỉ khi có booking hiệu lực và chuyến đang chạy; `STALE`/`NO_SIGNAL` rõ ràng |
-| SM-C3 | Giao diện tài xế: danh sách khách theo điểm, thao tác lên/xuống | SM-B7 | TODO | Responsive mobile |
+| TASK | Nội dung | Phụ thuộc | Trạng thái | Acceptance criteria | Bằng chứng |
+|---|---|---|---|---|---|
+| SM-C1 | Tài xế gửi vị trí; cập nhật trạng thái điểm (đến/rời) | SM-B7 | DONE | Chỉ tài xế được giao, chỉ `IN_PROGRESS`; toạ độ hợp lệ; không nhận vị trí tương lai | Migration `c9d1e3f5a7b9` (`ride_trip_locations`, RLS FORCE, runtime chỉ SELECT/INSERT); `test_only_the_assigned_driver_reports_while_running`, `test_locations_are_append_only_for_the_runtime_role`, `test_stop_progress_is_recorded_in_order`; 3 đột biến bị bắt |
+| SM-C2 | Khách theo dõi chuyến: vị trí, `freshness`, ETA theo lịch + độ trễ | SM-C1 | DONE | Chỉ khi có booking hiệu lực và chuyến đang chạy; `STALE`/`NO_SIGNAL` rõ ràng | `test_customer_live_view_freshness_and_eta`, `test_live_view_is_private`, `test_no_live_view_outside_the_running_trip`; 3 đột biến bị bắt; `LiveTripPanel` (vitest 3 test) trên `/my-rides` và `/admin/shared-ride` |
+| SM-C3 | Giao diện tài xế: danh sách khách theo điểm, thao tác lên/xuống | SM-B7 | DONE (chờ kiểm trình duyệt ở SM-I) | Responsive mobile | `/driver/rides`: đến/rời điểm, chia sẻ vị trí thật (người lái bật, trình duyệt xin quyền), nút ≥ 40 px; `use-location-sharing` vitest 2 test |
+
+Ghi chú kỹ thuật (không phải quy tắc nghiệp vụ): `LOCATION_STALE_SECONDS = 120`, `LOCATION_FUTURE_TOLERANCE_SECONDS = 30`; trình duyệt gửi tối đa 1 vị trí / 15 giây. Chưa có bản đồ (Q-05) nên chỉ hiện toạ độ và tiến độ theo điểm.
 
 ## Phase D–H (tóm tắt, chi tiết bổ sung khi tới phase)
 
@@ -72,3 +74,4 @@ Môi trường kiểm thử: PostgreSQL 18 tạm (tmpfs, không volume), test ch
 | 2026-12-24 | SM-A2: STAFF gán chi nhánh, helper phạm vi chi nhánh | 7 test, suite 715 passed (runtime role) |
 | 2026-12-24 | Phase B backend: điểm dừng, tuyến, giá chặng, chuyến, đặt chỗ theo chặng, huỷ, tài xế, tìm công khai | 18 test, suite 733 passed (runtime role); migration từ đầu; 4 đột biến bị bắt |
 | 2026-12-24 | SM-B9 giao diện Shared Ride | vitest 24 passed, tsc, build |
+| 2026-12-24 | Phase C Live Trip (backend + giao diện) | 6 test backend, suite 739 passed (runtime role); migration chu kỳ; 6 đột biến bị bắt; vitest 29 passed |

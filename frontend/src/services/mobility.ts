@@ -70,6 +70,15 @@ export interface PublicTrip {
   availableSeats: number; farePerSeat: string | null;
 }
 
+export type Freshness = 'LIVE' | 'STALE' | 'NO_SIGNAL';
+export interface LiveStop { stopOrder: number; stopName: string; plannedTime: string; arrivedAt: string | null; departedAt: string | null; eta: string | null }
+export interface LiveTrip {
+  rideTripId: string; routeName: string; status: RideTripStatus; freshness: Freshness; locationAgeSeconds: number | null;
+  location: { lat: string; lng: string; accuracyM: string | null; recordedAt: string } | null;
+  estimateBasis: 'schedule' | 'schedule_with_observed_delay'; delayMinutes: number | null; stops: LiveStop[];
+  pickupOrder: number | null; dropoffOrder: number | null;
+}
+
 /* eslint-disable @typescript-eslint/no-explicit-any -- wire objects are mapped field by field below */
 const stop = (w: any): Stop => ({
   id: w.id, branchId: w.branch_id, code: w.code, name: w.name, address: w.address,
@@ -115,6 +124,16 @@ const publicTrip = (w: any): PublicTrip => ({
   vehicleType: w.vehicle_type, seatCapacity: w.seat_capacity, pickupStopId: w.pickup_stop_id,
   dropoffStopId: w.dropoff_stop_id, pickupTime: w.pickup_time, dropoffTime: w.dropoff_time,
   availableSeats: w.available_seats, farePerSeat: w.fare_per_seat == null ? null : String(w.fare_per_seat),
+});
+const liveTrip = (w: any): LiveTrip => ({
+  rideTripId: w.ride_trip_id, routeName: w.route_name, status: w.status, freshness: w.freshness,
+  locationAgeSeconds: w.location_age_seconds ?? null,
+  location: w.location ? { lat: String(w.location.lat), lng: String(w.location.lng),
+    accuracyM: w.location.accuracy_m == null ? null : String(w.location.accuracy_m), recordedAt: w.location.recorded_at } : null,
+  estimateBasis: w.estimate_basis, delayMinutes: w.delay_minutes ?? null,
+  stops: (w.stops || []).map((s: any) => ({ stopOrder: s.stop_order, stopName: s.stop_name, plannedTime: s.planned_time,
+    arrivedAt: s.arrived_at ?? null, departedAt: s.departed_at ?? null, eta: s.eta ?? null })),
+  pickupOrder: w.pickup_order ?? null, dropoffOrder: w.dropoff_order ?? null,
 });
 const page = <T,>(raw: any, map: (w: any) => T): PaginatedResponse<T> => ({
   items: (raw.items || []).map(map), total: raw.total ?? 0, skip: raw.skip ?? 0, limit: raw.limit ?? 0,
@@ -226,6 +245,19 @@ export const mobilityService = {
   async driverBookingAction(bookingId: string, action: 'board' | 'alight' | 'no-show') {
     return booking(await apiClient.post(`${BASE}/driver/bookings/${id(bookingId)}/${action}`, {}));
   },
+  // live trip (Phase C)
+  async reportLocation(tripId: string, position: { lat: number; lng: number; accuracyM?: number | null; recordedAt: string }) {
+    return apiClient.post(`${BASE}/driver/trips/${id(tripId)}/locations`, {
+      lat: position.lat.toFixed(6), lng: position.lng.toFixed(6),
+      accuracy_m: position.accuracyM == null ? null : Math.round(position.accuracyM * 10) / 10,
+      recorded_at: position.recordedAt,
+    });
+  },
+  async stopEvent(tripId: string, stopOrder: number, event: 'arrive' | 'depart') {
+    return trip(await apiClient.post(`${BASE}/driver/trips/${id(tripId)}/stops/${stopOrder}/${event}`, {}));
+  },
+  async bookingLive(bookingId: string) { return liveTrip(await apiClient.get(`${BASE}/bookings/${id(bookingId)}/live`)); },
+  async tripLive(tripId: string) { return liveTrip(await apiClient.get(`${BASE}/trips/${id(tripId)}/live`)); },
   // company setting
   async getSettings() {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any

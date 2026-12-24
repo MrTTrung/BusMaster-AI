@@ -49,6 +49,12 @@ class Settings(BaseSettings):
     LOGIN_MAX_FAILURES_PER_IP: int = 50
     LOGIN_FAILURE_WINDOW_SECONDS: int = 900
 
+    # Smart Mobility Live Trip (Phase C). Technical settings, not business rules:
+    # a position older than LOCATION_STALE_SECONDS is shown as STALE; a device
+    # clock up to LOCATION_FUTURE_TOLERANCE_SECONDS ahead of the server is accepted.
+    LOCATION_STALE_SECONDS: int = 120
+    LOCATION_FUTURE_TOLERANCE_SECONDS: int = 30
+
     POSTGRES_SERVER: str = "localhost"
     POSTGRES_USER: str = "postgres"
     POSTGRES_PASSWORD: str = Field("postgres", repr=False)

@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { useToast } from '@/components/ui/toast';
 import { getErrorMessage } from '@/lib/api-client';
 import { LoadState, RideBookingStatusBadge, Section, TripStatusBadge, nativeSelect, useList } from '@/components/domain/ride-parts';
+import { LiveTripPanel } from '@/components/domain/live-trip-panel';
 import {
   formatTime, formatVnd, mobilityService,
   type RideBooking, type RideRoute, type RideTrip, type RideTripStatus,
@@ -46,6 +47,7 @@ export const TripsTab: React.FC<{ isAdmin: boolean }> = ({ isAdmin }) => {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState<RideTrip | null>(null);
   const [viewing, setViewing] = useState<RideTrip | null>(null);
+  const [watching, setWatching] = useState<RideTrip | null>(null);
 
   const errors: Record<string, string> = {};
   if (!form.routeId) errors.routeId = 'Chọn tuyến.';
@@ -118,6 +120,9 @@ export const TripsTab: React.FC<{ isAdmin: boolean }> = ({ isAdmin }) => {
                     </div>
                     <div className="flex flex-wrap gap-2">
                       <Button size="sm" variant="outline" className="h-8" onClick={() => setViewing(t)}>Khách</Button>
+                      {t.status === 'IN_PROGRESS' && (
+                        <Button size="sm" variant="outline" className="h-8" onClick={() => setWatching(t)}>Theo dõi</Button>
+                      )}
                       {t.status === 'SCHEDULED' && (
                         <Button size="sm" className="h-8" isLoading={busyId === t.id} onClick={() => void openTrip(t)}>Mở bán</Button>
                       )}
@@ -177,6 +182,15 @@ export const TripsTab: React.FC<{ isAdmin: boolean }> = ({ isAdmin }) => {
 
       <CancelTripDialog trip={cancelling} onClose={() => setCancelling(null)} onDone={() => { setCancelling(null); void reload(); }} />
       <TripBookingsDialog trip={viewing} onClose={() => setViewing(null)} />
+      <Dialog open={watching !== null} onOpenChange={(o) => { if (!o) setWatching(null); }}>
+        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Theo dõi {watching?.routeName}</DialogTitle>
+            <DialogDescription>{watching ? `${watching.vehiclePlate} · khởi hành ${formatTime(watching.departureTime)}` : ''}</DialogDescription>
+          </DialogHeader>
+          {watching && <LiveTripPanel load={() => mobilityService.tripLive(watching.id)} />}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

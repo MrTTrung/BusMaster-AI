@@ -50,11 +50,12 @@ SHARED_RIDE_TABLES = (  # migration b5c7d9e1f3a5 (Smart Mobility Phase B)
     "stops", "routes", "route_stops", "route_fares", "ride_trips", "ride_trip_stops",
     "ride_bookings", "ride_seat_segments",
 )
-TENANT_TABLES = CORE_TENANT_TABLES + SHARED_RIDE_TABLES
+LIVE_TRIP_TABLES = ("ride_trip_locations",)  # migration c9d1e3f5a7b9 (Phase C)
+TENANT_TABLES = CORE_TENANT_TABLES + SHARED_RIDE_TABLES + LIVE_TRIP_TABLES
 # Columns of organizations the runtime role may update (company settings).
 CORE_ORGANIZATION_UPDATE_COLUMNS = ("name", "updated_at")
 ORGANIZATION_UPDATE_COLUMNS = CORE_ORGANIZATION_UPDATE_COLUMNS + ("ride_customer_cancel_cutoff_minutes",)
-APPEND_ONLY_TABLES = frozenset({"audit_logs"})
+APPEND_ONLY_TABLES = frozenset({"audit_logs", "ride_trip_locations"})
 POLICY_NAME = "tenant_isolation"
 
 CREATE_GROUP_ROLE = f"""

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Bus, ChevronRight, RefreshCw, Users } from 'lucide-react';
+import { Bus, ChevronRight, MapPinned, RefreshCw, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ErrorState } from '@/components/ui/error-state';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -8,11 +8,14 @@ import { getErrorMessage } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
 import { LoadState, RideBookingStatusBadge, TripStatusBadge, useList } from '@/components/domain/ride-parts';
 import { formatTime, mobilityService, type ManifestEntry, type RideTrip } from '@/services/mobility';
+import { useLocationSharing, type SharingState } from '@/components/domain/use-location-sharing';
 
 /*
  * Driver view of assigned Shared Ride trips (SM-B7). The driver starts the
  * trip, marks each passenger on board, off the bus or absent, and ends the
  * trip when nobody is left. Only the passenger's name is shown (no phone).
+ * Phase C: arrival/departure at each stop, and real position sharing that
+ * the driver switches on (the browser asks for permission).
  */
 
 type Detail = { trip: RideTrip; manifest: ManifestEntry[] };
@@ -28,6 +31,7 @@ export const DriverRidesPage: React.FC = () => {
   const [detail, setDetail] = useState<Detail | null>(null);
   const [detailError, setDetailError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [sharing, setSharing] = useState(false);
 
   const loadDetail = useCallback(async (id: string) => {
     setDetailError(null);
@@ -53,6 +57,8 @@ export const DriverRidesPage: React.FC = () => {
 
   const trip = detail?.trip;
   const running = trip?.status === 'IN_PROGRESS';
+  const share = useLocationSharing(running ? trip.id : null, sharing);
+  useEffect(() => { setSharing(false); }, [selectedId]);
   const byStop = (order: number) => detail?.manifest.filter((m) => m.pickupOrder === order || m.dropoffOrder === order) ?? [];
 
   return (
@@ -113,6 +119,7 @@ export const DriverRidesPage: React.FC = () => {
                     onClick={() => void run('complete', () => mobilityService.driverTripAction(trip.id, 'complete'), 'Đã kết thúc chuyến.')}>Kết thúc chuyến</Button>
                 )}
               </div>
+              {running && <SharingControl on={sharing} state={share} onToggle={() => setSharing((v) => !v)} />}
               <ol className="space-y-3">
                 {trip.stops.map((s) => {
                   const people = byStop(s.stopOrder);
@@ -121,8 +128,25 @@ export const DriverRidesPage: React.FC = () => {
                       <div className="flex items-center gap-2">
                         <span className="flex h-6 w-6 items-center justify-center rounded-full bg-muted text-xs tabular-nums">{s.stopOrder + 1}</span>
                         <p className="flex-1 font-medium">{s.stopName}</p>
-                        <span className="text-xs tabular-nums text-muted-foreground">{formatTime(s.plannedTime)}</span>
+                        <span className="text-xs tabular-nums text-muted-foreground">
+                          {s.departedAt ? `Đã rời ${formatTime(s.departedAt)}` : s.arrivedAt ? `Đã đến ${formatTime(s.arrivedAt)}` : formatTime(s.plannedTime)}
+                        </span>
                       </div>
+                      {running && !s.departedAt && (
+                        <div className="mt-2 flex gap-2">
+                          {!s.arrivedAt ? (
+                            <Button size="sm" variant="outline" className="h-10 flex-1" isLoading={busy === `stop-${s.stopOrder}`}
+                              onClick={() => void run(`stop-${s.stopOrder}`, () => mobilityService.stopEvent(trip.id, s.stopOrder, 'arrive'), `Đã đến ${s.stopName}.`)}>
+                              Đã đến điểm
+                            </Button>
+                          ) : (
+                            <Button size="sm" variant="outline" className="h-10 flex-1" isLoading={busy === `stop-${s.stopOrder}`}
+                              onClick={() => void run(`stop-${s.stopOrder}`, () => mobilityService.stopEvent(trip.id, s.stopOrder, 'depart'), `Đã rời ${s.stopName}.`)}>
+                              Rời điểm
+                            </Button>
+                          )}
+                        </div>
+                      )}
                       {people.length > 0 && (
                         <ul className="mt-2 space-y-2">
                           {people.map((m) => {
@@ -161,3 +185,27 @@ export const DriverRidesPage: React.FC = () => {
     </div>
   );
 };
+
+const SHARING_TEXT: Record<SharingState['kind'], string> = {
+  off: 'Đang tắt. Bật để khách có vé theo dõi được xe.',
+  waiting: 'Đang chờ vị trí từ thiết bị…',
+  sharing: 'Đang chia sẻ vị trí.',
+  denied: 'Trình duyệt chưa cho phép lấy vị trí. Hãy cấp quyền vị trí cho trang này.',
+  unsupported: 'Thiết bị không hỗ trợ lấy vị trí.',
+  error: 'Có lỗi khi gửi vị trí.',
+};
+
+const SharingControl: React.FC<{ on: boolean; state: SharingState; onToggle: () => void }> = ({ on, state, onToggle }) => (
+  <div className={cn('flex flex-col gap-2 rounded-lg border p-3 sm:flex-row sm:items-center',
+    state.kind === 'sharing' && 'border-emerald-300 bg-emerald-50/60 dark:border-emerald-800 dark:bg-emerald-950/30')}>
+    <MapPinned className="hidden h-5 w-5 text-muted-foreground sm:block" aria-hidden />
+    <p className="flex-1 text-sm" role="status">
+      {SHARING_TEXT[state.kind]}
+      {state.kind === 'sharing' && <span className="text-muted-foreground"> Lần gửi gần nhất {formatTime(state.lastSentAt)}.</span>}
+      {state.kind === 'error' && <span className="text-muted-foreground"> {state.message}</span>}
+    </p>
+    <Button className="h-11" variant={on ? 'outline' : 'default'} aria-pressed={on} onClick={onToggle}>
+      {on ? 'Dừng chia sẻ' : 'Chia sẻ vị trí'}
+    </Button>
+  </div>
+);

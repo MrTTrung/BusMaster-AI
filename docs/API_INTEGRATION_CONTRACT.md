@@ -1239,3 +1239,40 @@ Prefix `/api/v1/mobility`. Branch scope as in §16.1 on every operations endpoin
 - `GET /public/trips?from_stop_id&to_stop_id&on=YYYY-MM-DD` (day in Asia/Ho_Chi_Minh).
   - Returns `{ride_trip_id, route_code, route_name, status, vehicle_type, seat_capacity, pickup_stop_id, dropoff_stop_id, pickup_time, dropoff_time, available_seats, fare_per_seat|null}`.
   - No plate, driver or customer data.
+
+### 16.3 Live Trip (Phase C, SM-06)
+
+Positions come only from the assigned driver's device. Nothing is simulated.
+
+**Sending a position** — `POST /driver/trips/{id}/locations` (DRIVER, own trip, `404` otherwise).
+- Body: `{lat, lng, accuracy_m?, recorded_at (with time zone)}` → `201 {recorded_at, received_at}`.
+- Accepted only while the trip is `IN_PROGRESS` (`409`).
+- `422` when:
+  - coordinates are out of range;
+  - `recorded_at` is more than `LOCATION_FUTURE_TOLERANCE_SECONDS` (30 s) ahead of the server;
+  - `recorded_at` is before the trip started;
+  - the body has unknown fields.
+- Append-only: the runtime role has `SELECT, INSERT` only on `ride_trip_locations`. Positions are not audited one by one; the row is the record.
+
+**Stop progress** — `POST /driver/trips/{id}/stops/{stop_order}/arrive|depart` → `RideTripResponse`.
+- Only while the trip is `IN_PROGRESS`, and in route order: arrive at a stop only after leaving the previous one, and leave a stop only after arriving (`409`).
+- An unknown `stop_order` → `422`.
+- Audited as `ride_trip.stop_arrive` / `ride_trip.stop_depart`.
+- Once a stop is left, no new booking can be picked up there.
+
+**Live view** — `LiveTripResponse`.
+- Who can read it:
+  - `GET /bookings/{id}/live`: the customer who owns an active (`BOOKED`/`BOARDED`) booking, or ADMIN/STAFF within branch scope;
+  - `GET /trips/{id}/live`: ADMIN/STAFF within branch scope.
+  - `409` unless the trip is `IN_PROGRESS`, or when the booking is no longer active.
+- Fields:
+  - `freshness`: `NO_SIGNAL` (no position received yet), `STALE` (last position older than `LOCATION_STALE_SECONDS`, 120 s, a technical setting), or `LIVE`;
+  - `location {lat, lng, accuracy_m, recorded_at}` (the last real position), with `location_age_seconds`;
+  - `estimate_basis` and `delay_minutes`;
+  - `stops[] {stop_order, stop_name, planned_time, arrived_at, departed_at, eta}`;
+  - customer view only: `pickup_order` and `dropoff_order`.
+- No driver identity, no `reported_by`, no plate in the customer view.
+- ETA: no map service is approved (Q-05).
+  - Before the first departure: `eta` = planned time, `estimate_basis = "schedule"`.
+  - After that: planned time + the delay observed at the last stop left, `estimate_basis = "schedule_with_observed_delay"`.
+  - `eta` is null for stops already reached.

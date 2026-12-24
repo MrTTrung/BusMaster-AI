@@ -9,6 +9,7 @@ import { useToast } from '@/components/ui/toast';
 import { useAuth } from '@/context/AuthContext';
 import { getErrorMessage } from '@/lib/api-client';
 import { LoadState, RideBookingStatusBadge, nativeSelect, useList } from '@/components/domain/ride-parts';
+import { LiveTripPanel } from '@/components/domain/live-trip-panel';
 import { formatTime, formatVnd, mobilityService, type PublicStop, type PublicTrip } from '@/services/mobility';
 
 /*
@@ -192,6 +193,7 @@ export const MyRidesPage: React.FC = () => {
   const { reload } = list;
   useEffect(() => { void reload(); }, [reload]);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [tracking, setTracking] = useState<string | null>(null);
 
   const cancel = async (id: string) => {
     if (!window.confirm('Huỷ vé này? Ghế sẽ được trả lại cho chuyến.')) return;
@@ -227,8 +229,19 @@ export const MyRidesPage: React.FC = () => {
                   <p className="text-sm text-muted-foreground">
                     Đón {formatTime(b.pickupTime)} · {b.seats} ghế{b.seatNumbers.length ? ` (số ${b.seatNumbers.join(', ')})` : ''}
                   </p>
-                  {b.status === 'BOOKED' && (
-                    <Button size="sm" variant="ghost" className="h-8 px-2" isLoading={busyId === b.id} onClick={() => void cancel(b.id)}>Huỷ vé</Button>
+                  <div className="flex flex-wrap gap-2">
+                    {b.tripStatus === 'IN_PROGRESS' && (b.status === 'BOOKED' || b.status === 'BOARDED') && (
+                      <Button size="sm" variant={tracking === b.id ? 'secondary' : 'outline'} className="h-8"
+                        aria-expanded={tracking === b.id} onClick={() => setTracking((t) => (t === b.id ? null : b.id))}>
+                        {tracking === b.id ? 'Ẩn theo dõi' : 'Theo dõi xe'}
+                      </Button>
+                    )}
+                    {b.status === 'BOOKED' && (
+                      <Button size="sm" variant="ghost" className="h-8 px-2" isLoading={busyId === b.id} onClick={() => void cancel(b.id)}>Huỷ vé</Button>
+                    )}
+                  </div>
+                  {tracking === b.id && (
+                    <div className="rounded-xl border bg-muted/20 p-4"><LiveTripPanel load={() => mobilityService.bookingLive(b.id)} /></div>
                   )}
                 </li>
               ))}

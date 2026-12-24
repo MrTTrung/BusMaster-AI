@@ -19,12 +19,12 @@ from app.api.deps.db import get_db
 from app.api.deps.tenant import get_public_db
 from app.models.user import User
 from app.schemas.mobility import (
-    DriverTripResponse, FareResponse, FaresReplace, MobilitySettings, MobilitySettingsUpdate, OptionalReasonIn,
+    DriverTripResponse, FareResponse, FaresReplace, LiveTripResponse, LocationAck, LocationIn, MobilitySettings, MobilitySettingsUpdate, OptionalReasonIn,
     PublicStop, PublicTrip, ReasonIn, RideBookingCreate, RideBookingResponse, RideTripCreate, RideTripResponse,
     RideTripUpdate, RouteCreate, RouteResponse, RouteStopsReplace, RouteUpdate, StopCreate, StopResponse,
     StopStatusUpdate, StopUpdate,
 )
-from app.services.mobility import bookings, public, routes, stops, trips
+from app.services.mobility import bookings, live, public, routes, stops, trips
 from app.services.mobility.views import booking_views, route_view, trip_view
 
 router = APIRouter()
@@ -204,6 +204,29 @@ def driver_booking_action(booking_id: UUID, action: Literal["board", "alight", "
                           db: Session = Depends(get_db), user: User = Depends(DRIVER)):
     booking = bookings.driver_transition(db, user, booking_id, action.replace("-", "_"))
     return booking_views(db, [booking])[0]
+
+
+# ---- live trip (Phase C) ------------------------------------------------------
+@router.post("/driver/trips/{trip_id}/locations", response_model=LocationAck, status_code=201)
+def report_location(trip_id: UUID, data: LocationIn, db: Session = Depends(get_db), user: User = Depends(DRIVER)):
+    row = live.report_location(db, user, trip_id, data)
+    return {"recorded_at": row.recorded_at, "received_at": row.received_at}
+
+
+@router.post("/driver/trips/{trip_id}/stops/{stop_order}/{event}", response_model=RideTripResponse)
+def stop_event(trip_id: UUID, stop_order: int, event: Literal["arrive", "depart"],
+               db: Session = Depends(get_db), user: User = Depends(DRIVER)):
+    return trip_view(db, live.stop_event(db, user, trip_id, stop_order, event))
+
+
+@router.get("/bookings/{booking_id}/live", response_model=LiveTripResponse)
+def booking_live(booking_id: UUID, db: Session = Depends(get_db), user: User = Depends(BOOKERS)):
+    return live.customer_live(db, user, booking_id)
+
+
+@router.get("/trips/{trip_id}/live", response_model=LiveTripResponse)
+def trip_live(trip_id: UUID, db: Session = Depends(get_db), user: User = Depends(STAFF)):
+    return live.staff_live(db, user, trip_id)
 
 
 # ---- company settings -------------------------------------------------------

@@ -297,3 +297,58 @@ class MobilitySettings(BaseModel):
 
 class MobilitySettingsUpdate(_In):
     ride_customer_cancel_cutoff_minutes: Optional[int] = Field(default=None, ge=0, le=60 * 24 * 30)
+
+
+# ---- Live Trip (Phase C) ------------------------------------------------------
+class LocationIn(_In):
+    """One real position from the assigned driver's device (no simulation, SM-06)."""
+
+    lat: Decimal = Field(ge=-90, le=90)
+    lng: Decimal = Field(ge=-180, le=180)
+    accuracy_m: Optional[Decimal] = Field(default=None, ge=0, le=100000)
+    recorded_at: datetime
+
+    @field_validator("recorded_at")
+    @classmethod
+    def _aware(cls, value: datetime) -> datetime:
+        if value.tzinfo is None:
+            raise ValueError("recorded_at must include a timezone offset")
+        return value
+
+
+class LocationAck(BaseModel):
+    recorded_at: datetime
+    received_at: datetime
+
+
+class LiveLocation(BaseModel):
+    lat: Decimal
+    lng: Decimal
+    accuracy_m: Optional[Decimal] = None
+    recorded_at: datetime
+
+
+class LiveStop(BaseModel):
+    stop_order: int
+    stop_name: str
+    planned_time: datetime
+    arrived_at: Optional[datetime] = None
+    departed_at: Optional[datetime] = None
+    eta: Optional[datetime] = None  # only for stops not reached yet
+
+
+class LiveTripResponse(BaseModel):
+    """Live view of a running trip. freshness: LIVE, STALE (older than the
+    technical threshold) or NO_SIGNAL (no position received yet)."""
+
+    ride_trip_id: UUID
+    route_name: str
+    status: str
+    freshness: Literal["LIVE", "STALE", "NO_SIGNAL"]
+    location_age_seconds: Optional[int] = None
+    location: Optional[LiveLocation] = None
+    estimate_basis: Literal["schedule", "schedule_with_observed_delay"]
+    delay_minutes: Optional[int] = None
+    stops: list[LiveStop]
+    pickup_order: Optional[int] = None   # customer view: their own stops
+    dropoff_order: Optional[int] = None

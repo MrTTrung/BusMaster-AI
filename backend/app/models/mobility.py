@@ -1,6 +1,6 @@
 """Shared Ride models (Smart Mobility Phase B, decision SM-01).
 
-Tables come from migration b5c7d9e1f3a5. Composite foreign keys per company,
+Tables come from migrations b5c7d9e1f3a5 and c9d1e3f5a7b9 (Live Trip). Composite foreign keys per company,
 check constraints and row-level security live in the migration (as for the
 Charter tables, see app/db/tenant.py); the models keep simple keys.
 Design: docs/enterprise/SMART_MOBILITY_ARCHITECTURE.md.
@@ -170,3 +170,18 @@ class RideSeatSegment(TenantScoped, Base):
     seat_no: Mapped[int] = mapped_column(Integer, primary_key=True)
     segment_order: Mapped[int] = mapped_column(Integer, primary_key=True)
     booking_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("ride_bookings.id"), nullable=False)
+
+
+class RideTripLocation(TenantScoped, Base):
+    """A position reported by the assigned driver's device (Phase C). Append-only."""
+
+    __tablename__ = "ride_trip_locations"
+
+    id: Mapped[uuid.UUID] = _pk()
+    ride_trip_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("ride_trips.id"), nullable=False)
+    lat: Mapped[Decimal] = mapped_column(Numeric(9, 6), nullable=False)
+    lng: Mapped[Decimal] = mapped_column(Numeric(9, 6), nullable=False)
+    accuracy_m: Mapped[Decimal | None] = mapped_column(Numeric(8, 1), nullable=True)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    received_at: Mapped[datetime] = _created()
+    reported_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
