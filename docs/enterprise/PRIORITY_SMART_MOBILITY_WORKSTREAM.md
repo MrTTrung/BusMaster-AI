@@ -44,8 +44,8 @@ Ghi chú kỹ thuật (không phải quy tắc nghiệp vụ): `LOCATION_STALE_S
 | SM-D1 | Giấy tờ xe + cảnh báo 30/15/7/1/quá hạn (trong hệ thống) | DONE | Migration `d1e3f5a7b9c1` (RLS FORCE, unique (xe, loại) trừ OTHER); `test_vehicle_documents.py` 13 test (gồm từng mốc 30/15/7/1/quá hạn); suite 752 passed bằng role runtime; 4 đột biến bị bắt; trang `/admin/vehicle-documents` (vitest 4 test); contract §16.4. Chưa upload tệp (Q-04) |
 | SM-D2 | Hồ sơ tài xế/xe mở rộng, gửi duyệt, duyệt lại khi đổi | DONE | Migration `e3f5a7b9c1d3` (2 bảng, RLS FORCE, bản đã duyệt `published` tách riêng); `test_profiles.py` 4 test; suite 756 passed bằng role runtime; 4 đột biến bị bắt; `/admin/profiles`, `/driver/my-profile` (vitest 4 test); contract §16.5 |
 | SM-D3 | Thư viện ảnh xe | BLOCKED (một phần) | Lưu trữ tệp chưa duyệt (Q-04). Làm được: mô hình dữ liệu và luồng duyệt; upload chờ duyệt storage |
-| SM-E1 | Showcase xe công khai, lọc, chi tiết | TODO | Sau D2; DTO allowlist; biển số không công khai (D-13) |
-| SM-E2 | Đánh giá xe và tài xế | TODO | Chỉ booking `COMPLETED` |
+| SM-E1 | Showcase xe công khai, lọc, chi tiết | DONE | `/api/v1/showcase` chỉ bản đã duyệt, DTO allowlist, không biển số (D-13), chưa có ảnh (SM-D3); `test_showcase.py` 4 test; trang `/fleet`, `/fleet/vehicles/:id`, `/fleet/drivers/:id`; contract §16.7 |
+| SM-E2 | Đánh giá xe và tài xế | DONE | Migration `f5a7b9c1d3e5`; chỉ chuyến `COMPLETED` của chính khách, xe và tài xế riêng, không trùng; ADMIN ẩn có lý do (SM-Q10); `test_reviews.py` 5 test; trang `/my-reviews`, `/admin/reviews`; contract §16.6 |
 | SM-F1 | Blog: danh mục, bài, kiểm duyệt, bookmark | TODO | Ảnh trong bài phụ thuộc storage |
 | SM-G1 | Charter + Showcase, phân biệt hai loại booking ở UI | TODO | Không hồi quy Charter |
 | SM-H1 | Gắn chi nhánh cho bảng Charter (migration đưa dữ liệu cũ vào chi nhánh chính) | TODO | Cần migration dữ liệu; chỉ trên DB test |
@@ -66,6 +66,7 @@ Ghi chú kỹ thuật (không phải quy tắc nghiệp vụ): `LOCATION_STALE_S
 | SM-Q7 | Booking code cho khách (D-05) | Tra cứu | Chưa làm |
 | SM-Q8 | Ngưỡng dữ liệu GPS cũ | Live Trip | Cấu hình kỹ thuật, mặc định 120 giây |
 | SM-Q9 | Ai xác minh giấy tờ xe | SM-D1 | Đang dùng ADMIN (giống SM-Q5), STAFF nhập và cập nhật; có thể đổi |
+| SM-Q10 | Ai kiểm duyệt (ẩn) đánh giá | SM-E2 | Giả định: chỉ ADMIN ẩn/hiện lại, có lý do và nhật ký; STAFF chỉ xem; không xoá, không sửa đánh giá. Có thể đổi |
 
 ## Nhật ký
 
@@ -78,3 +79,4 @@ Ghi chú kỹ thuật (không phải quy tắc nghiệp vụ): `LOCATION_STALE_S
 | 2026-12-24 | Phase C Live Trip (backend + giao diện) | 6 test backend, suite 739 passed (runtime role); migration chu kỳ; 6 đột biến bị bắt; vitest 29 passed |
 | 2026-12-24 | SM-D1 giấy tờ xe và cảnh báo hết hạn | 13 test backend, suite 752 passed; 4 đột biến bị bắt; vitest 33 passed |
 | 2026-12-24 | SM-D2 hồ sơ xe và tài xế có duyệt | 4 test backend, suite 756 passed; 4 đột biến bị bắt; vitest 37 passed |
+| 2026-12-24 | SM-E2 đánh giá + SM-E1 showcase công khai | 9 test backend, suite 765 passed (runtime role); migration chu kỳ; 5 đột biến bị bắt; vitest 40 passed, tsc, build |

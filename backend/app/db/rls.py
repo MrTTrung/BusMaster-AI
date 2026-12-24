@@ -53,8 +53,9 @@ SHARED_RIDE_TABLES = (  # migration b5c7d9e1f3a5 (Smart Mobility Phase B)
 LIVE_TRIP_TABLES = ("ride_trip_locations",)  # migration c9d1e3f5a7b9 (Phase C)
 FLEET_DOCUMENT_TABLES = ("vehicle_documents",)  # migration d1e3f5a7b9c1 (SM-D1)
 PROFILE_TABLES = ("vehicle_profiles", "driver_profiles")  # migration e3f5a7b9c1d3 (SM-D2)
+REVIEW_TABLES = ("reviews",)  # migration f5a7b9c1d3e5 (SM-E2)
 TENANT_TABLES = (CORE_TENANT_TABLES + SHARED_RIDE_TABLES + LIVE_TRIP_TABLES + FLEET_DOCUMENT_TABLES
-                 + PROFILE_TABLES)
+                 + PROFILE_TABLES + REVIEW_TABLES)
 # Columns of organizations the runtime role may update (company settings).
 CORE_ORGANIZATION_UPDATE_COLUMNS = ("name", "updated_at")
 ORGANIZATION_UPDATE_COLUMNS = CORE_ORGANIZATION_UPDATE_COLUMNS + ("ride_customer_cancel_cutoff_minutes",)

@@ -20,6 +20,7 @@ from app.models.mobility import (
 
 from app.models.vehicle_document import VehicleDocument
 from app.models.profile import DriverProfile, VehicleProfile
+from app.models.review import Review
 
 __all__ = [
     "Organization",
@@ -48,6 +49,7 @@ __all__ = [
     "VehicleDocument",
     "VehicleProfile",
     "DriverProfile",
+    "Review",
     "RideTripStop",
     "RideBooking",
     "RideSeatSegment",

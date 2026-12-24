@@ -125,6 +125,10 @@ class World:
         branch_ids = list(self.branches.values())
         user_ids = [a.id for a in self.accounts]
         with self.owner.begin() as o:
+            if o.execute(text("SELECT to_regclass('public.reviews')")).scalar() is not None:
+                o.execute(text("DELETE FROM reviews WHERE organization_id = :ob OR customer_id IN "
+                               "(SELECT id FROM customers WHERE user_id IN (SELECT id FROM users WHERE email LIKE :d))"),
+                          {"ob": self.org_b, "d": f"%@{DOMAIN}"})
             for table, parent_col, parent in BRANCH_SCOPED_CLEANUP:
                 if o.execute(text("SELECT to_regclass(:t)"), {"t": f"public.{table}"}).scalar() is None:
                     continue

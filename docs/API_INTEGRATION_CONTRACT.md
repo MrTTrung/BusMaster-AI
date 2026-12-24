@@ -1332,3 +1332,46 @@ Prefix `/api/v1/profiles`. Each profile has a working copy (`content`) and the l
 - Unknown fields → `422`. This also refuses a plate or a photo URL: file storage is not approved (Q-04, SM-D3).
 
 **Response:** `{id, kind, subject_id, subject_label, content, status, published, published_at, submitted_at, reviewed_at, review_note, has_unpublished_changes, updated_at}`. `subject_label` (plate or account name) is for staff and the owner only.
+
+### 16.6 Trip reviews (SM-E2, decision SM-05)
+
+Prefix `/api/v1/reviews`. Migration `f5a7b9c1d3e5`, table `reviews` (RLS FORCE, composite tenant FKs).
+
+**Rules.**
+- Only the customer who owns a completed trip can review it:
+  - Shared Ride: a `ride_booking` with status `COMPLETED`;
+  - Charter: a booking of the customer whose `trip.status` is `COMPLETED`.
+- The vehicle and the driver are taken from the trip, never from the request. They are reviewed separately, once each per booking or trip: a duplicate returns `409`.
+- Anything else returns `404` (not yours, other company) or `422` (not completed).
+- A review is never edited or deleted. ADMIN can hide it with a reason (audited `review.hide`) or restore it (`review.unhide`). Hidden reviews do not count in public ratings.
+
+**Endpoints.**
+- CUSTOMER:
+  - `GET /eligible` → `[{source: ride|charter, source_id, title, completed_at, vehicle_reviewed, driver_reviewed}]`;
+  - `GET /mine`;
+  - `POST ""` `{source, source_id, subject: VEHICLE|DRIVER, rating 1–5, comment? ≤ 1000}` → `201`.
+- ADMIN/STAFF: `GET ?status=VISIBLE|HIDDEN`.
+- ADMIN only: `POST /{id}/hide` `{reason ≥ 5}`, `POST /{id}/unhide`.
+
+**Validation.** The comment may not contain an e-mail address or a phone number (same check as §16.5). Unknown fields → `422`.
+
+**Response:** `{id, subject_type, subject_label, source, source_id, rating, comment, status, hidden_reason, created_at}`.
+
+### 16.7 Public showcase (SM-E1)
+
+Prefix `/api/v1/showcase`. No account needed; it serves the public company only (`get_public_db`, RLS applies).
+
+**What is shown.**
+- Only profiles with an ADMIN-approved snapshot (`published`): active vehicles and `ACTIVE` drivers. An edit under review never changes the public version.
+- Ids are profile ids, never vehicle, driver or user ids.
+- Allowlist only:
+  - no plate (D-13), phone, e-mail, licence number, documents or customer identity;
+  - no photos until storage is approved (SM-D3).
+- Ratings are the average and count of `VISIBLE` reviews. A public review is `{rating, comment, created_at}`, with no name.
+
+**Endpoints.**
+- `GET /vehicles?seats_min&vehicle_type&q` → `[{id, headline, description, amenities, vehicle_type, seat_capacity, brand, model, manufacture_year, rating_avg, rating_count, published_at}]`;
+- `GET /vehicles/{profile_id}` → the same fields plus `reviews[]`;
+- `GET /drivers` → `[{id, display_name, bio, years_experience, languages, rating_avg, rating_count, published_at}]`;
+- `GET /drivers/{profile_id}` → the same fields plus `reviews[]`.
+- Unknown or unpublished → `404`.
