@@ -68,3 +68,21 @@ def test_duplicate_code_and_unknown_organization(cleanup, owner_db):
                     password="Pytest-Cli-Passw0rd", organization_code="does-not-exist")
     with owner_db.connect() as db:
         assert db.execute(text("SELECT count(*) FROM organizations WHERE code = :c"), {"c": code}).scalar() == 1
+
+
+def test_demo_organization_rules(cleanup, owner_db):
+    code = f"demo-pyt-{uuid.uuid4().hex[:6]}"
+    with Session(owner_db) as db:
+        with pytest.raises(OrganizationCreationError):  # never on production
+            create_organization(db, code=code, name="Thử", is_demo=True, app_env="production")
+        with pytest.raises(OrganizationCreationError):  # a demo code starts with demo-
+            create_organization(db, code=f"pyt-{uuid.uuid4().hex[:6]}", name="Thử", is_demo=True)
+        with pytest.raises(OrganizationCreationError):  # demo- is reserved for demo organizations
+            create_organization(db, code=code, name="Thử")
+        cleanup.append(code)
+        org = create_organization(db, code=code, name="Nhà xe mẫu", is_demo=True, app_env="test")
+        assert org.is_demo and org.name == "[DEMO] Nhà xe mẫu"
+    with Session(owner_db) as db:
+        plain = f"pyt-cli-{uuid.uuid4().hex[:6]}"
+        cleanup.append(plain)
+        assert create_organization(db, code=plain, name="Nhà xe thật").is_demo is False

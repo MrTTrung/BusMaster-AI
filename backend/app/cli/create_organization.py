@@ -25,18 +25,33 @@ class OrganizationCreationError(ValueError):
     """Invalid input or an existing code; nothing was written."""
 
 
-def create_organization(db: Session, *, code: str, name: str) -> Organization:
+DEMO_PREFIX = "demo-"  # SM-K: a demo organization is recognisable by its code and name
+DEMO_LABEL = "[DEMO]"
+
+
+def create_organization(
+    db: Session, *, code: str, name: str, is_demo: bool = False, app_env: str = "development"
+) -> Organization:
     normalized = (code or "").strip().lower()
     if not CODE_PATTERN.match(normalized):
         raise OrganizationCreationError(
             "Mã tổ chức gồm 3-50 ký tự a-z, 0-9 và dấu gạch ngang, không bắt đầu/kết thúc bằng gạch ngang"
         )
     clean_name = (name or "").strip()
+    if is_demo:
+        if (app_env or "").strip().lower() == "production":
+            raise OrganizationCreationError("Không tạo tổ chức demo trên môi trường production")
+        if not normalized.startswith(DEMO_PREFIX):
+            raise OrganizationCreationError(f"Mã tổ chức demo phải bắt đầu bằng '{DEMO_PREFIX}'")
+        if clean_name and not clean_name.startswith(DEMO_LABEL):
+            clean_name = f"{DEMO_LABEL} {clean_name}"
+    elif normalized.startswith(DEMO_PREFIX):
+        raise OrganizationCreationError(f"Mã bắt đầu bằng '{DEMO_PREFIX}' chỉ dùng cho tổ chức demo (--demo)")
     if not clean_name or len(clean_name) > 255:
         raise OrganizationCreationError("Tên tổ chức không được rỗng và tối đa 255 ký tự")
     if db.query(Organization.id).filter(Organization.code == normalized).first():
         raise OrganizationCreationError("Mã tổ chức đã tồn tại")
-    organization = Organization(code=normalized, name=clean_name, is_active=True)
+    organization = Organization(code=normalized, name=clean_name, is_active=True, is_demo=is_demo)
     db.add(organization)
     try:
         db.commit()
@@ -51,17 +66,22 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser = argparse.ArgumentParser(description="Tạo tổ chức (công ty) AI Smart Bus (chạy trên máy chủ).")
     parser.add_argument("--code", required=True)
     parser.add_argument("--name", required=True)
+    parser.add_argument("--demo", action="store_true",
+                        help="tổ chức chỉ chứa dữ liệu demo: không thể đặt vé (bị từ chối trên production)")
     args = parser.parse_args(argv)
 
+    from app.core.config import settings
     from app.db.session import SessionLocal  # connects using backend/.env
 
     try:
         with SessionLocal() as db:
-            organization = create_organization(db, code=args.code, name=args.name)
+            organization = create_organization(db, code=args.code, name=args.name, is_demo=args.demo,
+                                               app_env=settings.APP_ENV)
     except OrganizationCreationError as exc:
         print(f"Không tạo được tổ chức: {exc}", file=sys.stderr)
         return 2
-    print(f"Đã tạo tổ chức {organization.code} ({organization.name}).")
+    print(f"Đã tạo tổ chức {organization.code} ({organization.name})"
+          + (": tổ chức demo, không thể đặt vé." if organization.is_demo else "."))
     return 0
 
 

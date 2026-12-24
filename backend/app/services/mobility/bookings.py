@@ -36,7 +36,7 @@ from app.models.mobility import RideBooking, RideTrip, RideTripStop, RouteFare
 from app.models.organization import Organization
 from app.models.user import User
 from app.schemas.mobility import RideBookingCreate
-from app.services import audit
+from app.services import audit, demo
 from app.services.mobility import inventory
 from app.services.mobility.common import commit, conflict, fail, not_found, now, unprocessable
 from app.services.mobility.trips import approved_stop_ids, driver_trip, get_trip, load_trip
@@ -80,6 +80,8 @@ def create_booking(db: Session, user: User, data: RideBookingCreate) -> RideBook
     trip = load_trip(db, data.ride_trip_id, lock=True)
     if user.role in STAFF_ROLES:
         require_branch(user, trip.branch_id, not_found="Trip not found")
+    if demo.is_demo(db, trip.organization_id):
+        raise fail(db, conflict(demo.DEMO_REFUSAL))
     if trip.status not in ("OPEN", "IN_PROGRESS"):
         raise fail(db, conflict("The trip is not open for booking"))
     by_stop = {s.stop_id: s for s in trip.stops}

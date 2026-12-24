@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from app.models.booking import Booking
 from app.models.trip import Trip
 from app.models.user import User
-from app.services import audit
+from app.services import audit, demo
 
 BOOKING_AUDIT_FIELDS = (
     "customer_id", "pickup_address", "destination", "departure_time", "return_time",
@@ -88,6 +88,8 @@ class BookingService:
     def create(
         self, db: Session, booking_in: BookingCreate, current_user: User
     ) -> Booking:
+        if demo.is_demo(db, current_user.organization_id):
+            raise HTTPException(status_code=http_status.HTTP_409_CONFLICT, detail=demo.DEMO_REFUSAL)
         if current_user.role == CUSTOMER_ROLE:
             own_customer = booking_repo.get_customer_by_user_id(
                 db, current_user.id

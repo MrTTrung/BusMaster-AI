@@ -27,6 +27,8 @@ class Organization(Base):
     code: Mapped[str] = mapped_column(String(50), nullable=False, unique=True, index=True)
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    # SM-K: demo data only; nothing in a demo organization can be booked. Set by the owner role only.
+    is_demo: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text("false"))
     # Smart Mobility SM-Q2: minutes before departure until which a customer may
     # cancel a Shared Ride booking alone. NULL (default): customers cannot.
     ride_customer_cancel_cutoff_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
