@@ -55,7 +55,9 @@ const parseValidationIssues = (details: unknown): ValidationIssue[] => {
       loc: Array.isArray(item.loc)
         ? item.loc.filter((part): part is string | number => typeof part === 'string' || typeof part === 'number')
         : [],
-      msg: typeof item.msg === 'string' && item.msg.trim() ? item.msg.trim() : 'Dữ liệu không hợp lệ',
+      // SM-K: the backend adds a Vietnamese msg_vi next to the original msg.
+      msg: typeof item.msg_vi === 'string' && item.msg_vi.trim() ? item.msg_vi.trim()
+        : typeof item.msg === 'string' && item.msg.trim() ? item.msg.trim() : 'Dữ liệu không hợp lệ',
       type: typeof item.type === 'string' ? item.type : 'validation_error',
     }));
 };
@@ -87,12 +89,15 @@ export class ApiError extends Error {
   readonly details: unknown;
   readonly validationIssues: ValidationIssue[];
   readonly fieldErrors: Record<string, string>;
+  /** SM-K: stable error code of a 409/422 (e.g. DEMO_NOT_BOOKABLE); null when the API sent none. */
+  readonly code: string | null;
 
-  constructor(message: string, status: number, details?: unknown) {
+  constructor(message: string, status: number, details?: unknown, code: string | null = null) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.details = details;
+    this.code = code;
     this.validationIssues = parseValidationIssues(details);
     this.fieldErrors = extractFieldErrors(this.validationIssues);
   }
@@ -122,6 +127,7 @@ export const getErrorMessage = (err: unknown, fallback: string): string => {
         : 'Bạn không có quyền thực hiện thao tác này (HTTP 403).';
     }
     if (err.isConflict) {
+      if (err.code) return err.message; // already a Vietnamese sentence from the API (SM-K)
       return err.message && !err.message.startsWith('Request failed')
         ? `Xung đột dữ liệu: ${err.message}`
         : 'Dữ liệu đang bị xung đột hoặc đã tồn tại (HTTP 409).';
@@ -195,15 +201,17 @@ export class ApiClient {
         unauthorizedHandler?.();
       }
 
-      const detail =
-        payload && typeof payload === 'object' && 'detail' in payload
-          ? (payload as { detail: unknown }).detail
-          : null;
+      const body = payload && typeof payload === 'object' ? (payload as Record<string, unknown>) : null;
+      const detail = body && 'detail' in body ? body.detail : null;
+      // SM-K: 409/422 carry a Vietnamese `message` and a stable `code`; `detail` stays for debugging.
+      const message = typeof body?.message === 'string' && body.message.trim() ? body.message.trim() : null;
+      const code = typeof body?.code === 'string' ? body.code : null;
 
       throw new ApiError(
-        errorMessage(detail, response.status, `Request failed with status ${response.status}`),
+        message ?? errorMessage(detail, response.status, `Request failed with status ${response.status}`),
         response.status,
         detail,
+        code,
       );
     }
 

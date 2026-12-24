@@ -1,0 +1,43 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ApiError, apiClient, getErrorMessage } from './api-client';
+
+const reply = (status: number, body: unknown) =>
+  vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify(body), {
+    status, headers: { 'Content-Type': 'application/json' },
+  }));
+
+const fail = async (): Promise<ApiError> => {
+  try { await apiClient.get('/api/v1/x', { auth: false }); } catch (e) { return e as ApiError; }
+  throw new Error('expected an error');
+};
+
+afterEach(() => vi.restoreAllMocks());
+
+describe('API errors (SM-K)', () => {
+  it('shows the Vietnamese message, keeps the code and the original detail', async () => {
+    reply(409, { detail: 'Demo data cannot be booked', code: 'DEMO_NOT_BOOKABLE', message: 'Đây là dữ liệu demo: không thể đặt vé hay giao dịch.' });
+    const err = await fail();
+    expect(err.status).toBe(409);
+    expect(err.code).toBe('DEMO_NOT_BOOKABLE');
+    expect(err.details).toBe('Demo data cannot be booked');
+    expect(getErrorMessage(err, 'x')).toBe('Đây là dữ liệu demo: không thể đặt vé hay giao dịch.');
+  });
+
+  it('uses msg_vi for field errors', async () => {
+    reply(422, {
+      code: 'VALIDATION_ERROR', message: 'Dữ liệu gửi lên không hợp lệ: name: Bắt buộc nhập.',
+      detail: [{ loc: ['body', 'name'], msg: 'Field required', type: 'missing', msg_vi: 'Bắt buộc nhập.' }],
+    });
+    const err = await fail();
+    expect(err.message).toBe('Dữ liệu gửi lên không hợp lệ: name: Bắt buộc nhập.');
+    expect(err.fieldErrors.name).toBe('Bắt buộc nhập.');
+    expect(err.validationIssues[0].type).toBe('missing');
+  });
+
+  it('still works with an older response that has only detail', async () => {
+    reply(409, { detail: 'License plate already exists' });
+    const err = await fail();
+    expect(err.code).toBeNull();
+    expect(getErrorMessage(err, 'x')).toBe('Xung đột dữ liệu: License plate already exists');
+  });
+});

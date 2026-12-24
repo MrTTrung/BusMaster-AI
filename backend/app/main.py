@@ -6,6 +6,7 @@ from fastapi.responses import RedirectResponse
 
 from app.core.access_log import install_access_log_filter
 from app.core.config import settings
+from app.core import errors
 from app.core.startup import check_database_role, initialize_audit
 from app.core.workers import check_single_worker
 from app.api.v1.router import api_router
@@ -21,6 +22,9 @@ app = FastAPI(
     docs_url=f"{settings.API_V1_STR}/docs",
     redoc_url=f"{settings.API_V1_STR}/redoc",
 )
+
+# SM-K: 409/422 keep their detail and gain a stable code and a Vietnamese message.
+errors.install(app)
 
 # CORS
 app.add_middleware(
