@@ -98,7 +98,7 @@ export const AdminLayout: React.FC = () => {
     {
       label: 'Vận hành',
       items: [
-        { title: 'Đơn đặt xe', href: '/admin/bookings', icon: Clock },
+        { title: 'Đơn thuê xe', href: '/admin/bookings', icon: Clock },
         { title: 'Trợ lý AI', href: '/admin/ai-assistant', icon: Sparkles },
         { title: 'Trợ lý đa năng', href: '/admin/copilot', icon: MessagesSquare },
         { title: 'Copilot vận hành', href: '/admin/ai-operations', icon: Activity },

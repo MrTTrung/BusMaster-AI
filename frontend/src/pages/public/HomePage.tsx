@@ -12,11 +12,16 @@ import { useAuth } from '@/context/AuthContext';
  * approves a list). Vehicle sizes 29/35/45 come from docs/BUSINESS_ANALYSIS.md.
  */
 
+const SERVICES = [
+  { title: 'Thuê nguyên xe theo đoàn', text: 'Gửi yêu cầu với lịch trình của đoàn; nhà xe kiểm tra lịch và xác nhận.', to: '/book', cta: 'Gửi yêu cầu thuê xe' },
+  { title: 'Đi chung theo tuyến', text: 'Mua ghế trên chuyến có tuyến và giờ chạy cố định, lên và xuống ở điểm dừng đã duyệt.', to: '/rides', cta: 'Tìm chuyến đi chung' },
+];
+
 const STEPS = [
   { icon: LogIn, title: 'Đăng nhập hoặc đăng ký', text: 'Tài khoản khách hàng giúp bạn gửi yêu cầu và theo dõi đơn.' },
   { icon: ClipboardCheck, title: 'Gửi yêu cầu thuê xe', text: 'Điền điểm đón, điểm đến, thời gian và số khách, hoặc nhờ trợ lý AI soạn nháp từ tin nhắn của bạn.' },
   { icon: CalendarCheck2, title: 'Nhà xe xác nhận', text: 'Nhà xe kiểm tra lịch xe, tài xế và xác nhận đơn. Đơn chỉ được chốt khi nhà xe xác nhận.' },
-  { icon: Users, title: 'Theo dõi đơn', text: 'Xem trạng thái và thông tin đơn bất cứ lúc nào trong mục “Đơn của tôi”.' },
+  { icon: Users, title: 'Theo dõi đơn', text: 'Xem trạng thái và thông tin đơn bất cứ lúc nào trong mục “Đơn thuê xe”.' },
 ];
 
 const SIZES = [
@@ -86,6 +91,24 @@ export const HomePage: React.FC = () => {
         </div>
       </section>
 
+      {/* Two services: Charter (whole vehicle) and Shared Ride (a seat on a route) */}
+      <section aria-labelledby="services-title" className="mx-auto max-w-7xl px-4 pt-16 sm:px-6 lg:px-8">
+        <h2 id="services-title" className="text-2xl font-semibold tracking-tight text-foreground">Hai cách đi cùng chúng tôi</h2>
+        <div className="mt-6 grid gap-4 md:grid-cols-2">
+          {SERVICES.map(({ title, text, to, cta }) => (
+            <div key={title} className="flex flex-col justify-between gap-4 rounded-xl border bg-card p-6 shadow-xs transition-colors hover:border-primary/40">
+              <div className="space-y-1.5">
+                <h3 className="text-base font-semibold text-foreground">{title}</h3>
+                <p className="text-sm leading-relaxed text-muted-foreground">{text}</p>
+              </div>
+              <Button asChild variant="outline" size="sm" className="self-start">
+                <Link to={to}>{cta} <ArrowRight className="ml-1.5 h-4 w-4" aria-hidden="true" /></Link>
+              </Button>
+            </div>
+          ))}
+        </div>
+      </section>
+
       {/* How it works */}
       <section aria-labelledby="how-title" className="mx-auto max-w-7xl px-4 pt-16 sm:px-6 lg:px-8">
         <div className="max-w-2xl space-y-2">
@@ -113,7 +136,8 @@ export const HomePage: React.FC = () => {
         <div className="max-w-2xl space-y-2">
           <h2 id="fleet-title" className="text-2xl font-semibold tracking-tight text-foreground">Chọn cỡ xe theo số khách</h2>
           <p className="text-sm text-muted-foreground">
-            Bạn chọn cỡ xe khi gửi yêu cầu; nhà xe xếp xe cụ thể sau khi kiểm tra lịch.
+            Bạn chọn cỡ xe khi gửi yêu cầu; nhà xe xếp xe cụ thể sau khi kiểm tra lịch.{' '}
+            <Link to="/fleet" className="text-primary underline-offset-4 hover:underline">Xem đội xe và đánh giá</Link>.
           </p>
         </div>
         <div className="mt-8 grid gap-4 md:grid-cols-3">
@@ -126,7 +150,7 @@ export const HomePage: React.FC = () => {
                 <p className="mt-1 text-sm text-muted-foreground">{text}</p>
               </div>
               <Button asChild variant="outline" size="sm">
-                <Link to="/book" aria-label={`Đặt xe ${seats} chỗ`}>Đặt xe</Link>
+                <Link to={`/book?seats=${seats}`} aria-label={`Đặt xe ${seats} chỗ`}>Đặt xe</Link>
               </Button>
             </div>
           ))}

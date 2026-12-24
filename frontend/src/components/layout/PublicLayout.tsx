@@ -57,7 +57,7 @@ export const PublicLayout: React.FC = () => {
             <NavLink to="/fleet" className={navClass}>Đội xe</NavLink>
             <NavLink to="/blog" className={navClass}>Blog</NavLink>
             <NavLink to="/lookup" className={navClass}>Tra cứu đơn</NavLink>
-            {isCustomer && <NavLink to="/my-bookings" className={navClass}>Đơn của tôi</NavLink>}
+            {isCustomer && <NavLink to="/my-bookings" className={navClass}>Đơn thuê xe</NavLink>}
             {isCustomer && <NavLink to="/my-rides" className={navClass}>Vé đi chung</NavLink>}
             {isCustomer && <NavLink to="/my-reviews" className={navClass}>Đánh giá</NavLink>}
             {isCustomer && <NavLink to="/copilot" className={navClass}>Trợ lý AI</NavLink>}
@@ -101,7 +101,7 @@ export const PublicLayout: React.FC = () => {
             <NavLink to="/fleet" className={navClass}>Đội xe</NavLink>
             <NavLink to="/blog" className={navClass}>Blog</NavLink>
             <NavLink to="/lookup" className={navClass}>Tra cứu</NavLink>
-            {isCustomer && <NavLink to="/my-bookings" className={navClass}>Đơn của tôi</NavLink>}
+            {isCustomer && <NavLink to="/my-bookings" className={navClass}>Đơn thuê xe</NavLink>}
             {isCustomer && <NavLink to="/my-rides" className={navClass}>Vé đi chung</NavLink>}
             {isCustomer && <NavLink to="/my-reviews" className={navClass}>Đánh giá</NavLink>}
             {isCustomer && <NavLink to="/copilot" className={navClass}>Trợ lý AI</NavLink>}

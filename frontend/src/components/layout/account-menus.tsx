@@ -75,7 +75,7 @@ export const PublicAccountMenu: React.FC<AccountMenuProps> = (props) => {
         </DropdownMenuItem>
         {role === 'CUSTOMER' && (
           <DropdownMenuItem onSelect={() => navigate('/my-bookings')}>
-            <ClipboardList aria-hidden="true" /> Đơn của tôi
+            <ClipboardList aria-hidden="true" /> Đơn thuê xe
           </DropdownMenuItem>
         )}
         {role === 'CUSTOMER' && (

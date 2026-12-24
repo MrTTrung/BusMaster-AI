@@ -158,7 +158,7 @@ export const ShowcaseVehiclePage: React.FC = () => {
                   {v.amenities.map((a) => <li key={a} className="rounded-full border px-3 py-1 text-xs">{a}</li>)}
                 </ul>
               )}
-              <Button asChild size="sm" className="mt-2"><Link to="/book">Đặt xe</Link></Button>
+              <Button asChild size="sm" className="mt-2"><Link to={`/book?seats=${v.seatCapacity}`}>Thuê xe cỡ này</Link></Button>
             </div>
           </div>
           <ReviewList reviews={v.reviews} />

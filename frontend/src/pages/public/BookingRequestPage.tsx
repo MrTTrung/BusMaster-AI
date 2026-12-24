@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { AlertCircle, CalendarClock, CheckCircle2, Info, Loader2, LogIn, MapPin, Phone, Sparkles, UserRound, Users } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -38,6 +38,7 @@ type FieldKey = keyof Form;
 
 const EMPTY: Form = { pickup: '', destination: '', depDate: '', depTime: '', retDate: '', retTime: '', passengers: '', seats: '', notes: '' };
 const MAX_COUNT = 1000; // same bound as the AI draft schema
+const seatsParam = (v: string | null) => (v && /^\d{1,4}$/.test(v) && Number(v) >= 1 && Number(v) <= MAX_COUNT ? String(Number(v)) : '');
 
 const LABELS: Record<FieldKey, string> = {
   pickup: 'Điểm đón', destination: 'Điểm đến', depDate: 'Ngày đi', depTime: 'Giờ đi', retDate: 'Ngày về', retTime: 'Giờ về',
@@ -128,7 +129,9 @@ export const BookingRequestPage: React.FC = () => {
   const navigate = useNavigate();
   const isCustomer = isAuthenticated && user?.role?.toUpperCase() === 'CUSTOMER';
 
-  const [form, setForm] = useState<Form>(EMPTY);
+  const [params] = useSearchParams();
+  // ?seats=N from the home page or the fleet showcase: a suggestion the customer can change.
+  const [form, setForm] = useState<Form>(() => ({ ...EMPTY, seats: seatsParam(params.get('seats')) }));
   const [aiFilled, setAiFilled] = useState<Set<FieldKey>>(new Set());
   const [touched, setTouched] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -487,7 +490,7 @@ export const BookingRequestPage: React.FC = () => {
 
       {isCustomer && (
         <p className="text-center text-xs text-muted-foreground">
-          Theo dõi các yêu cầu đã gửi tại <Link to="/my-bookings" className="text-primary underline-offset-4 hover:underline">Đơn của tôi</Link>.
+          Theo dõi các yêu cầu đã gửi tại <Link to="/my-bookings" className="text-primary underline-offset-4 hover:underline">Đơn thuê xe</Link>.
         </p>
       )}
     </div>

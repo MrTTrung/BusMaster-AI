@@ -47,7 +47,7 @@ Ghi chú kỹ thuật (không phải quy tắc nghiệp vụ): `LOCATION_STALE_S
 | SM-E1 | Showcase xe công khai, lọc, chi tiết | DONE | `/api/v1/showcase` chỉ bản đã duyệt, DTO allowlist, không biển số (D-13), chưa có ảnh (SM-D3); `test_showcase.py` 4 test; trang `/fleet`, `/fleet/vehicles/:id`, `/fleet/drivers/:id`; contract §16.7 |
 | SM-E2 | Đánh giá xe và tài xế | DONE | Migration `f5a7b9c1d3e5`; chỉ chuyến `COMPLETED` của chính khách, xe và tài xế riêng, không trùng; ADMIN ẩn có lý do (SM-Q10); `test_reviews.py` 5 test; trang `/my-reviews`, `/admin/reviews`; contract §16.6 |
 | SM-F1 | Blog: danh mục, bài, kiểm duyệt, bookmark | DONE (không ảnh) | Migration `a7b9c1d3e5f7` (3 bảng, RLS FORCE); bản đã xuất bản tách riêng; `test_blog.py` 5 test; `/blog`, `/blog/:id`, `/admin/blog`, `/driver/blog`; contract §16.8. Ảnh trong bài chờ storage (Q-04) |
-| SM-G1 | Charter + Showcase, phân biệt hai loại booking ở UI | TODO | Không hồi quy Charter |
+| SM-G1 | Charter + Showcase, phân biệt hai loại booking ở UI | DONE | Chỉ giao diện, không đổi API/dữ liệu Charter. Trang chủ giới thiệu hai dịch vụ; nhãn tách "Đơn thuê xe" (Charter) và "Vé đi chung", có liên kết chéo; `/book?seats=N` điền sẵn cỡ xe từ trang chủ và showcase (gợi ý, khách sửa được; giá trị sai bị bỏ qua); vitest 3 test |
 | SM-H1 | Gắn chi nhánh cho bảng Charter (migration đưa dữ liệu cũ vào chi nhánh chính) | TODO | Cần migration dữ liệu; chỉ trên DB test |
 | SM-H2 | Màn hình quản trị tuyến, điểm, chuyến, booking Shared Ride, nội dung | TODO | |
 | SM-I | Kiểm thử E2E, đồng thời, browser, Docker | TODO | |
@@ -80,5 +80,6 @@ Ghi chú kỹ thuật (không phải quy tắc nghiệp vụ): `LOCATION_STALE_S
 | 2026-12-24 | Phase C Live Trip (backend + giao diện) | 6 test backend, suite 739 passed (runtime role); migration chu kỳ; 6 đột biến bị bắt; vitest 29 passed |
 | 2026-12-24 | SM-D1 giấy tờ xe và cảnh báo hết hạn | 13 test backend, suite 752 passed; 4 đột biến bị bắt; vitest 33 passed |
 | 2026-12-24 | SM-D2 hồ sơ xe và tài xế có duyệt | 4 test backend, suite 756 passed; 4 đột biến bị bắt; vitest 37 passed |
+| 2026-12-24 | SM-G1 Charter + Showcase trên giao diện | vitest 46 passed, tsc, build; backend không đổi |
 | 2026-12-24 | SM-F1 blog (danh mục, duyệt, bookmark) | 5 test backend, suite 770 passed (runtime role); migration chu kỳ; 5 đột biến bị bắt; vitest 43 passed, tsc, build |
 | 2026-12-24 | SM-E2 đánh giá + SM-E1 showcase công khai | 9 test backend, suite 765 passed (runtime role); migration chu kỳ; 5 đột biến bị bắt; vitest 40 passed, tsc, build |

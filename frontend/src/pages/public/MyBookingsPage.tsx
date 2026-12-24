@@ -54,12 +54,15 @@ const BookingList: React.FC = () => {
     <div className="max-w-4xl mx-auto py-10 px-4 sm:px-6 space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-foreground">Đơn của tôi</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">Đơn thuê xe của tôi</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             Các yêu cầu đặt xe đã gửi bằng tài khoản này{!loading && !error ? ` · ${total} đơn` : ''}.
           </p>
         </div>
-        <Link to="/book" className={cn(buttonVariants(), 'gap-1.5')}><Plus className="h-4 w-4" aria-hidden /> Đặt chuyến mới</Link>
+        <div className="flex flex-wrap gap-2">
+          <Link to="/my-rides" className={buttonVariants({ variant: 'outline' })}>Vé đi chung</Link>
+          <Link to="/book" className={cn(buttonVariants(), 'gap-1.5')}><Plus className="h-4 w-4" aria-hidden /> Đặt chuyến mới</Link>
+        </div>
       </div>
 
       {loading ? (

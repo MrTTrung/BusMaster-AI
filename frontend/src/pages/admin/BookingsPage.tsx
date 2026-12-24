@@ -458,9 +458,9 @@ export const BookingsPage: React.FC = () => {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Đơn đặt xe"
+        title="Đơn thuê xe"
         breadcrumb={[{ label: 'Vận hành' }]}
-        description="Tiếp nhận, cập nhật và theo dõi đơn đặt xe. Giờ theo Asia/Ho_Chi_Minh."
+        description="Đơn thuê nguyên xe theo đoàn (Charter): tiếp nhận, cập nhật và theo dõi. Vé đi chung theo tuyến nằm ở mục Đi chung. Giờ theo Asia/Ho_Chi_Minh."
         actions={
           <>
             <Button variant="outline" size="sm" onClick={refreshAll} disabled={isLoading}>

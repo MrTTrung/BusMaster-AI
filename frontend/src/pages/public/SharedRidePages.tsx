@@ -211,7 +211,10 @@ export const MyRidesPage: React.FC = () => {
     <div className="mx-auto max-w-3xl space-y-6 px-4 py-8">
       <div className="flex items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold tracking-tight">Vé đi chung của tôi</h1>
-        <Button asChild variant="outline" size="sm"><Link to="/rides">Tìm chuyến</Link></Button>
+        <div className="flex gap-2">
+          <Button asChild variant="ghost" size="sm"><Link to="/my-bookings">Đơn thuê xe</Link></Button>
+          <Button asChild variant="outline" size="sm"><Link to="/rides">Tìm chuyến</Link></Button>
+        </div>
       </div>
       <div className="rounded-2xl border bg-card shadow-xs">
         <LoadState {...list} onRetry={() => void reload()}
