@@ -11,7 +11,7 @@ Môi trường kiểm thử: PostgreSQL 18 tạm (tmpfs, không volume), test ch
 | TASK | Nội dung | Phụ thuộc | Trạng thái | Acceptance criteria | Bằng chứng | Commit |
 |---|---|---|---|---|---|---|
 | SM-A1 | Phạm vi sản phẩm, Charter/Shared Ride, mô hình dữ liệu, quyền | — | DONE | Tài liệu thiết kế; quyết định mới ghi ở Decision Matrix §14; quyết định còn thiếu liệt kê | `SMART_MOBILITY_ARCHITECTURE.md`, `BUSINESS_DECISION_MATRIX.md` §14 | (commit Phase A) |
-| SM-A2 | Phạm vi chi nhánh: `users.branch_id`, ADMIN gán chi nhánh cho STAFF, helper kiểm chi nhánh | Q-01, RLS | DONE | STAFF chỉ thấy/ghi chi nhánh mình trên bảng Shared Ride; STAFF chưa phân công bị từ chối; ADMIN thấy mọi chi nhánh; không cross-company | Migration `a2c4e6f8b0d1` (upgrade/downgrade/upgrade); `tests/mobility/test_branch_scope.py` 7 test; suite 715 passed bằng role runtime; 2 đột biến bị bắt; vitest `staff-branch-field.test.tsx` 2 test; contract §16.1. Áp dụng cho bảng Charter: SM-H1 | (commit SM-A2) |
+| SM-A2 | Phạm vi chi nhánh: `users.branch_id`, ADMIN gán chi nhánh cho STAFF, helper kiểm chi nhánh | Q-01, RLS | DONE | STAFF chỉ thấy/ghi chi nhánh mình trên bảng Shared Ride; STAFF chưa phân công bị từ chối; ADMIN thấy mọi chi nhánh; không cross-company | Migration `a2c4e6f8b0d1` (upgrade/downgrade/upgrade); `tests/mobility/test_branch_scope.py` 7 test; suite 715 passed bằng role runtime; 2 đột biến bị bắt (không hợp lệ: công cụ đột biến hỏng; kết quả chạy lại ở mục Đính chính); vitest `staff-branch-field.test.tsx` 2 test; contract §16.1. Áp dụng cho bảng Charter: SM-H1 | (commit SM-A2) |
 
 ## Phase B — Shared Ride Core
 
@@ -31,8 +31,8 @@ Môi trường kiểm thử: PostgreSQL 18 tạm (tmpfs, không volume), test ch
 
 | TASK | Nội dung | Phụ thuộc | Trạng thái | Acceptance criteria | Bằng chứng |
 |---|---|---|---|---|---|
-| SM-C1 | Tài xế gửi vị trí; cập nhật trạng thái điểm (đến/rời) | SM-B7 | DONE | Chỉ tài xế được giao, chỉ `IN_PROGRESS`; toạ độ hợp lệ; không nhận vị trí tương lai | Migration `c9d1e3f5a7b9` (`ride_trip_locations`, RLS FORCE, runtime chỉ SELECT/INSERT); `test_only_the_assigned_driver_reports_while_running`, `test_locations_are_append_only_for_the_runtime_role`, `test_stop_progress_is_recorded_in_order`; 3 đột biến bị bắt |
-| SM-C2 | Khách theo dõi chuyến: vị trí, `freshness`, ETA theo lịch + độ trễ | SM-C1 | DONE | Chỉ khi có booking hiệu lực và chuyến đang chạy; `STALE`/`NO_SIGNAL` rõ ràng | `test_customer_live_view_freshness_and_eta`, `test_live_view_is_private`, `test_no_live_view_outside_the_running_trip`; 3 đột biến bị bắt; `LiveTripPanel` (vitest 3 test) trên `/my-rides` và `/admin/shared-ride` |
+| SM-C1 | Tài xế gửi vị trí; cập nhật trạng thái điểm (đến/rời) | SM-B7 | DONE | Chỉ tài xế được giao, chỉ `IN_PROGRESS`; toạ độ hợp lệ; không nhận vị trí tương lai | Migration `c9d1e3f5a7b9` (`ride_trip_locations`, RLS FORCE, runtime chỉ SELECT/INSERT); `test_only_the_assigned_driver_reports_while_running`, `test_locations_are_append_only_for_the_runtime_role`, `test_stop_progress_is_recorded_in_order`; 3 đột biến bị bắt (không hợp lệ: công cụ đột biến hỏng; kết quả chạy lại ở mục Đính chính) |
+| SM-C2 | Khách theo dõi chuyến: vị trí, `freshness`, ETA theo lịch + độ trễ | SM-C1 | DONE | Chỉ khi có booking hiệu lực và chuyến đang chạy; `STALE`/`NO_SIGNAL` rõ ràng | `test_customer_live_view_freshness_and_eta`, `test_live_view_is_private`, `test_no_live_view_outside_the_running_trip`; 3 đột biến bị bắt (không hợp lệ: công cụ đột biến hỏng; kết quả chạy lại ở mục Đính chính); `LiveTripPanel` (vitest 3 test) trên `/my-rides` và `/admin/shared-ride` |
 | SM-C3 | Giao diện tài xế: danh sách khách theo điểm, thao tác lên/xuống | SM-B7 | DONE (chờ kiểm trình duyệt ở SM-I) | Responsive mobile | `/driver/rides`: đến/rời điểm, chia sẻ vị trí thật (người lái bật, trình duyệt xin quyền), nút ≥ 40 px; `use-location-sharing` vitest 2 test |
 
 Ghi chú kỹ thuật (không phải quy tắc nghiệp vụ): `LOCATION_STALE_SECONDS = 120`, `LOCATION_FUTURE_TOLERANCE_SECONDS = 30`; trình duyệt gửi tối đa 1 vị trí / 15 giây. Chưa có bản đồ (Q-05) nên chỉ hiện toạ độ và tiến độ theo điểm.
@@ -41,8 +41,8 @@ Ghi chú kỹ thuật (không phải quy tắc nghiệp vụ): `LOCATION_STALE_S
 
 | TASK | Nội dung | Trạng thái | Ghi chú |
 |---|---|---|---|
-| SM-D1 | Giấy tờ xe + cảnh báo 30/15/7/1/quá hạn (trong hệ thống) | DONE | Migration `d1e3f5a7b9c1` (RLS FORCE, unique (xe, loại) trừ OTHER); `test_vehicle_documents.py` 13 test (gồm từng mốc 30/15/7/1/quá hạn); suite 752 passed bằng role runtime; 4 đột biến bị bắt; trang `/admin/vehicle-documents` (vitest 4 test); contract §16.4. Chưa upload tệp (Q-04) |
-| SM-D2 | Hồ sơ tài xế/xe mở rộng, gửi duyệt, duyệt lại khi đổi | DONE | Migration `e3f5a7b9c1d3` (2 bảng, RLS FORCE, bản đã duyệt `published` tách riêng); `test_profiles.py` 4 test; suite 756 passed bằng role runtime; 4 đột biến bị bắt; `/admin/profiles`, `/driver/my-profile` (vitest 4 test); contract §16.5 |
+| SM-D1 | Giấy tờ xe + cảnh báo 30/15/7/1/quá hạn (trong hệ thống) | DONE | Migration `d1e3f5a7b9c1` (RLS FORCE, unique (xe, loại) trừ OTHER); `test_vehicle_documents.py` 13 test (gồm từng mốc 30/15/7/1/quá hạn); suite 752 passed bằng role runtime; 4 đột biến bị bắt (không hợp lệ: công cụ đột biến hỏng; kết quả chạy lại ở mục Đính chính); trang `/admin/vehicle-documents` (vitest 4 test); contract §16.4. Chưa upload tệp (Q-04) |
+| SM-D2 | Hồ sơ tài xế/xe mở rộng, gửi duyệt, duyệt lại khi đổi | DONE | Migration `e3f5a7b9c1d3` (2 bảng, RLS FORCE, bản đã duyệt `published` tách riêng); `test_profiles.py` 4 test; suite 756 passed bằng role runtime; 4 đột biến bị bắt (không hợp lệ: công cụ đột biến hỏng; kết quả chạy lại ở mục Đính chính); `/admin/profiles`, `/driver/my-profile` (vitest 4 test); contract §16.5 |
 | SM-D3 | Thư viện ảnh xe | BLOCKED (một phần) | Lưu trữ tệp chưa duyệt (Q-04). Làm được: mô hình dữ liệu và luồng duyệt; upload chờ duyệt storage |
 | SM-E1 | Showcase xe công khai, lọc, chi tiết | DONE | `/api/v1/showcase` chỉ bản đã duyệt, DTO allowlist, không biển số (D-13), chưa có ảnh (SM-D3); `test_showcase.py` 4 test; trang `/fleet`, `/fleet/vehicles/:id`, `/fleet/drivers/:id`; contract §16.7 |
 | SM-E2 | Đánh giá xe và tài xế | DONE | Migration `f5a7b9c1d3e5`; chỉ chuyến `COMPLETED` của chính khách, xe và tài xế riêng, không trùng; ADMIN ẩn có lý do (SM-Q10); `test_reviews.py` 5 test; trang `/my-reviews`, `/admin/reviews`; contract §16.6 |
@@ -89,21 +89,24 @@ Công cụ đột biến dùng trong phiên làm việc này (`mutate.py`, ngoà
 
 Cách đếm kết quả cũng sai một lần: lệnh đếm tính cả dấu chấm trong thông báo lỗi. Con số SM-I phải là 773 passed + 1 chập chờn. Các lần chạy không có lỗi (715, 733, 739, 752, 756, 765, 770) không bị ảnh hưởng. Lần chạy đầy đủ sau đính chính: 777 test Smart Mobility và lõi đều passed (đếm theo `--collect-only`).
 
+Lịch sử Git không được viết lại. Message của các commit dưới đây vẫn ghi kết quả đột biến không hợp lệ; số liệu đúng là bảng ở trên:
+`29d5ed6` (Phase B), `800e4a8` (Phase C), `8b058aa` (SM-D1), `09efa63` (SM-D2), `3c62b33` (SM-E1/E2), `3a20b7e` (SM-F1), `f49ef99` (SM-I: "Removing the trip lock is caught", thực tế phải đến `47db2ce` mới có test bắt được). Message của `2ecb260` (SM-A2) không ghi số đột biến, nhưng dòng SM-A2 trong bảng thì có. Commit `5bf168e` (ERP-1) chạy bằng công cụ đã sửa, kết quả hợp lệ.
+
 ## Nhật ký
 
 | Ngày | Việc | Bằng chứng |
 |---|---|---|
 | 2026-12-24 | Phase A: thiết kế, tách workstream và backlog | Tài liệu trong commit Phase A |
 | 2026-12-24 | SM-A2: STAFF gán chi nhánh, helper phạm vi chi nhánh | 7 test, suite 715 passed (runtime role) |
-| 2026-12-24 | Phase B backend: điểm dừng, tuyến, giá chặng, chuyến, đặt chỗ theo chặng, huỷ, tài xế, tìm công khai | 18 test, suite 733 passed (runtime role); migration từ đầu; 4 đột biến bị bắt |
+| 2026-12-24 | Phase B backend: điểm dừng, tuyến, giá chặng, chuyến, đặt chỗ theo chặng, huỷ, tài xế, tìm công khai | 18 test, suite 733 passed (runtime role); migration từ đầu; 4 đột biến bị bắt (không hợp lệ: công cụ đột biến hỏng; kết quả chạy lại ở mục Đính chính) |
 | 2026-12-24 | SM-B9 giao diện Shared Ride | vitest 24 passed, tsc, build |
-| 2026-12-24 | Phase C Live Trip (backend + giao diện) | 6 test backend, suite 739 passed (runtime role); migration chu kỳ; 6 đột biến bị bắt; vitest 29 passed |
-| 2026-12-24 | SM-D1 giấy tờ xe và cảnh báo hết hạn | 13 test backend, suite 752 passed; 4 đột biến bị bắt; vitest 33 passed |
-| 2026-12-24 | SM-D2 hồ sơ xe và tài xế có duyệt | 4 test backend, suite 756 passed; 4 đột biến bị bắt; vitest 37 passed |
+| 2026-12-24 | Phase C Live Trip (backend + giao diện) | 6 test backend, suite 739 passed (runtime role); migration chu kỳ; 6 đột biến bị bắt (không hợp lệ: công cụ đột biến hỏng; kết quả chạy lại ở mục Đính chính); vitest 29 passed |
+| 2026-12-24 | SM-D1 giấy tờ xe và cảnh báo hết hạn | 13 test backend, suite 752 passed; 4 đột biến bị bắt (không hợp lệ: công cụ đột biến hỏng; kết quả chạy lại ở mục Đính chính); vitest 33 passed |
+| 2026-12-24 | SM-D2 hồ sơ xe và tài xế có duyệt | 4 test backend, suite 756 passed; 4 đột biến bị bắt (không hợp lệ: công cụ đột biến hỏng; kết quả chạy lại ở mục Đính chính); vitest 37 passed |
 | 2026-12-24 | Đính chính kiểm thử đột biến: sửa công cụ, chạy lại thật, thêm 4 test cho các lỗ hổng tìm thấy | Xem mục Đính chính |
 | 2026-12-24 | SM-J ghi chú phát hành | Tài liệu; không đổi code |
-| 2026-12-24 | SM-I kiểm thử đồng thời + Docker | 4 test đồng thời; suite 781 passed (1 test AI chập chờn có sẵn); image build + chạy thử với DB test; E2E trình duyệt BLOCKED |
+| 2026-12-24 | SM-I kiểm thử đồng thời + Docker | 4 test đồng thời; suite 773 passed + 1 test AI chập chờn có sẵn (trước đây ghi nhầm 781, xem Đính chính); image build + chạy thử với DB test; E2E trình duyệt BLOCKED |
 | 2026-12-24 | SM-H2 tab Vé đi chung cho vận hành; SM-H1 BLOCKED (SM-Q12) | vitest 48 passed, tsc, build; backend không đổi |
 | 2026-12-24 | SM-G1 Charter + Showcase trên giao diện | vitest 46 passed, tsc, build; backend không đổi |
-| 2026-12-24 | SM-F1 blog (danh mục, duyệt, bookmark) | 5 test backend, suite 770 passed (runtime role); migration chu kỳ; 5 đột biến bị bắt; vitest 43 passed, tsc, build |
-| 2026-12-24 | SM-E2 đánh giá + SM-E1 showcase công khai | 9 test backend, suite 765 passed (runtime role); migration chu kỳ; 5 đột biến bị bắt; vitest 40 passed, tsc, build |
+| 2026-12-24 | SM-F1 blog (danh mục, duyệt, bookmark) | 5 test backend, suite 770 passed (runtime role); migration chu kỳ; 5 đột biến bị bắt (không hợp lệ: công cụ đột biến hỏng; kết quả chạy lại ở mục Đính chính); vitest 43 passed, tsc, build |
+| 2026-12-24 | SM-E2 đánh giá + SM-E1 showcase công khai | 9 test backend, suite 765 passed (runtime role); migration chu kỳ; 5 đột biến bị bắt (không hợp lệ: công cụ đột biến hỏng; kết quả chạy lại ở mục Đính chính); vitest 40 passed, tsc, build |

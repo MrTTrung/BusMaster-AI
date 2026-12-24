@@ -2,7 +2,7 @@
 
 > **Trạng thái: CHƯA sẵn sàng Production.** Bản này đã kiểm trên database test cô lập (PostgreSQL trong Docker, role runtime thật, RLS bật). Chưa kiểm trên staging hay Production, chưa kiểm giao diện trên trình duyệt thật. Không đưa lên Production trước khi làm xong mục 5.
 
-Nhánh `feature/frontend-integration`. Ngày 2026-12-24. 12 commit chưa đẩy lên `origin`, từ `f9d11df` đến `f49ef99`. Chưa merge vào `main`/`develop`.
+Nhánh `feature/frontend-integration`. Ngày 2026-12-24. Smart Mobility gồm các commit từ `f9d11df` đến `f49ef99`, cộng commit đính chính `47db2ce`; đã được duyệt đẩy lên `origin`. Chưa merge vào `main`/`develop`.
 
 ## 1. Có gì mới
 
