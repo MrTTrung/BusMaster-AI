@@ -18,6 +18,9 @@ from sqlalchemy.exc import IntegrityError
 from tests.mobility.conftest import client
 
 API = "/api/v1/mobility"
+# SM-K-Q1: approving a stop needs its basis
+BASIS = {"approval_authority": "Sở Xây dựng (thử)", "approval_reference": "PYM-QĐ-01"}
+APPROVE = {"status": "APPROVED", **BASIS}
 
 
 def _future(hours: int = 48) -> str:
@@ -40,7 +43,7 @@ class Net:
             assert r.status_code == 201, r.text
             assert r.json()["status"] == "PENDING_APPROVAL"
             ok = client.patch(f"{API}/stops/{r.json()['id']}/status", headers=self.admin.headers,
-                              json={"status": "APPROVED"})
+                              json=APPROVE)
             assert ok.status_code == 200, ok.text
             self.stops.append(r.json()["id"])
         r = client.post(f"{API}/routes", headers=self.staff.headers, json={
@@ -88,8 +91,19 @@ def test_stop_approval_and_branch_scope(world):
     assert client.patch(f"{API}/stops/{stop}/status", headers=staff1.headers,
                         json={"status": "APPROVED"}).status_code == 403
     assert client.patch(f"{API}/stops/{stop}", headers=staff1.headers, json={"name": "Bến A mới"}).status_code == 200
-    r = client.patch(f"{API}/stops/{stop}/status", headers=admin.headers, json={"status": "APPROVED"})
+    for bad in ({"status": "APPROVED"}, {"status": "APPROVED", "approval_authority": "  ", "approval_reference": "X"},
+                {**APPROVE, "approval_document_date": (datetime.now(timezone.utc) + timedelta(days=2)).date().isoformat()}):
+        assert client.patch(f"{API}/stops/{stop}/status", headers=admin.headers, json=bad).status_code == 422  # SM-K-Q1
+    assert client.get(f"{API}/stops/{stop}", headers=admin.headers).json()["status"] == "PENDING_APPROVAL"
+    r = client.patch(f"{API}/stops/{stop}/status", headers=admin.headers,
+                     json={**APPROVE, "approval_document_date": "2026-01-15", "approval_note": " Văn bản gốc lưu tại văn phòng "})
     assert r.status_code == 200 and r.json()["approved_by"] == str(admin.id)
+    assert {k: r.json()[k] for k in ("approval_authority", "approval_reference", "approval_document_date", "approval_note")} == {
+        **BASIS, "approval_document_date": "2026-01-15", "approval_note": "Văn bản gốc lưu tại văn phòng"}
+    with world.owner.begin() as o:
+        logged = o.execute(text("SELECT changes FROM audit_logs WHERE action = 'stop.approve' AND target_id = :t"),
+                           {"t": stop}).scalar_one()
+    assert logged["after"]["approval_reference"] == "PYM-QĐ-01" and logged["after"]["approval_document_date"] == "2026-01-15"
     assert client.patch(f"{API}/stops/{stop}", headers=staff1.headers, json={"name": "X"}).status_code == 409
     assert client.patch(f"{API}/stops/{stop}", headers=admin.headers, json={"name": "Y"}).status_code == 200
     for role in ("DRIVER", "CUSTOMER"):
@@ -117,7 +131,7 @@ def test_route_rules(world):
     other_branch = world.branch("other")
     other_stop = client.post(f"{API}/stops", headers=admin.headers, json={
         "branch_id": str(other_branch), "code": f"pym-{uuid.uuid4().hex[:6]}", "name": "Khác", "address": "x"}).json()["id"]
-    client.patch(f"{API}/stops/{other_stop}/status", headers=admin.headers, json={"status": "APPROVED"})
+    client.patch(f"{API}/stops/{other_stop}/status", headers=admin.headers, json=APPROVE)
 
     def route(stops, minutes=None):
         minutes = minutes or [30 * n for n in range(len(stops))]

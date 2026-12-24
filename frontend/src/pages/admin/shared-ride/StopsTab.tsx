@@ -2,15 +2,79 @@ import React, { useEffect, useState } from 'react';
 import { MapPin } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { FormAlert, FormField } from '@/components/ui/form-field';
 import { useToast } from '@/components/ui/toast';
 import { getErrorMessage } from '@/lib/api-client';
 import { LoadState, Section, StopStatusBadge, nativeSelect, useList } from '@/components/domain/ride-parts';
-import { CODE_PATTERN, mobilityService, type StopInput, type StopStatus } from '@/services/mobility';
+import { CODE_PATTERN, mobilityService, type Stop, type StopApprovalBasis, type StopInput, type StopStatus } from '@/services/mobility';
 import type { Branch } from '@/services/organization';
 
 /* Stops (SM-B1): STAFF proposes in its branch, ADMIN approves. Only approved
- * stops can be put on a route; the backend enforces it. */
+ * stops can be put on a route; the backend enforces it. SM-K-Q1: approving
+ * records its basis (authority, reference, optional date and note). */
+
+const NO_BASIS: StopApprovalBasis = { authority: '', reference: '', documentDate: '', note: '' };
+
+const ApproveStopDialog: React.FC<{ stop: Stop | null; onClose: () => void; onApproved: () => Promise<void> }> = ({ stop, onClose, onApproved }) => {
+  const { toast } = useToast();
+  const [basis, setBasis] = useState<StopApprovalBasis>(NO_BASIS);
+  const [touched, setTouched] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  useEffect(() => { setBasis(NO_BASIS); setTouched(false); setError(null); }, [stop]);
+  const errors = {
+    authority: basis.authority.trim() ? undefined : 'Nhập đơn vị hoặc cơ quan phê duyệt.',
+    reference: basis.reference.trim() ? undefined : 'Nhập số văn bản hoặc căn cứ phê duyệt.',
+  };
+  const submit = async () => {
+    setTouched(true);
+    if (!stop || errors.authority || errors.reference) return;
+    setSaving(true); setError(null);
+    try {
+      await mobilityService.approveStop(stop.id, basis);
+      toast('success', 'Đã duyệt điểm dừng.');
+      onClose();
+      await onApproved();
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, 'Không duyệt được điểm dừng.'));
+    } finally { setSaving(false); }
+  };
+  const set = (key: keyof StopApprovalBasis) => (e: React.ChangeEvent<HTMLInputElement>) => setBasis((b) => ({ ...b, [key]: e.target.value }));
+  return (
+    <Dialog open={stop !== null} onOpenChange={(open) => { if (!open && !saving) onClose(); }}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>Duyệt điểm dừng {stop?.code}</DialogTitle>
+          <DialogDescription>Ghi căn cứ phê duyệt. Hệ thống tự lưu người duyệt và thời điểm duyệt.</DialogDescription>
+        </DialogHeader>
+        <form className="space-y-4" noValidate onSubmit={(e) => { e.preventDefault(); void submit(); }}>
+          {error && <FormAlert tone="error">{error}</FormAlert>}
+          <FormField id="basis-authority" label="Đơn vị / cơ quan phê duyệt" required error={touched ? errors.authority : undefined}>
+            {({ error: _e, ...c }) => <Input {...c} maxLength={255} value={basis.authority} onChange={set('authority')} />}
+          </FormField>
+          <FormField id="basis-reference" label="Số văn bản / căn cứ" required error={touched ? errors.reference : undefined}>
+            {({ error: _e, ...c }) => <Input {...c} maxLength={255} value={basis.reference} onChange={set('reference')} />}
+          </FormField>
+          <FormField id="basis-date" label="Ngày văn bản">
+            {({ error: _e, ...c }) => <Input {...c} type="date" value={basis.documentDate} onChange={set('documentDate')} />}
+          </FormField>
+          <FormField id="basis-note" label="Ghi chú">
+            {({ error: _e, ...c }) => <Input {...c} maxLength={1000} value={basis.note} onChange={set('note')} />}
+          </FormField>
+          <DialogFooter>
+            <Button type="button" variant="ghost" onClick={onClose} disabled={saving}>Huỷ</Button>
+            <Button type="submit" isLoading={saving}>Duyệt điểm dừng</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+};
+
+const basisText = (s: Stop) => s.status !== 'APPROVED' ? null
+  : s.approvalAuthority ? `Căn cứ: ${s.approvalAuthority} · ${s.approvalReference}${s.approvalDocumentDate ? ` (${s.approvalDocumentDate.split('-').reverse().join('/')})` : ''}`
+    : 'Chưa ghi căn cứ phê duyệt (duyệt trước SM-K)';
 
 const EMPTY: StopInput = { code: '', name: '', address: '', lat: '', lng: '', branchId: '' };
 
@@ -39,6 +103,7 @@ export const StopsTab: React.FC<{ isAdmin: boolean; branches: Branch[] }> = ({ i
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [approving, setApproving] = useState<Stop | null>(null);
   const errors = validate(form, isAdmin);
   const branchName = (id: string) => branches.find((b) => b.id === id)?.name ?? '—';
 
@@ -56,11 +121,11 @@ export const StopsTab: React.FC<{ isAdmin: boolean; branches: Branch[] }> = ({ i
     } finally { setSaving(false); }
   };
 
-  const setStopStatus = async (id: string, next: 'APPROVED' | 'INACTIVE') => {
+  const deactivate = async (id: string) => {
     setBusyId(id);
     try {
-      await mobilityService.setStopStatus(id, next);
-      toast('success', next === 'APPROVED' ? 'Đã duyệt điểm dừng.' : 'Đã ngừng dùng điểm dừng.');
+      await mobilityService.deactivateStop(id);
+      toast('success', 'Đã ngừng dùng điểm dừng.');
       await reload();
     } catch (err: unknown) {
       toast('error', getErrorMessage(err, 'Không đổi được trạng thái điểm dừng.'));
@@ -91,16 +156,17 @@ export const StopsTab: React.FC<{ isAdmin: boolean; branches: Branch[] }> = ({ i
                   <div className="min-w-0 flex-1">
                     <p className="font-medium">{s.name} <span className="ml-1 font-mono text-xs text-muted-foreground">{s.code}</span></p>
                     <p className="truncate text-xs text-muted-foreground">{s.address}{isAdmin ? ` · ${branchName(s.branchId)}` : ''}</p>
+                    {basisText(s) && <p className="text-xs text-muted-foreground">{basisText(s)}</p>}
                   </div>
                   <StopStatusBadge status={s.status} />
                   {isAdmin && (
                     <div className="flex gap-2">
                       {s.status !== 'APPROVED' && (
-                        <Button size="sm" variant="outline" className="h-8" isLoading={busyId === s.id} onClick={() => void setStopStatus(s.id, 'APPROVED')}
+                        <Button size="sm" variant="outline" className="h-8" isLoading={busyId === s.id} onClick={() => setApproving(s)}
                           aria-label={`Duyệt điểm ${s.code}`}>Duyệt</Button>
                       )}
                       {s.status !== 'INACTIVE' && (
-                        <Button size="sm" variant="ghost" className="h-8" isLoading={busyId === s.id} onClick={() => void setStopStatus(s.id, 'INACTIVE')}
+                        <Button size="sm" variant="ghost" className="h-8" isLoading={busyId === s.id} onClick={() => void deactivate(s.id)}
                           aria-label={`Ngừng dùng điểm ${s.code}`}>Ngừng</Button>
                       )}
                     </div>
@@ -110,6 +176,7 @@ export const StopsTab: React.FC<{ isAdmin: boolean; branches: Branch[] }> = ({ i
             </ul>
           )}
         </LoadState>
+        <ApproveStopDialog stop={approving} onClose={() => setApproving(null)} onApproved={reload} />
       </Section>
 
       <section aria-labelledby="stop-form" className="h-fit rounded-xl border bg-card p-5 shadow-xs">

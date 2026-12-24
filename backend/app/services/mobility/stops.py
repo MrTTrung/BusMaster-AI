@@ -9,7 +9,9 @@
 from __future__ import annotations
 
 import uuid
+from datetime import datetime
 from typing import Optional
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import func
 from sqlalchemy.orm import Session
@@ -19,7 +21,8 @@ from app.models.mobility import RideTrip, RideTripStop, Stop
 from app.models.user import User
 from app.schemas.mobility import StopCreate, StopUpdate
 from app.services import audit
-from app.services.mobility.common import active_branch, commit, conflict, fail, not_found, now
+from app.schemas.mobility import APPROVAL_BASIS_FIELDS
+from app.services.mobility.common import active_branch, commit, conflict, fail, not_found, now, unprocessable
 
 STOP_FIELDS = ("code", "name", "address", "lat", "lng", "status", "branch_id")
 UPCOMING_TRIP_STATUSES = ("SCHEDULED", "OPEN", "IN_PROGRESS")
@@ -86,10 +89,23 @@ def update_stop(db: Session, user: User, stop_id: uuid.UUID, data: StopUpdate) -
     return stop
 
 
-def set_stop_status(db: Session, user: User, stop_id: uuid.UUID, status: str) -> Stop:
+def _approval_basis(db: Session, basis: Optional[dict]) -> dict:
+    """SM-K-Q1: authority and reference are required; the document date cannot be in the future."""
+    # text is already stripped by the schema (str_strip_whitespace); blank -> None
+    clean = {f: (basis or {}).get(f) or None for f in APPROVAL_BASIS_FIELDS}
+    if not clean["approval_authority"] or not clean["approval_reference"]:
+        raise fail(db, unprocessable("approval_authority and approval_reference are required to approve a stop"))
+    doc_date = clean["approval_document_date"]
+    if doc_date is not None and doc_date > datetime.now(ZoneInfo("Asia/Ho_Chi_Minh")).date():
+        raise fail(db, unprocessable("approval_document_date cannot be in the future"))
+    return clean
+
+
+def set_stop_status(db: Session, user: User, stop_id: uuid.UUID, status: str, basis: Optional[dict] = None) -> Stop:
     stop = get_stop(db, user, stop_id, lock=True)
     if stop.status == status:
         return stop
+    clean = _approval_basis(db, basis) if status == "APPROVED" else None
     if status == "INACTIVE":
         in_use = (
             db.query(RideTrip.id)
@@ -101,12 +117,14 @@ def set_stop_status(db: Session, user: User, stop_id: uuid.UUID, status: str) ->
             raise fail(db, conflict("The stop is used by a trip that has not finished"))
     before = {"status": stop.status}
     stop.status = status
-    if status == "APPROVED":
+    if clean is not None:
         stop.approved_by = user.id
         stop.approved_at = now()
+        for f, v in clean.items():
+            setattr(stop, f, v)
     stop.updated_at = func.now()
     audit.stage(db, user, "stop.approve" if status == "APPROVED" else "stop.deactivate",
-                target=stop, before=before, after={"status": status})
+                target=stop, before=before, after={"status": status, **(clean or {})})
     commit(db)
     db.refresh(stop)
     return stop

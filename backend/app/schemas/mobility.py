@@ -6,7 +6,7 @@ status, seat numbers or prices where the server decides them.
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Literal, Optional
 from uuid import UUID
@@ -55,6 +55,17 @@ class StopUpdate(_In):
 
 class StopStatusUpdate(_In):
     status: Literal["APPROVED", "INACTIVE"]
+    # SM-K-Q1: required when approving (checked by the service, 422)
+    approval_authority: Optional[str] = Field(default=None, max_length=255)
+    approval_reference: Optional[str] = Field(default=None, max_length=255)
+    approval_document_date: Optional[date] = None
+    approval_note: Optional[str] = Field(default=None, max_length=1000)
+
+    def basis(self) -> dict:
+        return {f: getattr(self, f) for f in APPROVAL_BASIS_FIELDS}
+
+
+APPROVAL_BASIS_FIELDS = ("approval_authority", "approval_reference", "approval_document_date", "approval_note")
 
 
 class StopResponse(_Out):
@@ -68,6 +79,10 @@ class StopResponse(_Out):
     status: str
     approved_by: Optional[UUID] = None
     approved_at: Optional[datetime] = None
+    approval_authority: Optional[str] = None
+    approval_reference: Optional[str] = None
+    approval_document_date: Optional[date] = None
+    approval_note: Optional[str] = None
     created_at: datetime
     updated_at: datetime
 

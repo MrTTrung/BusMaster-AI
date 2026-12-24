@@ -36,7 +36,11 @@ export const BOOKING_STATUS_LABELS: Record<RideBookingStatus, string> = {
 export interface Stop {
   id: string; branchId: string; code: string; name: string; address: string;
   lat: string | null; lng: string | null; status: StopStatus; approvedAt: string | null;
+  /** SM-K-Q1: basis of the approval; null for stops approved before it was recorded. */
+  approvalAuthority: string | null; approvalReference: string | null;
+  approvalDocumentDate: string | null; approvalNote: string | null;
 }
+export interface StopApprovalBasis { authority: string; reference: string; documentDate: string; note: string }
 export interface RouteStop {
   stopId: string; stopOrder: number; minutesFromStart: number; allowPickup: boolean; allowDropoff: boolean;
   stopCode: string; stopName: string; stopStatus: StopStatus;
@@ -83,6 +87,8 @@ export interface LiveTrip {
 const stop = (w: any): Stop => ({
   id: w.id, branchId: w.branch_id, code: w.code, name: w.name, address: w.address,
   lat: w.lat ?? null, lng: w.lng ?? null, status: w.status, approvedAt: w.approved_at ?? null,
+  approvalAuthority: w.approval_authority ?? null, approvalReference: w.approval_reference ?? null,
+  approvalDocumentDate: w.approval_document_date ?? null, approvalNote: w.approval_note ?? null,
 });
 const route = (w: any): RideRoute => ({
   id: w.id, branchId: w.branch_id, code: w.code, name: w.name, isActive: w.is_active,
@@ -177,8 +183,15 @@ export const mobilityService = {
       ...(input.branchId ? { branch_id: input.branchId } : {}),
     }));
   },
-  async setStopStatus(stopId: string, status: 'APPROVED' | 'INACTIVE') {
-    return stop(await apiClient.patch(`${BASE}/stops/${id(stopId)}/status`, { status }));
+  async deactivateStop(stopId: string) {
+    return stop(await apiClient.patch(`${BASE}/stops/${id(stopId)}/status`, { status: 'INACTIVE' }));
+  },
+  /** SM-K-Q1: approval needs the authority and the reference; date and note are optional. */
+  async approveStop(stopId: string, basis: StopApprovalBasis) {
+    return stop(await apiClient.patch(`${BASE}/stops/${id(stopId)}/status`, {
+      status: 'APPROVED', approval_authority: basis.authority.trim(), approval_reference: basis.reference.trim(),
+      approval_document_date: basis.documentDate || null, approval_note: basis.note.trim() || null,
+    }));
   },
   // routes and fares
   async listRoutes() {

@@ -67,7 +67,7 @@ def update_stop(stop_id: UUID, data: StopUpdate, db: Session = Depends(get_db), 
 @router.patch("/stops/{stop_id}/status", response_model=StopResponse)
 def set_stop_status(stop_id: UUID, data: StopStatusUpdate, db: Session = Depends(get_db),
                     user: User = Depends(ADMIN)):
-    return stops.set_stop_status(db, user, stop_id, data.status)
+    return stops.set_stop_status(db, user, stop_id, data.status, data.basis())
 
 
 # ---- routes and fares ------------------------------------------------------------

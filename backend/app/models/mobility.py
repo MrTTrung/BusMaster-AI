@@ -9,10 +9,10 @@ Design: docs/enterprise/SMART_MOBILITY_ARCHITECTURE.md.
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, Numeric, String, Text, text
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, Numeric, String, Text, text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -46,6 +46,11 @@ class Stop(TenantScoped, Base):
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="PENDING_APPROVAL")
     approved_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
     approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # SM-K-Q1: basis of the approval (required by the service when approving)
+    approval_authority: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    approval_reference: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    approval_document_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    approval_note: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = _created()
     updated_at: Mapped[datetime] = _created()
 
