@@ -19,7 +19,7 @@ Thứ tự dưới đây là thứ tự sẽ làm sau khi Smart Mobility hoàn t
 | 11 | Workflow & Automation: job nền, nhắc lịch, thông báo | Chưa làm | Q-04 (job nền), Q-05 (SMS/email) | **BLOCKED** |
 | 12 | Document Management: lưu trữ tệp, phiên bản | Chưa làm | Q-04 (lưu trữ tệp) | Dùng chung với ảnh xe (SM-Q4) |
 | 13 | Mobile portals: PWA khách, tài xế | Chưa làm | Q-05 cho push notification | Smart Mobility làm giao diện responsive trước |
-| 14 | Production readiness và release packaging | Một phần (TASK 27–28, RLS) | Máy chủ thật, tên miền, chứng chỉ, giám sát | Chưa kiểm trên máy chủ thật |
+| 14 | Production readiness và release packaging | Một phần (TASK 27–28, RLS; staging cục bộ và E2E toàn hệ thống 2026-12-25) | Máy chủ thật, tên miền, chứng chỉ, giám sát | Chưa kiểm trên máy chủ thật. Xem `STAGING_VALIDATION_REPORT.md`, `PRODUCTION_READINESS_GAP.md` |
 
 ## Quyết định cần có để làm tiếp (2026-12-24)
 

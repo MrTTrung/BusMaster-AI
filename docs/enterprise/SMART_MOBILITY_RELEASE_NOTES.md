@@ -64,6 +64,8 @@ Thời hạn huỷ vé đi chung do ADMIN đặt trong ứng dụng (`/admin/sha
 
 ## 5. Chưa kiểm, phải làm trước Production
 
+> Cập nhật 2026-12-25: mục 1 đã kiểm trên staging cục bộ (Chrome desktop và mobile, đủ 4 vai trò; `STAGING_VALIDATION_REPORT.md`). Mục 2 đã kiểm một phần: staging cục bộ có HTTPS và Nginx; chưa có máy chủ thật, chưa chạy thử rollback. Mục 3 và 4 chưa làm. Danh sách đầy đủ: `PRODUCTION_READINESS_GAP.md`.
+
 1. Kiểm giao diện trên trình duyệt thật: desktop và di động, có tài khoản đủ 4 vai trò. Dự án chưa có công cụ E2E (Playwright hoặc Cypress); muốn cài cần duyệt.
 2. Triển khai trên staging theo `docs/deployment/PRODUCTION_DEPLOYMENT.md`: HTTPS, Nginx, rollback. Các phần này vẫn ghi NOT TESTED.
 3. Chạy migration trên một bản sao của dữ liệu thật và so số dòng trước và sau.
