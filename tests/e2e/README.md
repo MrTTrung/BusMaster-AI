@@ -112,3 +112,16 @@ Sau đó dừng Vite và backend. Có thể xoá thư mục `tests\e2e\out\`.
 - **TASK 24 chập chờn (chưa rõ nguyên nhân).** Ở TASK 27 Phase 9, một lần chạy liền t20→t23→t24→t25 cho t24 30 PASS / 8 FAIL. Tệp tải lên đầu tiên (`bao-duong.csv`) không hiện trong danh sách, các bước hỏi tài liệu phía sau hỏng theo. Tệp thứ hai trong cùng lần chạy vẫn tải được. Chạy riêng t24 trên backend mới, và chạy lại cả chuỗi: đều 55/55. Gặp FAIL ở bước này thì ghi lại, rồi chạy lại trên backend mới với dữ liệu seed lại. **Không** sửa assertion.
 - Không bao gồm các luồng giao diện cho 401/403/409/422, khôi phục phiên hay hết hạn phiên. Chưa có kịch bản nào cho các luồng này.
 - Không bao gồm kiểm thử với Gemini thật. Các công cụ gọi Gemini thật ở TASK 25 được **cố ý để ngoài repo**, vì chúng tốn phí và cần khoá API.
+
+## Bộ STAGING (2026-12-25)
+
+Thư mục `staging/` kiểm cả hệ thống trên stack staging thật (Nginx HTTPS → FastAPI → PostgreSQL RLS, role runtime), không dùng LLM, không dùng database của máy phát triển. Cách dựng staging: `docs/deployment/STAGING.md`.
+
+| Tệp | Loại | Nội dung |
+|---|---|---|
+| `staging/bootstrap.sh` | Chuẩn bị | Tổ chức `stgb` (công ty thứ hai), tổ chức demo `demo-staging`, 3 ADMIN thử; dừng nếu backend không phải `DEPLOYMENT_ENVIRONMENT=staging` |
+| `staging/staging_smoke.py` | Proxy/HTTPS/bảo mật | HTTP 444/301, SNI lạ, TLS 1.1/1.2/1.3, header bảo mật, tài liệu API ẩn, CORS, RBAC, 413, log không chứa query/token/secret |
+| `staging/staging_api_e2e.py` | **API** | 61 kiểm tra nghiệp vụ theo 4 vai trò: chi nhánh, ghế, đặt trùng song song, điểm dừng bị thu hồi, demo, blog, chéo công ty, riêng tư tài xế, GPS cũ/trực tiếp, chi phí xe, Charter |
+| `staging/staging_ui.mjs` | **Giao diện** | Chrome headless: 4 vai trò, desktop 1440 px và mobile 390 px, loading/empty/error, lỗi tiếng Việt, biểu ngữ DEMO, điều hướng responsive, đặt ghế trên trình duyệt |
+
+Kết quả ghi vào `out/staging_*.json` và ảnh chụp ở `out/shots/staging/`.
