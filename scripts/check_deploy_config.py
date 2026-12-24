@@ -11,6 +11,9 @@ Exit code 0 when every check passes, 1 otherwise.
 import ipaddress, os, re, sys
 import yaml
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import nginx_log_policy as nlp  # noqa: E402 - TASK 28C, sits next to this script
+
 ROOT = sys.argv[1] if len(sys.argv) > 1 else os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ok_n = fail_n = 0
 def check(name, cond, detail=""):
@@ -77,6 +80,34 @@ check("nginx: certificate paths match the compose mount", "/etc/nginx/certs/full
 check("nginx: health endpoint used by compose healthcheck exists", "8081" in tpl and "/nginx-health" in tpl)
 check("nginx: API docs blocked", re.search(r"docs\|redoc\|openapi", tpl) is not None)
 check("nginx: X-Forwarded-For overwritten with $remote_addr", "proxy_set_header X-Forwarded-For $remote_addr" in tpl)
+# TASK 28/28C: Nginx error messages quote the request line with its query string, and
+# default access log formats write $request and $http_referer. Checked on the parsed
+# configuration (scripts/nginx_log_policy.py): comments are not directives.
+ngx = read("deploy/nginx/nginx.conf")
+spa = read("frontend/docker/nginx-spa.conf")
+try:
+    ngx_t, tpl_t, spa_t = nlp.parse(ngx), nlp.parse(tpl), nlp.parse(spa)
+    parsed = True
+except nlp.ParseError as exc:
+    parsed = False
+    check("nginx: proxy and frontend configuration parse", False, exc)
+if parsed:
+    for label, tree, minimum in (("proxy site template", tpl_t, 8), ("frontend nginx-spa.conf", spa_t, 5)):
+        n_loc, probs = nlp.location_error_log_problems(tree)
+        check(f"nginx: every location in {label} has exactly one error_log at crit/alert/emerg ({n_loc} locations)",
+              n_loc >= minimum and not probs, probs or f"only {n_loc} locations found")
+    proxy_formats, p1 = nlp.log_format_problems(ngx_t + tpl_t)
+    spa_formats, p2 = nlp.log_format_problems(spa_t)
+    check("nginx: no log_format uses query, Referer, body, cookie or Authorization variables",
+          proxy_formats and spa_formats and not p1 + p2, p1 + p2)
+    check("nginx: every access_log uses a checked format (none falls back to 'combined')",
+          not nlp.access_log_problems(ngx_t + tpl_t, proxy_formats) + nlp.access_log_problems(spa_t, spa_formats),
+          nlp.access_log_problems(ngx_t + tpl_t, proxy_formats) + nlp.access_log_problems(spa_t, spa_formats))
+    check("nginx: frontend server sets its own access_log (the image default 'main' writes $request)",
+          not nlp.servers_without_access_log(spa_t), nlp.servers_without_access_log(spa_t))
+    main_fmt = [a for d, _ in nlp.walk(ngx_t) if d.name == "access_log" for a in d.args[1:2]]
+    check("nginx: proxy access log format records the upstream outcome ($upstream_status)",
+          main_fmt and all("upstream_status" in proxy_formats.get(f, []) for f in main_fmt), main_fmt)
 hc = read("backend/docker/healthcheck.py")
 check("backend healthcheck requires database connected", "connected" in hc)
 
