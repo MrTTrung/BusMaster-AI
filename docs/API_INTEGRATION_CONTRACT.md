@@ -1383,6 +1383,7 @@ Prefix `/api/v1/blog`. Migration `a7b9c1d3e5f7`: `blog_categories`, `blog_posts`
 **Workflow.** `DRAFT` → `PENDING_REVIEW` → `PUBLISHED` or `REJECTED`. Only the published snapshot is public.
 - Authors (ADMIN, STAFF, DRIVER) create posts. Only the author edits or submits a post: anyone else gets `404`.
 - Submit needs a non-empty `body` (`422`).
+- SM-K: submit and approve refuse a post whose title, excerpt or body still contains an editorial note `[[BIÊN TẬP: ...]]` (`422`). The BusMaster Journal seed creates its drafts with such notes, so they cannot be published unedited.
 - Editing a `PUBLISHED` post sends it back to `PENDING_REVIEW`; the published snapshot stays public until the new version is approved. Editing a `REJECTED` post makes it `DRAFT`.
 - ADMIN/STAFF approve (content → published snapshot) or reject `{reason ≥ 5}` (an earlier snapshot stays public).
 - ADMIN only: take a published post down `{reason}`. The post becomes `REJECTED` and the snapshot is removed.
@@ -1433,3 +1434,14 @@ Prefix `/api/v1/vehicle-costs`. Migration `b9c1d3e5f7a9`, table `vehicle_costs` 
 - ADMIN only: `POST /{id}/void` `{reason ≥ 5}`. Voiding a voided row → `409`.
 
 **Response:** `{id, vehicle_id, vehicle_plate, category, amount, incurred_on, liters, odometer, charter_trip_id, ride_trip_id, note, status: RECORDED|VOIDED, void_reason, recorded_by_name, created_at}`.
+
+## 18. SM-K — Seed data, import and demo organizations (2026-12-24)
+
+No new endpoint. Details: `docs/enterprise/SM_K_SEED_DATA_CONTENT_PLAN.md`.
+
+- **Demo organizations.** `organizations.is_demo` (migration `c1d3e5f7a9b2`) is set only by the owner tool `create_organization --demo`. In a demo organization:
+  - `POST /api/v1/mobility/bookings` (customer or staff) → `409 "Demo data cannot be booked"`;
+  - `POST /api/v1/bookings` (charter request) → `409 "Demo data cannot be booked"`.
+  The check runs after authentication and branch checks, before the trip status check.
+- **UI label.** The blog is shown as "BusMaster Journal". Routes and endpoints are unchanged (`/blog`, `/api/v1/blog`).
+- **CLIs** (server side, not HTTP): `app.cli.seed_journal`, `app.cli.import_data`. They call the same services as the endpoints, so the endpoint rules and audit apply.
