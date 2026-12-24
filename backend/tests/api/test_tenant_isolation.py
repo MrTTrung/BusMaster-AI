@@ -13,7 +13,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
 from app.core.security import create_access_token, hash_password
-from app.core.tenancy import ORG_KEY, TenantContextError, clear_organization, system_scope
+from app.core.tenancy import ORG_KEY, TenantContextError, clear_organization
 from app.db.session import SessionLocal
 from app.main import app
 from app.models.booking import Booking
@@ -42,13 +42,14 @@ def _headers(user: User) -> dict:
 class World:
     """Rows in the default organization and in organization B."""
 
-    def __init__(self):
+    def __init__(self, owner):
+        self.owner = owner  # organizations are created by the owner role only
         with SessionLocal() as db:
             self.org_a = db.info[ORG_KEY]
-            org_b = Organization(code=f"pytest-{_tok()}", name="Pytest Org B")
-            db.add(org_b)
-            db.commit()
-            self.org_b = org_b.id
+        self.org_b = uuid.uuid4()
+        with owner.begin() as conn:
+            conn.execute(text("INSERT INTO organizations (id, code, name) VALUES (:i, :c, 'Pytest Org B')"),
+                         {"i": self.org_b, "c": f"pytest-{_tok()}"})
 
     def session(self, org):
         return SessionLocal(info={ORG_KEY: org})
@@ -90,7 +91,7 @@ class World:
             return customer.id, booking.id
 
     def cleanup(self):
-        with SessionLocal() as db, system_scope(db):
+        with self.owner.begin() as db:
             orgs = {"a": self.org_a, "b": self.org_b}
             db.execute(text("DELETE FROM audit_logs WHERE organization_id = :b"), orgs)
             for table in ("trips", "bookings", "customers", "vehicles", "branches"):
@@ -102,12 +103,11 @@ class World:
             db.execute(text("DELETE FROM vehicles WHERE license_plate LIKE 'TN%' AND organization_id = :a"), orgs)
             db.execute(text("DELETE FROM users WHERE email LIKE '%@pytest-tenant.example.com'"))
             db.execute(text("DELETE FROM organizations WHERE id = :b"), orgs)
-            db.commit()
 
 
 @pytest.fixture
-def world():
-    w = World()
+def world(owner_db):
+    w = World(owner_db)
     yield w
     w.cleanup()
 
@@ -195,7 +195,7 @@ def test_login_works_per_organization_and_audit_is_filed_under_it(world):
     admin_b = world.user(world.org_b)
     response = client.post("/api/v1/auth/login", json={"email": admin_b.email, "password": PASSWORD})
     assert response.status_code == 200, response.text
-    with SessionLocal() as db, system_scope(db):
+    with world.owner.connect() as db:
         org = db.execute(text(
             "SELECT organization_id FROM audit_logs WHERE action = 'auth.login_success' "
             "AND target_id = :u ORDER BY occurred_at DESC LIMIT 1"), {"u": str(admin_b.id)}).scalar()
@@ -204,9 +204,8 @@ def test_login_works_per_organization_and_audit_is_filed_under_it(world):
 
 def test_inactive_organization_is_refused(world):
     admin_b = world.user(world.org_b)
-    with SessionLocal() as db:
-        db.get(Organization, world.org_b).is_active = False
-        db.commit()
+    with world.owner.begin() as db:  # only the owner can deactivate an organization
+        db.execute(text("UPDATE organizations SET is_active = false WHERE id = :b"), {"b": world.org_b})
     assert client.get("/api/v1/auth/me", headers=_headers(admin_b)).status_code == 403
     login = client.post("/api/v1/auth/login", json={"email": admin_b.email, "password": PASSWORD})
     assert login.status_code == 403, login.text
@@ -218,13 +217,11 @@ def test_public_registration_goes_to_the_public_organization(world):
         "full_name": "Pytest Tenant Register", "email": email, "phone": _phone(), "password": PASSWORD,
     })
     assert response.status_code == 201, response.text
-    with SessionLocal() as db, system_scope(db):
-        user = db.query(User).filter(User.email == email).one()
-        customer = db.query(Customer).filter(Customer.user_id == user.id).one()
+    with world.owner.begin() as db:
+        user = db.execute(text("SELECT id, role, organization_id FROM users WHERE email = :e"), {"e": email}).one()
+        customer_org = db.execute(text("SELECT organization_id FROM customers WHERE user_id = :u"), {"u": user.id}).scalar()
         assert user.role == "CUSTOMER"
-        assert user.organization_id == world.org_a == customer.organization_id
-        db.delete(customer)
-        db.flush()
-        db.execute(text("DELETE FROM audit_logs WHERE actor_user_id = :u"), {"u": str(user.id)})
-        db.delete(user)
-        db.commit()
+        assert user.organization_id == world.org_a == customer_org
+        db.execute(text("DELETE FROM customers WHERE user_id = :u"), {"u": user.id})
+        db.execute(text("DELETE FROM audit_logs WHERE actor_user_id = :u OR target_id = :s"), {"u": user.id, "s": str(user.id)})
+        db.execute(text("DELETE FROM users WHERE id = :u"), {"u": user.id})

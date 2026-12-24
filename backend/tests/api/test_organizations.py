@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import text
 
 from app.core.security import create_access_token
-from app.core.tenancy import ORG_KEY, system_scope
+from app.core.tenancy import ORG_KEY
 from app.db.session import SessionLocal
 from app.main import app
 from app.models.organization import Branch, Organization
@@ -21,7 +21,7 @@ def _tok() -> str:
 
 
 @pytest.fixture
-def make_user():
+def make_user(owner_db):
     created = []
 
     def _make(role="ADMIN", org=None):
@@ -35,27 +35,24 @@ def make_user():
             return {"Authorization": f"Bearer {create_access_token(user.id, role)}"}
 
     yield _make
-    with SessionLocal() as db, system_scope(db):
+    with owner_db.begin() as db:
         db.execute(text("DELETE FROM branches WHERE code LIKE 'PYT%'"))
         db.execute(text("DELETE FROM audit_logs WHERE actor_user_id = ANY(:ids)"), {"ids": created})
         db.execute(text("DELETE FROM users WHERE id = ANY(:ids)"), {"ids": created})
-        db.commit()
 
 
 @pytest.fixture
-def other_org():
-    with SessionLocal() as db:
-        org = Organization(code=f"pyt-{_tok().lower()}", name="Pytest Other Org")
-        db.add(org)
-        db.commit()
-        org_id = org.id
+def other_org(owner_db):
+    org_id = uuid.uuid4()
+    with owner_db.begin() as db:  # organizations are created by the owner role only
+        db.execute(text("INSERT INTO organizations (id, code, name) VALUES (:i, :c, 'Pytest Other Org')"),
+                   {"i": org_id, "c": f"pyt-{_tok().lower()}"})
     yield org_id
-    with SessionLocal() as db, system_scope(db):
+    with owner_db.begin() as db:
         db.execute(text("DELETE FROM audit_logs WHERE organization_id = :o"), {"o": org_id})
         db.execute(text("DELETE FROM branches WHERE organization_id = :o"), {"o": org_id})
         db.execute(text("DELETE FROM users WHERE organization_id = :o"), {"o": org_id})
         db.execute(text("DELETE FROM organizations WHERE id = :o"), {"o": org_id})
-        db.commit()
 
 
 def test_current_organization_roles(make_user):
@@ -115,12 +112,12 @@ def test_branch_codes_and_rows_are_per_organization(make_user, other_org):
     assert {x["id"] for x in client.get("/api/v1/branches", headers=admin_b).json()["items"]} == {b.json()["id"]}
 
 
-def test_branch_changes_are_audited(make_user):
+def test_branch_changes_are_audited(make_user, owner_db):
     admin = make_user("ADMIN")
     code = f"PYT{_tok()}"
     branch_id = client.post("/api/v1/branches", headers=admin, json={"code": code, "name": "Audit"}).json()["id"]
     client.patch(f"/api/v1/branches/{branch_id}", headers=admin, json={"name": "Audit 2"})
-    with SessionLocal() as db, system_scope(db):
+    with owner_db.connect() as db:
         actions = [r[0] for r in db.execute(text(
             "SELECT action FROM audit_logs WHERE target_id = :t ORDER BY occurred_at"), {"t": branch_id})]
     assert actions == ["branch.create", "branch.update"]

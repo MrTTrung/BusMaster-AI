@@ -15,6 +15,15 @@ Fail-closed rules, enforced on ``sqlalchemy.orm.Session`` events:
 The organization comes from the authenticated user (``api.deps.auth``) or, for
 public endpoints, from ``settings.PUBLIC_ORGANIZATION_CODE`` - never from the
 request body or headers.
+
+Second layer (PostgreSQL Row-Level Security, app/db/rls.py): at the start of
+every transaction, and when the organization is set inside one, the session
+runs ``set_config('app.organization_id', <uuid>, true)``. The setting is
+transaction-local: it is gone at COMMIT/ROLLBACK, so a pooled connection never
+carries it to the next request. The value is a bound parameter. Lookups that
+must happen before the organization is known go through the SECURITY DEFINER
+functions ``app_org_for_email/user/code``; ``system_scope`` only switches off
+the ORM filter and does not bypass RLS for the runtime role.
 """
 
 from __future__ import annotations
@@ -23,7 +32,7 @@ import uuid
 from contextlib import contextmanager
 from typing import Iterator, Optional
 
-from sqlalchemy import event, inspect, select
+from sqlalchemy import event, inspect, text
 from sqlalchemy.orm import ORMExecuteState, Session, with_loader_criteria
 
 from app.db.tenant import TenantScoped
@@ -36,16 +45,31 @@ class TenantContextError(RuntimeError):
     """A tenant table was used without an organization context."""
 
 
+_SET_CONTEXT = text("SELECT set_config('app.organization_id', :organization_id, true)")
+
+
+def _apply_database_context(connection, organization_id: Optional[uuid.UUID]) -> None:
+    connection.execute(_SET_CONTEXT, {"organization_id": str(organization_id) if organization_id else ""})
+
+
 def set_organization(session: Session, organization_id: uuid.UUID) -> None:
+    if not isinstance(organization_id, uuid.UUID):
+        raise TenantContextError("organization id must be a UUID")
     current = session.info.get(ORG_KEY)
     if current is not None and current != organization_id:
         raise TenantContextError("the session already belongs to another organization")
     session.info[ORG_KEY] = organization_id
+    if session.in_transaction():
+        # The transaction began before the organization was known (lookup of
+        # the account); give the database the context now.
+        _apply_database_context(session.connection(), organization_id)
 
 
 def clear_organization(session: Session) -> None:
-    session.info.pop(ORG_KEY, None)
+    had = session.info.pop(ORG_KEY, None)
     session.info.pop(SYSTEM_KEY, None)
+    if had is not None and session.in_transaction():
+        _apply_database_context(session.connection(), None)
 
 
 def current_organization(session: Session) -> Optional[uuid.UUID]:
@@ -63,11 +87,24 @@ def system_scope(session: Session) -> Iterator[Session]:
 
 
 def organization_id_for_code(session: Session, code: str) -> Optional[uuid.UUID]:
-    from app.models.organization import Organization
+    """Active organization with this code (SECURITY DEFINER lookup, works without context)."""
+    return session.execute(text("SELECT public.app_org_for_code(:code)"), {"code": code}).scalar()
 
-    return session.execute(
-        select(Organization.id).where(Organization.code == code, Organization.is_active.is_(True))
-    ).scalar_one_or_none()
+
+def organization_id_for_email(session: Session, email: str) -> Optional[uuid.UUID]:
+    """Organization of the account with this e-mail, if any (e-mail is unique across organizations)."""
+    return session.execute(text("SELECT public.app_org_for_email(:email)"), {"email": email.strip()}).scalar()
+
+
+def organization_id_for_user(session: Session, user_id: uuid.UUID) -> Optional[uuid.UUID]:
+    return session.execute(text("SELECT public.app_org_for_user(:user_id)"), {"user_id": user_id}).scalar()
+
+
+@event.listens_for(Session, "after_begin")
+def _begin_with_context(session: Session, transaction, connection) -> None:
+    organization_id = session.info.get(ORG_KEY)
+    if organization_id is not None:
+        _apply_database_context(connection, organization_id)
 
 
 def _touches_tenant_table(state: ORMExecuteState) -> bool:

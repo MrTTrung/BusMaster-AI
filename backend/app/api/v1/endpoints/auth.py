@@ -6,14 +6,14 @@ from app.services.account import account_service, register_limiter
 
 from app.api.deps.auth import bind_organization, get_current_user
 from app.api.deps.tenant import get_public_db, public_organization_id
-from app.core.tenancy import set_organization, system_scope
+from app.core.tenancy import organization_id_for_email, set_organization
 from app.api.deps.db import get_db
 from app.core.rate_limit import login_limiter
 from app.repositories.user import user_repo
 from app.services import audit
 from app.models.user import User
 from app.schemas.auth import LoginRequest, TokenResponse, UserResponse
-from app.services.auth import auth_service
+from app.services.auth import INVALID_CREDENTIALS_DETAIL, auth_service
 
 router = APIRouter()
 
@@ -34,10 +34,17 @@ def login(login_in: LoginRequest, request: Request, db: Session = Depends(get_db
         )
     try:
         # E-mail is unique across organizations; the account decides the
-        # organization (enterprise Q-01).
-        with system_scope(db):
-            result = auth_service.login(db, login_in)
-            account = user_repo.get_by_email(db, login_in.email)
+        # organization (enterprise Q-01). Unknown e-mail -> the same 401.
+        organization_id = organization_id_for_email(db, login_in.email)
+        if organization_id is None:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail=INVALID_CREDENTIALS_DETAIL,
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        set_organization(db, organization_id)
+        result = auth_service.login(db, login_in)
+        account = user_repo.get_by_email(db, login_in.email)
     except HTTPException as exc:
         if exc.status_code == status.HTTP_401_UNAUTHORIZED:
             login_limiter.record_failure(ip, login_in.email)
@@ -56,12 +63,18 @@ def login(login_in: LoginRequest, request: Request, db: Session = Depends(get_db
 def _audit_login(db: Session, action: str, email: str) -> None:
     """Failed/throttled login: the target is the account when it exists. The
     typed e-mail is not stored (no unnecessary personal data, D-16)."""
-    with system_scope(db):
-        account = user_repo.get_by_email(db, email)
-    organization_id = account.organization_id if account else public_organization_id(db)
+    db.rollback()  # drop any context of the failed attempt
+    from app.core.tenancy import clear_organization
+
+    clear_organization(db)
+    organization_id = organization_id_for_email(db, email)
+    known = organization_id is not None
+    if organization_id is None:
+        organization_id = public_organization_id(db)
     if organization_id is None:  # no organization to file the event under
         return
     set_organization(db, organization_id)
+    account = user_repo.get_by_email(db, email) if known else None
     audit.stage(
         db, None, action,
         target_type="users", target_id=account.id if account else None,

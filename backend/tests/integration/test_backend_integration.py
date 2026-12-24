@@ -64,7 +64,9 @@ COUNTED_TABLES = (
 BASELINE_COUNTS: dict[str, int] = {}
 
 
-def _counts(db: Session) -> dict[str, int]:
+def _counts(db) -> dict[str, int]:
+    # Counted as the owner role: every organization's rows, and alembic_version,
+    # which the runtime role cannot read (RLS grants).
     return {
         table: int(
             db.execute(text(f"SELECT count(*) FROM {table}")).scalar_one()
@@ -574,12 +576,9 @@ class World:
 
 
 @pytest.fixture(scope="module", autouse=True)
-def capture_baseline_row_counts():
-    db = SessionLocal()
-    try:
+def capture_baseline_row_counts(owner_db):
+    with owner_db.connect() as db:
         BASELINE_COUNTS.update(_counts(db))
-    finally:
-        db.close()
 
 
 @pytest.fixture
@@ -2015,12 +2014,9 @@ def test_database_constraints_are_enforced(world):
 # ----------------------------------------------------------------------
 # Cleanup guard (must stay last in the file)
 # ----------------------------------------------------------------------
-def test_zz_row_counts_return_to_baseline():
-    db = SessionLocal()
-    try:
+def test_zz_row_counts_return_to_baseline(owner_db):
+    with owner_db.connect() as db:
         after = _counts(db)
-    finally:
-        db.close()
 
     print(f"\nBaseline row counts: {BASELINE_COUNTS}")
     print(f"Final row counts:    {after}")

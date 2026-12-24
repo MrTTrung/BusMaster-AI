@@ -31,9 +31,8 @@ from pydantic import BaseModel, EmailStr, ValidationError
 from sqlalchemy.orm import Session
 
 from app.core.security import hash_password
-from app.core.tenancy import organization_id_for_code, set_organization, system_scope
+from app.core.tenancy import organization_id_for_code, organization_id_for_email, set_organization
 from app.models.user import User
-from app.repositories.user import user_repo
 
 ROLES = ("ADMIN", "STAFF", "DRIVER", "CUSTOMER")
 MIN_PASSWORD_LENGTH = 8
@@ -75,9 +74,8 @@ def create_user(
     organization_id = organization_id_for_code(db, (organization_code or "").strip())
     if organization_id is None:
         raise UserCreationError("Không có tổ chức đang hoạt động với mã này")
-    with system_scope(db):  # e-mail is unique across organizations
-        if user_repo.get_by_email(db, normalized_email):
-            raise UserCreationError("Email đã được dùng cho một tài khoản khác")
+    if organization_id_for_email(db, normalized_email):  # unique across organizations
+        raise UserCreationError("Email đã được dùng cho một tài khoản khác")
     set_organization(db, organization_id)
 
     user = User(

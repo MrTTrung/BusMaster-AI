@@ -95,6 +95,53 @@ if "app.core.config" in sys.modules or "app.db.session" in sys.modules:
 _TEST_DATABASE_URL = _resolve_test_database_url()
 _verify_current_database(_TEST_DATABASE_URL)
 
+
+def _resolve_owner_url() -> str:
+    """Enterprise Q-01 (RLS): the suite runs as the runtime role; setup and
+    clean-up that must cross organizations use the owner role of the SAME
+    test database (TEST_OWNER_DATABASE_URL)."""
+    raw = os.environ.get("TEST_OWNER_DATABASE_URL", "").strip()
+    if not raw:
+        _abort(
+            "TEST_OWNER_DATABASE_URL is not set: give the owner/migration role URL of the "
+            "same *_test database (TEST_DATABASE_URL must be the runtime role)"
+        )
+    try:
+        owner = make_url(raw)
+    except ArgumentError:
+        _abort("TEST_OWNER_DATABASE_URL is not a valid database URL")
+    if owner.database != make_url(_TEST_DATABASE_URL).database:
+        _abort("TEST_OWNER_DATABASE_URL must name the same database as TEST_DATABASE_URL")
+    _verify_current_database(raw)
+    return raw
+
+
+def _verify_runtime_role(raw_url: str) -> None:
+    """The app must connect as a role that RLS applies to (no superuser, no
+    BYPASSRLS, owns no table); otherwise the RLS tests would prove nothing."""
+    engine = create_engine(raw_url, pool_pre_ping=True)
+    try:
+        with engine.connect() as connection:
+            row = connection.execute(text(
+                "select r.rolsuper, r.rolbypassrls, r.rolcreaterole, r.rolcreatedb, "
+                "(select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace "
+                " where n.nspname = 'public' and pg_has_role(current_user, c.relowner, 'USAGE')) "
+                "from pg_roles r where r.rolname = current_user"
+            )).one()
+    finally:
+        engine.dispose()
+    superuser, bypass, createrole, createdb, owned = row
+    if superuser or bypass or createrole or createdb or owned:
+        _abort(
+            "TEST_DATABASE_URL must use the runtime role (no superuser/BYPASSRLS/CREATEROLE/"
+            "CREATEDB, owning no table); see docs/deployment/DATABASE_ROLES_RLS.md"
+        )
+
+
+_TEST_OWNER_DATABASE_URL = _resolve_owner_url()
+_verify_runtime_role(_TEST_DATABASE_URL)
+os.environ["TEST_OWNER_DATABASE_URL_VERIFIED"] = "1"
+
 # Environment variables take precedence over backend/.env in app.core.config,
 # so the app engine and SessionLocal are built against the test database.
 os.environ["DATABASE_URL"] = _TEST_DATABASE_URL
@@ -154,7 +201,8 @@ def pytest_sessionfinish(session, exitstatus):
     started_at = getattr(session.config, "_audit_started_at", None)
     if started_at is None:
         return
-    from app.db.session import engine
+    # The runtime role cannot delete audit rows (append-only grant): use the owner.
+    engine = create_engine(_TEST_OWNER_DATABASE_URL)
 
     with engine.begin() as connection:
         if connection.execute(text("select to_regclass('public.audit_logs')")).scalar():
@@ -203,3 +251,19 @@ def _isolate_ai():
         setattr(settings, name, value)
     for item in (ai_limiter, ai_ip_limiter, usage_tracker, response_dedup):
         item.clear()
+
+
+def owner_engine():
+    """Engine for the owner role of the test database (setup/clean-up only)."""
+    global _OWNER_ENGINE
+    if _OWNER_ENGINE is None:
+        _OWNER_ENGINE = create_engine(_TEST_OWNER_DATABASE_URL, pool_pre_ping=True)
+    return _OWNER_ENGINE
+
+
+_OWNER_ENGINE = None
+
+
+@pytest.fixture(scope="session")
+def owner_db():
+    return owner_engine()

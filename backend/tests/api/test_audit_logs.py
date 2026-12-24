@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import text, select
 from sqlalchemy.orm import Session
 
 from app.core.security import create_access_token, hash_password
@@ -36,7 +36,7 @@ def db():
 
 
 @pytest.fixture
-def make_user(db: Session):
+def make_user(db: Session, owner_db):
     def _make(role: str = "STAFF") -> User:
         token = uuid.uuid4().hex[:10]
         user = User(
@@ -57,10 +57,18 @@ def make_user(db: Session):
     db.rollback()
     ids = [r[0] for r in db.query(User.id).filter(User.email.like(f"%@{DOMAIN}")).all()]
     target_ids = [str(i) for i in ids]
-    db.query(AuditLog).filter(AuditLog.target_id.in_(target_ids)).delete(synchronize_session=False)
+    # Audit rows are append-only for the runtime role (RLS grants): the owner removes them.
+    with owner_db.begin() as owner:
+        owner.execute(text("DELETE FROM audit_logs WHERE target_id = ANY(:ids)"), {"ids": target_ids})
     db.query(Driver).filter(Driver.user_id.in_(ids)).delete(synchronize_session=False)
     db.query(User).filter(User.id.in_(ids)).delete(synchronize_session=False)
     db.commit()
+
+
+def _owner_delete(owner_db, ids) -> None:
+    """Audit rows are append-only for the runtime role: the owner removes them."""
+    with owner_db.begin() as owner:
+        owner.execute(text("DELETE FROM audit_logs WHERE id = ANY(:ids)"), {"ids": list(ids)})
 
 
 def _logs(db: Session, **filters) -> list[AuditLog]:
@@ -134,11 +142,10 @@ def test_audit_row_commits_with_the_change(db, make_user):
     db.commit()
     logs = _logs(db, action="test.atomic", target_id=str(target.id))
     assert len(logs) == 1
-    db.delete(logs[0])
-    db.commit()
+    # Removed by make_user's owner clean-up (target is one of its users).
 
 
-def test_driver_create_is_audited(db, make_user):
+def test_driver_create_is_audited(db, make_user, owner_db):
     admin = make_user("ADMIN")
     driver_user = make_user("DRIVER")
     response = client.post(
@@ -157,11 +164,10 @@ def test_driver_create_is_audited(db, make_user):
     assert len(logs) == 1
     assert logs[0].target_type == "drivers"
     assert logs[0].changes["after"]["user_id"] == str(driver_user.id)
-    db.delete(logs[0])
-    db.commit()
+    _owner_delete(owner_db, [logs[0].id])
 
 
-def test_failed_login_audits_account_but_not_typed_email(db, make_user):
+def test_failed_login_audits_account_but_not_typed_email(db, make_user, owner_db):
     user = make_user("STAFF")
     response = client.post(
         "/api/v1/auth/login", json={"email": user.email, "password": "wrong-password-1"}
@@ -178,10 +184,7 @@ def test_failed_login_audits_account_but_not_typed_email(db, make_user):
     rows = _logs(db, action="auth.login_failed")
     assert all(unknown not in str(r.changes) for r in rows)
     assert any(r.target_id is None and r.changes == {"known_account": False} for r in rows)
-    for row in rows:
-        if row.target_id is None:
-            db.delete(row)
-    db.commit()
+    _owner_delete(owner_db, [r.id for r in rows if r.target_id is None])
 
 
 def test_successful_login_is_audited(db, make_user):

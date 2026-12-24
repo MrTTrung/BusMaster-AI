@@ -98,3 +98,58 @@ def initialize_audit(
         )
         audit.set_enabled(False)
         return False
+
+
+# ---------------------------------------------------------------------------
+# Row-Level Security (enterprise Q-01, layer 2)
+# ---------------------------------------------------------------------------
+_ROLE_CHECK = text(
+    """
+    SELECT r.rolsuper, r.rolbypassrls,
+           EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+                   WHERE n.nspname = 'public' AND pg_has_role(c.relowner, 'USAGE')) AS owns_tables,
+           (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname = 'public' AND c.relname = ANY(:tables)
+              AND c.relrowsecurity AND c.relforcerowsecurity) AS forced_tables
+    FROM pg_roles r WHERE r.rolname = current_user
+    """
+)
+
+
+def database_role_problems(engine: Engine) -> list[str]:
+    """Why the connected role would not be held by RLS; empty when it is."""
+    from app.db import rls
+
+    tables = list(rls.TENANT_TABLES) + ["organizations"]
+    with engine.connect() as connection:
+        row = connection.execute(_ROLE_CHECK, {"tables": tables}).one()
+    problems = []
+    if row.rolsuper:
+        problems.append("role is a superuser")
+    if row.rolbypassrls:
+        problems.append("role has BYPASSRLS")
+    if row.owns_tables:
+        problems.append("role owns application tables")
+    if row.forced_tables != len(tables):
+        problems.append(f"row-level security forced on {row.forced_tables}/{len(tables)} tables")
+    return problems
+
+
+def check_database_role(engine: Engine, app_env: str) -> bool:
+    """Production refuses to serve as a role that RLS does not hold.
+
+    The backend must connect as the runtime login role (app.cli.db_roles,
+    docs/deployment/DATABASE_ROLES_RLS.md), never as the owner/migration role.
+    Development only warns: a local database may predate the RLS migration.
+    """
+    try:
+        problems = database_role_problems(engine)
+    except Exception as exc:
+        problems = [f"role check failed ({type(exc).__name__})"]
+    if not problems:
+        return True
+    message = "database role is not restricted by row-level security: " + "; ".join(problems)
+    if _is_production(app_env):
+        raise StartupError(message + ": refusing to start")
+    logger.warning(message)
+    return False

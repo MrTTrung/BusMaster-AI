@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps.db import get_db
 from app.core.security import decode_access_token
-from app.core.tenancy import set_organization, system_scope
+from app.core.tenancy import organization_id_for_user, set_organization
 from app.models.organization import Organization
 from app.models.user import User
 from app.repositories.user import user_repo
@@ -37,9 +37,14 @@ def get_current_user(
     except (InvalidTokenError, TypeError, ValueError):
         raise _UNAUTHORIZED
 
-    # The organization is not known until the account is read (enterprise Q-01).
-    with system_scope(db):
-        user = user_repo.get(db, user_id)
+    # The organization is not known until the account is found (enterprise Q-01):
+    # a SECURITY DEFINER lookup returns only its organization id, then the
+    # account is read inside that organization (ORM filter + RLS).
+    organization_id = organization_id_for_user(db, user_id)
+    if organization_id is None:
+        raise _UNAUTHORIZED
+    set_organization(db, organization_id)
+    user = user_repo.get(db, user_id)
     if not user:
         raise _UNAUTHORIZED
     if not user.is_active:

@@ -68,7 +68,9 @@ class AccountService:
             is_active=True,
         )
         db.add(user)
-        db.flush()
+        # The checks above see only this organization (RLS); an email or phone
+        # used in another one surfaces here as a unique violation -> 409.
+        self._commit(db, flush_only=True)
         db.add(Customer(user_id=user.id, full_name=data.full_name, phone=data.phone, email=data.email))
         audit.stage(
             db, user, "user.register", target=user,
@@ -141,9 +143,9 @@ class AccountService:
             raise _conflict(PHONE_TAKEN)
 
     @staticmethod
-    def _commit(db: Session) -> None:
+    def _commit(db: Session, flush_only: bool = False) -> None:
         try:
-            db.commit()
+            db.flush() if flush_only else db.commit()
         except IntegrityError as exc:
             db.rollback()
             message = str(exc.orig).lower()
