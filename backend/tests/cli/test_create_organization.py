@@ -74,13 +74,13 @@ def test_demo_organization_rules(cleanup, owner_db):
     code = f"demo-pyt-{uuid.uuid4().hex[:6]}"
     with Session(owner_db) as db:
         with pytest.raises(OrganizationCreationError):  # never on production
-            create_organization(db, code=code, name="Thử", is_demo=True, app_env="production")
+            create_organization(db, code=code, name="Thử", is_demo=True, deployment_environment="production")
         with pytest.raises(OrganizationCreationError):  # a demo code starts with demo-
             create_organization(db, code=f"pyt-{uuid.uuid4().hex[:6]}", name="Thử", is_demo=True)
         with pytest.raises(OrganizationCreationError):  # demo- is reserved for demo organizations
             create_organization(db, code=code, name="Thử")
         cleanup.append(code)
-        org = create_organization(db, code=code, name="Nhà xe mẫu", is_demo=True, app_env="test")
+        org = create_organization(db, code=code, name="Nhà xe mẫu", is_demo=True, deployment_environment="staging")
         assert org.is_demo and org.name == "[DEMO] Nhà xe mẫu"
     with Session(owner_db) as db:
         plain = f"pyt-cli-{uuid.uuid4().hex[:6]}"

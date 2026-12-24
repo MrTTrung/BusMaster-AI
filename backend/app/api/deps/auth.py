@@ -12,6 +12,7 @@ from app.core.tenancy import organization_id_for_user, set_organization
 from app.models.organization import Organization
 from app.models.user import User
 from app.repositories.user import user_repo
+from app.services import demo
 
 # auto_error=False lets this dependency return a consistent 401 instead of
 # FastAPI's default 403 when the Authorization header is missing.
@@ -64,6 +65,7 @@ def bind_organization(db: Session, user: User) -> None:
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Organization is inactive",
         )
+    demo.refuse_on_production(organization)  # SM-K-Q3: sign-in and every request
     set_organization(db, user.organization_id)
 
 

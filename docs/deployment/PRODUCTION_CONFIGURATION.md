@@ -26,6 +26,7 @@ Tài liệu cho người vận hành. Áp dụng cho `docker-compose.prod.yml`. 
 | `APP_VERSION` | Chỉ server | Không | compose | Nhãn image, dùng khi rollback |
 | `AI_PROVIDER`, `AI_MODEL` | Chỉ server | Không | backend | `gemini` hoặc `disabled`; model mặc định `gemini-3.5-flash-lite` |
 | `VITE_SUPPORT_PHONE`, `VITE_SUPPORT_ZALO_URL` | CÔNG KHAI | Không | build frontend | Hiển thị cho khách hàng |
+| `DEPLOYMENT_ENVIRONMENT` | Chỉ server | Không (mặc định `production`) | compose, backend | SM-K-Q3: `production` = kinh doanh thật, tổ chức demo không được tạo và không đăng nhập được; `staging` = cho phép tổ chức demo (vẫn không đặt vé được) dù `APP_ENV=production` |
 
 Compose tự đặt cho backend: `APP_ENV=production`, `POSTGRES_SERVER=db`, `POSTGRES_PORT=5432`, `WEB_CONCURRENCY=1`, `FORWARDED_ALLOW_IPS=<PROXY_IP>`. Frontend luôn được build với `VITE_API_BASE_URL=""`, tức gọi `/api` cùng tên miền.
 
@@ -69,6 +70,7 @@ Công cụ cũng cảnh báo khi tệp `.env` cho người khác đọc được
 
 Backend **từ chối khởi động** và in thông báo **không kèm giá trị** khi:
 - `APP_ENV` không phải `development`, `test` hoặc `production` (ví dụ gõ nhầm `prod`);
+- `DEPLOYMENT_ENVIRONMENT` không phải `local`, `staging` hoặc `production`, hoặc mâu thuẫn với `APP_ENV` (`production` cần `APP_ENV=production`; `APP_ENV=production` không chạy được với `local`);
 - thiếu `SECRET_KEY`, hoặc khoá ngắn hơn 32 ký tự, hoặc là giá trị mẫu;
 - ở production:
   - thiếu `BACKEND_CORS_ORIGINS`, hoặc có `*`;

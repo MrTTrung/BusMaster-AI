@@ -30,7 +30,7 @@ DEMO_LABEL = "[DEMO]"
 
 
 def create_organization(
-    db: Session, *, code: str, name: str, is_demo: bool = False, app_env: str = "development"
+    db: Session, *, code: str, name: str, is_demo: bool = False, deployment_environment: str = "local"
 ) -> Organization:
     normalized = (code or "").strip().lower()
     if not CODE_PATTERN.match(normalized):
@@ -39,8 +39,9 @@ def create_organization(
         )
     clean_name = (name or "").strip()
     if is_demo:
-        if (app_env or "").strip().lower() == "production":
-            raise OrganizationCreationError("Không tạo tổ chức demo trên môi trường production")
+        # SM-K-Q3: decided by DEPLOYMENT_ENVIRONMENT, so staging may run APP_ENV=production
+        if (deployment_environment or "").strip().lower() not in ("local", "staging"):
+            raise OrganizationCreationError("Không tạo tổ chức demo trên môi trường production kinh doanh thật")
         if not normalized.startswith(DEMO_PREFIX):
             raise OrganizationCreationError(f"Mã tổ chức demo phải bắt đầu bằng '{DEMO_PREFIX}'")
         if clean_name and not clean_name.startswith(DEMO_LABEL):
@@ -76,7 +77,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     try:
         with SessionLocal() as db:
             organization = create_organization(db, code=args.code, name=args.name, is_demo=args.demo,
-                                               app_env=settings.APP_ENV)
+                                               deployment_environment=settings.deployment_environment)
     except OrganizationCreationError as exc:
         print(f"Không tạo được tổ chức: {exc}", file=sys.stderr)
         return 2

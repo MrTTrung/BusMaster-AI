@@ -6,6 +6,8 @@ from sqlalchemy.orm import Session
 from app.api.deps.db import get_db
 from app.core.config import settings
 from app.core.tenancy import organization_id_for_code, set_organization
+from app.models.organization import Organization
+from app.services import demo
 
 
 def public_organization_id(db: Session):
@@ -21,4 +23,5 @@ def get_public_db(db: Session = Depends(get_db)) -> Session:
             detail="Service is not configured",
         )
     set_organization(db, organization_id)
+    demo.refuse_on_production(db.get(Organization, organization_id))  # SM-K-Q3
     return db

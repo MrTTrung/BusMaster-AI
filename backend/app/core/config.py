@@ -14,6 +14,12 @@ DEFAULT_DEV_CORS_ORIGINS = [
 # as "prod") used to be treated silently as a non-production environment.
 ALLOWED_APP_ENVS = frozenset({"development", "test", "production"})
 
+# SM-K-Q3: what this deployment is, set by the deployment (not guessed from
+# APP_ENV). "production" is the real business: demo organizations never exist
+# or operate there. "staging" may run APP_ENV=production and still host demo
+# organizations. Unset: production when APP_ENV=production, otherwise local.
+ALLOWED_DEPLOYMENT_ENVIRONMENTS = frozenset({"local", "staging", "production"})
+
 # Well-known database passwords refused in production (TASK 27).
 INSECURE_DB_PASSWORDS = frozenset(
     {"", "postgres", "password", "changeme", "change-me", "admin", "root", "secret", "123456"}
@@ -38,6 +44,7 @@ class Settings(BaseSettings):
     # Enterprise Q-01: organization that public endpoints (sign-up) write to.
     # Signed-in requests always use the account's own organization.
     PUBLIC_ORGANIZATION_CODE: str = "default"
+    DEPLOYMENT_ENVIRONMENT: Optional[str] = None  # SM-K-Q3: local | staging | production
     API_V1_STR: str = "/api/v1"
     # Secrets (TASK 27): repr=False keeps them out of repr(settings) and logs.
     SECRET_KEY: str = Field(..., repr=False)
@@ -158,6 +165,28 @@ class Settings(BaseSettings):
             )
         return normalized
 
+    @field_validator("DEPLOYMENT_ENVIRONMENT")
+    @classmethod
+    def validate_deployment_environment(cls, value: Optional[str]) -> Optional[str]:
+        if value is None or not value.strip():
+            return None
+        normalized = value.strip().lower()
+        if normalized not in ALLOWED_DEPLOYMENT_ENVIRONMENTS:
+            raise ValueError("DEPLOYMENT_ENVIRONMENT must be one of: local, staging, production")
+        return normalized
+
+    @property
+    def deployment_environment(self) -> str:
+        """Effective deployment (SM-K-Q3); unset means production when APP_ENV=production."""
+        if self.DEPLOYMENT_ENVIRONMENT:
+            return self.DEPLOYMENT_ENVIRONMENT
+        return "production" if self.APP_ENV == "production" else "local"
+
+    @property
+    def demo_allowed(self) -> bool:
+        """Demo organizations may exist and operate everywhere except a production deployment."""
+        return self.deployment_environment != "production"
+
     @field_validator("SECRET_KEY")
     @classmethod
     def validate_secret_key(cls, value: str) -> str:
@@ -215,6 +244,12 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def validate_environment(self) -> "Settings":
         environment = self.APP_ENV.strip().lower()
+        deployment = self.DEPLOYMENT_ENVIRONMENT
+        # SM-K-Q3: only staging may differ from APP_ENV; a contradiction stops the start.
+        if deployment == "production" and environment != "production":
+            raise ValueError("DEPLOYMENT_ENVIRONMENT=production requires APP_ENV=production")
+        if deployment == "local" and environment == "production":
+            raise ValueError("APP_ENV=production cannot run as DEPLOYMENT_ENVIRONMENT=local (use staging or production)")
         if environment == "production":
             if "BACKEND_CORS_ORIGINS" not in self.model_fields_set:
                 raise ValueError(

@@ -41,6 +41,7 @@ check("compose: only proxy publishes ports", [s for s in svc if "ports" in svc[s
 check("compose: db only on internal backplane", svc["db"]["networks"] == ["backplane"] and c["networks"]["backplane"].get("internal") is True)
 check("compose: pgdata volume external ai_smart_bus_pgdata", c["volumes"]["pgdata"] == {"external": True, "name": "ai_smart_bus_pgdata"})
 check("compose: backend APP_ENV=production, 1 worker", svc["backend"]["environment"]["APP_ENV"] == "production" and svc["backend"]["environment"]["WEB_CONCURRENCY"] == "1")
+check("compose: DEPLOYMENT_ENVIRONMENT defaults to production (SM-K-Q3)", all(svc[n]["environment"].get("DEPLOYMENT_ENVIRONMENT") == "${DEPLOYMENT_ENVIRONMENT:-production}" for n in ("backend", "migrate")))
 check("compose: backend read_only + no-new-privileges + cap_drop ALL",
       svc["backend"].get("read_only") is True and "no-new-privileges:true" in svc["backend"]["security_opt"] and svc["backend"]["cap_drop"] == ["ALL"])
 check("compose: no service runs alembic/migrations on start", not re.search(r"alembic|upgrade head", yaml.safe_dump(svc)))

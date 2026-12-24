@@ -21,6 +21,7 @@ import sys
 from dataclasses import dataclass, field
 from typing import Optional
 
+from fastapi import HTTPException
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
@@ -28,8 +29,9 @@ from app.cli import journal_content as content
 from app.core.tenancy import organization_id_for_code, organization_id_for_email, set_organization
 from app.models.audit_log import AuditLog
 from app.models.blog import BlogCategory, BlogPost
+from app.models.organization import Organization
 from app.models.user import User
-from app.services import blog
+from app.services import blog, demo
 
 SEED_ACTION = "blog_post.create"
 
@@ -58,6 +60,10 @@ def resolve_actor(db: Session, email: str, organization_code: Optional[str], rol
         if expected != organization_id:
             raise SeedError("Tài khoản không thuộc tổ chức đã chọn")
     set_organization(db, organization_id)
+    try:
+        demo.refuse_on_production(db.get(Organization, organization_id))  # SM-K-Q3
+    except HTTPException as exc:
+        raise SeedError("Tổ chức demo không được dùng trên môi trường production") from exc
     user = db.query(User).filter(func.lower(User.email) == email).first()
     if user is None or not user.is_active:
         raise SeedError("Tài khoản không hoạt động")

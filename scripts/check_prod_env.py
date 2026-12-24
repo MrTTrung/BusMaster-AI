@@ -31,6 +31,7 @@ REQUIRED = [
 KNOWN = set(REQUIRED) | {
     "HTTP_PORT", "HTTPS_PORT", "HSTS_MAX_AGE", "APP_VERSION", "BACKPLANE_SUBNET", "PROXY_IP",
     "AI_PROVIDER", "AI_API_KEY", "AI_MODEL", "VITE_SUPPORT_PHONE", "VITE_SUPPORT_ZALO_URL",
+    "DEPLOYMENT_ENVIRONMENT",
 }
 SECRETS = ["SECRET_KEY", "POSTGRES_PASSWORD", "APP_DB_PASSWORD", "AI_API_KEY"]
 WEAK = {"", "postgres", "password", "changeme", "change-me", "admin", "root", "secret", "123456",
@@ -144,6 +145,13 @@ def main(argv: list[str]) -> int:
             errors.append(f"{key}: must be an integer between {low} and {high}")
     if get("HSTS_MAX_AGE").isdigit() and int(get("HSTS_MAX_AGE")) > 300:
         warnings.append("HSTS_MAX_AGE: above 300 - make sure HTTPS was confirmed first (docs/deployment/HTTPS_TLS.md)")
+
+    # SM-K-Q3: compose runs APP_ENV=production, so only production or staging fit.
+    deployment = get("DEPLOYMENT_ENVIRONMENT").strip().lower()
+    if deployment and deployment not in ("production", "staging"):
+        errors.append("DEPLOYMENT_ENVIRONMENT: must be production or staging")
+    elif deployment == "staging":
+        warnings.append("DEPLOYMENT_ENVIRONMENT=staging: demo organizations are allowed - never use it for the real business")
 
     # The image tag is what an application rollback goes back to: an empty or
     # generic tag makes every build overwrite the previous version's images.
