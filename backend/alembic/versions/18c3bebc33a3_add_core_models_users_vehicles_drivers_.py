@@ -103,3 +103,7 @@ def downgrade() -> None:
     op.drop_index(op.f('ix_users_email'), table_name='users')
     op.drop_table('users')
     # ### end Alembic commands ###
+    # drop_table leaves the enum types behind; without this a downgrade to base
+    # followed by "upgrade head" fails with "type user_role already exists".
+    op.execute("DROP TYPE IF EXISTS vehicle_status")
+    op.execute("DROP TYPE IF EXISTS user_role")
