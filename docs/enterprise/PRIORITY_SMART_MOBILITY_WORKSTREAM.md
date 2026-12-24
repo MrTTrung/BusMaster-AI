@@ -48,8 +48,8 @@ Ghi chú kỹ thuật (không phải quy tắc nghiệp vụ): `LOCATION_STALE_S
 | SM-E2 | Đánh giá xe và tài xế | DONE | Migration `f5a7b9c1d3e5`; chỉ chuyến `COMPLETED` của chính khách, xe và tài xế riêng, không trùng; ADMIN ẩn có lý do (SM-Q10); `test_reviews.py` 5 test; trang `/my-reviews`, `/admin/reviews`; contract §16.6 |
 | SM-F1 | Blog: danh mục, bài, kiểm duyệt, bookmark | DONE (không ảnh) | Migration `a7b9c1d3e5f7` (3 bảng, RLS FORCE); bản đã xuất bản tách riêng; `test_blog.py` 5 test; `/blog`, `/blog/:id`, `/admin/blog`, `/driver/blog`; contract §16.8. Ảnh trong bài chờ storage (Q-04) |
 | SM-G1 | Charter + Showcase, phân biệt hai loại booking ở UI | DONE | Chỉ giao diện, không đổi API/dữ liệu Charter. Trang chủ giới thiệu hai dịch vụ; nhãn tách "Đơn thuê xe" (Charter) và "Vé đi chung", có liên kết chéo; `/book?seats=N` điền sẵn cỡ xe từ trang chủ và showcase (gợi ý, khách sửa được; giá trị sai bị bỏ qua); vitest 3 test |
-| SM-H1 | Gắn chi nhánh cho bảng Charter (migration đưa dữ liệu cũ vào chi nhánh chính) | TODO | Cần migration dữ liệu; chỉ trên DB test |
-| SM-H2 | Màn hình quản trị tuyến, điểm, chuyến, booking Shared Ride, nội dung | TODO | |
+| SM-H1 | Gắn chi nhánh cho bảng Charter (migration đưa dữ liệu cũ vào chi nhánh chính) | BLOCKED (SM-Q12) | Hệ thống chưa có khái niệm "chi nhánh chính"; cần quyết định trước khi viết migration dữ liệu. Tới lúc đó phạm vi chi nhánh chỉ áp dụng cho Shared Ride (kiến trúc §2) |
+| SM-H2 | Màn hình quản trị tuyến, điểm, chuyến, booking Shared Ride, nội dung | DONE | Tuyến/điểm/chuyến có từ SM-B9; thêm tab "Vé" ở `/admin/shared-ride` (lọc trạng thái, phân trang, huỷ vé `BOOKED` có lý do; STAFF theo chi nhánh do backend áp); nội dung: `/admin/profiles`, `/admin/reviews`, `/admin/blog`; vitest `BookingsTab.test.tsx` 2 test |
 | SM-I | Kiểm thử E2E, đồng thời, browser, Docker | TODO | |
 | SM-J | Chuẩn bị phát hành | TODO | Không tuyên bố Production-ready khi chưa kiểm trên môi trường Production |
 
@@ -66,6 +66,7 @@ Ghi chú kỹ thuật (không phải quy tắc nghiệp vụ): `LOCATION_STALE_S
 | SM-Q7 | Booking code cho khách (D-05) | Tra cứu | Chưa làm |
 | SM-Q8 | Ngưỡng dữ liệu GPS cũ | Live Trip | Cấu hình kỹ thuật, mặc định 120 giây |
 | SM-Q9 | Ai xác minh giấy tờ xe | SM-D1 | Đang dùng ADMIN (giống SM-Q5), STAFF nhập và cập nhật; có thể đổi |
+| SM-Q12 | Chi nhánh cho dữ liệu Charter (SM-H1) | SM-H1 | Cần quyết định: (1) chi nhánh nào là "chính" của mỗi công ty (cờ mới? chi nhánh tạo đầu tiên? mã cố định?); (2) công ty chưa có chi nhánh thì làm gì (tạo tự động hay để trống); (3) bảng nào nhận `branch_id` (bookings, trips, schedules, vehicles, drivers?); (4) đơn Charter mới của khách công khai thuộc chi nhánh nào. Chưa làm cho tới khi có quyết định |
 | SM-Q11 | Quy tắc blog chưa có trong yêu cầu | SM-F1 | Giả định: chỉ tác giả sửa bài; mọi tác giả (kể cả ADMIN/STAFF) phải qua duyệt, ADMIN/STAFF được duyệt; chỉ ADMIN gỡ bài đã xuất bản (về `REJECTED`); blog toàn công ty, không theo chi nhánh; không công khai tên tác giả. Có thể đổi |
 | SM-Q10 | Ai kiểm duyệt (ẩn) đánh giá | SM-E2 | Giả định: chỉ ADMIN ẩn/hiện lại, có lý do và nhật ký; STAFF chỉ xem; không xoá, không sửa đánh giá. Có thể đổi |
 
@@ -80,6 +81,7 @@ Ghi chú kỹ thuật (không phải quy tắc nghiệp vụ): `LOCATION_STALE_S
 | 2026-12-24 | Phase C Live Trip (backend + giao diện) | 6 test backend, suite 739 passed (runtime role); migration chu kỳ; 6 đột biến bị bắt; vitest 29 passed |
 | 2026-12-24 | SM-D1 giấy tờ xe và cảnh báo hết hạn | 13 test backend, suite 752 passed; 4 đột biến bị bắt; vitest 33 passed |
 | 2026-12-24 | SM-D2 hồ sơ xe và tài xế có duyệt | 4 test backend, suite 756 passed; 4 đột biến bị bắt; vitest 37 passed |
+| 2026-12-24 | SM-H2 tab Vé đi chung cho vận hành; SM-H1 BLOCKED (SM-Q12) | vitest 48 passed, tsc, build; backend không đổi |
 | 2026-12-24 | SM-G1 Charter + Showcase trên giao diện | vitest 46 passed, tsc, build; backend không đổi |
 | 2026-12-24 | SM-F1 blog (danh mục, duyệt, bookmark) | 5 test backend, suite 770 passed (runtime role); migration chu kỳ; 5 đột biến bị bắt; vitest 43 passed, tsc, build |
 | 2026-12-24 | SM-E2 đánh giá + SM-E1 showcase công khai | 9 test backend, suite 765 passed (runtime role); migration chu kỳ; 5 đột biến bị bắt; vitest 40 passed, tsc, build |

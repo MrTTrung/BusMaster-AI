@@ -227,6 +227,10 @@ export const mobilityService = {
     }));
   },
   async myBookings() { return page(await apiClient.get(`${BASE}/bookings${qs({ limit: 200 })}`), booking); },
+  // staff: every booking in scope (branch-limited for STAFF by the backend)
+  async listBookings(params: { status?: RideBookingStatus | ''; skip?: number; limit?: number } = {}) {
+    return page(await apiClient.get(`${BASE}/bookings${qs({ status: params.status || undefined, skip: params.skip ?? 0, limit: params.limit ?? 20 })}`), booking);
+  },
   async cancelBooking(bookingId: string, reason?: string) {
     return booking(await apiClient.post(`${BASE}/bookings/${id(bookingId)}/cancel`, reason?.trim() ? { reason: reason.trim() } : {}));
   },

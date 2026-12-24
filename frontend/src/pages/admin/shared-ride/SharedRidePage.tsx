@@ -7,6 +7,7 @@ import { organizationService, type Branch } from '@/services/organization';
 import { StopsTab } from './StopsTab';
 import { RoutesTab } from './RoutesTab';
 import { TripsTab } from './TripsTab';
+import { BookingsTab } from './BookingsTab';
 
 /*
  * Shared Ride operations (Smart Mobility Phase B). ADMIN works across every
@@ -28,7 +29,7 @@ export const SharedRidePage: React.FC = () => {
       <PageHeader
         title="Đi chung theo tuyến"
         breadcrumb={[{ label: 'Vận hành' }]}
-        description="Điểm dừng, tuyến, giá theo chặng và chuyến bán từng ghế. Chuyến thuê nguyên xe vẫn ở mục Đơn đặt xe."
+        description="Điểm dừng, tuyến, giá theo chặng và chuyến bán từng ghế. Đơn thuê nguyên xe vẫn ở mục Đơn thuê xe."
       />
       {unassigned && (
         <FormAlert tone="info">Tài khoản của bạn chưa được phân công chi nhánh. Liên hệ quản trị viên để làm việc với chuyến đi chung.</FormAlert>
@@ -36,10 +37,12 @@ export const SharedRidePage: React.FC = () => {
       <Tabs defaultValue="trips">
         <TabsList className="w-full justify-start overflow-x-auto sm:w-auto">
           <TabsTrigger value="trips">Chuyến</TabsTrigger>
+          <TabsTrigger value="bookings">Vé</TabsTrigger>
           <TabsTrigger value="routes">Tuyến & giá</TabsTrigger>
           <TabsTrigger value="stops">Điểm dừng</TabsTrigger>
         </TabsList>
         <TabsContent value="trips" className="mt-4"><TripsTab isAdmin={isAdmin} /></TabsContent>
+        <TabsContent value="bookings" className="mt-4"><BookingsTab /></TabsContent>
         <TabsContent value="routes" className="mt-4"><RoutesTab isAdmin={isAdmin} /></TabsContent>
         <TabsContent value="stops" className="mt-4"><StopsTab isAdmin={isAdmin} branches={branches} /></TabsContent>
       </Tabs>
