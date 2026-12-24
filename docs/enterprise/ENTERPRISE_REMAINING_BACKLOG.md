@@ -34,12 +34,12 @@ Sau ERP-1, mọi mục còn lại đều cần ít nhất một trong các thứ
 | Q-04 | Lưu trữ tệp, job nền | Mục 11, 12; ảnh xe, hoá đơn |
 | PWA | Duyệt dùng service worker (có thể cần gói như `vite-plugin-pwa`) | Mục 13 phần không cần push |
 | Máy chủ | Máy chủ, tên miền, chứng chỉ, giám sát | Mục 14 |
-| SM-K-Q1 | Có cần ghi căn cứ duyệt (văn bản, cơ quan cấp phép) cho từng điểm dừng không? | SM-K (`SM_K_SEED_DATA_CONTENT_PLAN.md` §11) |
-| SM-K-Q3 | Staging có được chứa tổ chức demo không, khi staging chạy `APP_ENV=production`? | SM-K §3 |
+| SM-K-Q1 | ~~Có cần ghi căn cứ duyệt cho từng điểm dừng không?~~ **ĐÃ DUYỆT, ĐÃ LÀM (2026-12-25)** | SM-K §6 |
+| SM-K-Q3 | ~~Staging có được chứa tổ chức demo không?~~ **ĐÃ DUYỆT, ĐÃ LÀM (2026-12-25)**: `DEPLOYMENT_ENVIRONMENT` | SM-K §3 |
 
 ## SM-K — Dữ liệu khởi tạo (2026-12-24)
 
-Công cụ đã xong, nhưng dữ liệu thật **đang chờ doanh nghiệp cung cấp**. Các công cụ gồm: seed BusMaster Journal (bài nháp), import CSV cho xe, điểm dừng, tuyến, giá và chuyến, và tổ chức demo không đặt được vé. Xem `docs/enterprise/SM_K_SEED_DATA_CONTENT_PLAN.md` (danh mục dữ liệu D1–D13, việc quản trị viên phải làm thủ công). Migration `c1d3e5f7a9b2` mới chạy trên database test cô lập.
+Công cụ đã xong, nhưng dữ liệu thật **đang chờ doanh nghiệp cung cấp**. Các công cụ gồm: seed BusMaster Journal (bài nháp), import CSV cho xe, điểm dừng, tuyến, giá và chuyến, và tổ chức demo không đặt được vé. Xem `docs/enterprise/SM_K_SEED_DATA_CONTENT_PLAN.md` (danh mục dữ liệu D1–D13, việc quản trị viên phải làm thủ công). Migration `c1d3e5f7a9b2` và `d3e5f7a9b1c4` mới chạy trên database test cô lập. Đã làm thêm SM-K-Q1 (căn cứ duyệt điểm dừng), SM-K-Q3 (`DEPLOYMENT_ENVIRONMENT`), biểu ngữ DEMO và lỗi 409/422 tiếng Việt.
 
 ## Quy tắc
 

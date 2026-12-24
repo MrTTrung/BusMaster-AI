@@ -1440,8 +1440,12 @@ Prefix `/api/v1/vehicle-costs`. Migration `b9c1d3e5f7a9`, table `vehicle_costs` 
 No new endpoint. Details: `docs/enterprise/SM_K_SEED_DATA_CONTENT_PLAN.md`.
 
 - **Demo organizations.** `organizations.is_demo` (migration `c1d3e5f7a9b2`) is set only by the owner tool `create_organization --demo`. In a demo organization:
-  - `POST /api/v1/mobility/bookings` (customer or staff) → `409 "Demo data cannot be booked"`;
-  - `POST /api/v1/bookings` (charter request) → `409 "Demo data cannot be booked"`.
+  - `POST /api/v1/mobility/bookings` (customer or staff) → `409 "Demo data cannot be booked"` (`code` `DEMO_NOT_BOOKABLE`);
+  - `POST /api/v1/bookings` (charter request) → `409 "Demo data cannot be booked"` (`code` `DEMO_NOT_BOOKABLE`).
   The check runs after authentication and branch checks, before the trip status check.
+- **Production deployment (SM-K-Q3, 2026-12-25).** `DEPLOYMENT_ENVIRONMENT` (`local` | `staging` | `production`; unset = production when `APP_ENV=production`). On `production`, a demo organization's sign-in and every authenticated request → `403 "Demo organizations are not available on this deployment"`; public endpoints → the same `403` if the public organization is a demo one. On `staging`, demo organizations work (bookings still `409`).
+- **Demo flag for the client.** `GET /auth/me` and the login response `user` carry `organization_is_demo` (bool). `GET /api/v1/site` (public, no auth) → `{is_demo}` for the public organization. The client shows a DEMO banner.
+- **Stop approval basis (SM-K-Q1).** `PATCH /api/v1/mobility/stops/{id}/status` `{status: "APPROVED", approval_authority ≤ 255, approval_reference ≤ 255, approval_document_date?, approval_note? ≤ 1000}`: authority and reference are required (`422 STOP_APPROVAL_BASIS_REQUIRED`); the document date cannot be in the future (`422 STOP_APPROVAL_DATE_FUTURE`). `{status: "INACTIVE"}` needs no basis. `StopResponse` gains the four fields (null for stops approved earlier).
+- **409/422 envelope.** Every 409 and 422 response keeps `detail` unchanged (text, list or object) and adds `code` (stable, upper snake case) and `message` (Vietnamese). Request-validation items keep `loc`, `msg`, `type` and gain `msg_vi`; `code` is `VALIDATION_ERROR`. A detail without a translation gets `code` `CONFLICT` / `UNPROCESSABLE` and a generic message. Other statuses are unchanged (`{"detail": ...}`). Clients show `message`; tests and scripts may keep reading `detail`.
 - **UI label.** The blog is shown as "BusMaster Journal". Routes and endpoints are unchanged (`/blog`, `/api/v1/blog`).
 - **CLIs** (server side, not HTTP): `app.cli.seed_journal`, `app.cli.import_data`. They call the same services as the endpoints, so the endpoint rules and audit apply.

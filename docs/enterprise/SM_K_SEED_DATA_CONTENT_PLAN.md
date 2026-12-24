@@ -1,6 +1,6 @@
 # SM-K — Dữ liệu khởi tạo và nội dung ban đầu
 
-Ngày: 2026-12-24 · Nhánh: `feature/sm-k-seed-data` (chưa push, chưa merge)
+Ngày: 2026-12-24, cập nhật 2026-12-25 (SM-K-Q1, SM-K-Q3 đã duyệt) · Nhánh: `feature/sm-k-seed-data` (chưa merge)
 
 Người đọc: quản trị viên của doanh nghiệp vận tải và nhóm phát triển.
 
@@ -41,20 +41,21 @@ Việc nhập dữ liệu thật **đang chờ doanh nghiệp cung cấp** dữ 
 | Môi trường | Database | Dữ liệu được phép | Cách tách |
 |---|---|---|---|
 | Development / test | Container PostgreSQL riêng (ví dụ `bus-rls-pg`) | Dữ liệu test tự dọn; tổ chức demo | Không dùng chung với production |
-| Staging | Database staging riêng | Bản sao dữ liệu thật đã được doanh nghiệp đồng ý; tổ chức demo | Tổ chức demo có `is_demo = true` |
-| Production | Database production | **Chỉ dữ liệu thật** | `create_organization --demo` bị từ chối khi `APP_ENV=production` |
+| Staging | Database staging riêng | Bản sao dữ liệu thật đã được doanh nghiệp đồng ý; tổ chức demo | `DEPLOYMENT_ENVIRONMENT=staging` (được phép cả khi `APP_ENV=production`); tổ chức demo có `is_demo = true` |
+| Production | Database production | **Chỉ dữ liệu thật** | `DEPLOYMENT_ENVIRONMENT=production` (mặc định khi `APP_ENV=production`): tổ chức demo không được tạo và không hoạt động |
 
 Tổ chức demo:
 
 - Tạo bằng `python -m app.cli.create_organization --code demo-<tên> --name "<tên>" --demo`. Lệnh này là công cụ của owner, chạy bằng kết nối owner giống service `migrate`.
 - Mã tổ chức phải bắt đầu bằng `demo-`. Tiền tố này chỉ dành cho tổ chức demo. Tên tổ chức được tự động thêm `[DEMO]` ở đầu.
-- **Không đặt được vé:** đặt vé đi chung (khách hoặc nhân viên đặt hộ) và gửi yêu cầu thuê xe đều bị từ chối với `409 "Demo data cannot be booked"`.
+- **Không đặt được vé:** đặt vé đi chung (khách hoặc nhân viên đặt hộ) và gửi yêu cầu thuê xe đều bị từ chối với `409`, mã `DEMO_NOT_BOOKABLE`.
+- **Không hoạt động trên production (SM-K-Q3):** trên deployment `production`, tài khoản của tổ chức demo không đăng nhập được và mọi request đều nhận `403`. Trang công khai cũng trả `403` nếu tổ chức công khai là tổ chức demo. Các CLI seed/import từ chối tài khoản của tổ chức demo. `create_organization --demo` chỉ chạy được trên `local` và `staging`.
+- **Nhận diện staging:** chỉ dựa vào cấu hình triển khai `DEPLOYMENT_ENVIRONMENT` (`local` | `staging` | `production`), không suy đoán từ `APP_ENV`. Nếu bỏ trống, `APP_ENV=production` được hiểu là production, các trường hợp khác là local. Backend từ chối khởi động khi cấu hình mâu thuẫn: `production` đi với `APP_ENV` khác `production`, hoặc `local` đi với `APP_ENV=production`. `scripts/check_prod_env.py` chỉ chấp nhận `production` hoặc `staging`, và cảnh báo khi đặt `staging`.
+- **Biểu ngữ DEMO:** hiện trên mọi màn hình quản trị, tài xế và khách hàng của tổ chức demo, cùng trang công khai, trang đăng nhập và trang đăng ký khi tổ chức công khai là tổ chức demo.
 - Dữ liệu demo tách khỏi công ty thật nhờ tenant isolation (RLS): người dùng của công ty thật không đọc được dữ liệu của tổ chức demo.
-- Trang công khai chỉ phục vụ tổ chức `PUBLIC_ORGANIZATION_CODE` (mặc định `default`). Không đặt biến này thành một tổ chức demo.
+- Trang công khai chỉ phục vụ tổ chức `PUBLIC_ORGANIZATION_CODE` (mặc định `default`). Trên staging có thể đặt biến này thành một tổ chức demo; trên production thì bị chặn (xem trên).
 - Runtime role không có quyền sửa cột `is_demo`; giao diện quản trị cũng không có trường cho cột này.
 - Đưa dữ liệu vào tổ chức demo bằng chính công cụ nhập CSV (mục 7). Trong file, đặt tên có tiền tố `[DEMO]`.
-
-> **Lưu ý (SM-K-Q3):** `APP_ENV` chỉ nhận `development`, `test`, `production`. Nếu môi trường staging chạy với `APP_ENV=production` thì không tạo được tổ chức demo trên đó. Cần quyết định: staging có được chứa tổ chức demo không?
 
 ## 4. BusMaster Journal
 
@@ -125,7 +126,7 @@ Thứ tự bắt buộc:
 điểm dừng (PENDING_APPROVAL) → ADMIN duyệt → tuyến → giá → chuyến (SCHEDULED) → ADMIN/STAFF mở bán (OPEN)
 ```
 
-- **Điểm dừng:** nhập ở trạng thái `PENDING_APPROVAL`. Chỉ ADMIN duyệt (tab **Điểm dừng**). Tuyến và chuyến không nhận điểm dừng chưa duyệt. Lúc đặt vé, backend kiểm tra lại điểm dừng còn được duyệt hay không.
+- **Điểm dừng:** nhập ở trạng thái `PENDING_APPROVAL`. Chỉ ADMIN duyệt (tab **Điểm dừng**). Khi duyệt phải ghi **căn cứ phê duyệt** (SM-K-Q1): đơn vị/cơ quan, số văn bản hoặc căn cứ (bắt buộc), ngày văn bản (không ở tương lai) và ghi chú (tuỳ chọn). Hệ thống tự ghi người duyệt và thời điểm duyệt; căn cứ được lưu ở điểm dừng và trong audit log. Điểm dừng duyệt trước SM-K-Q1 hiển thị "Chưa ghi căn cứ phê duyệt". Tuyến và chuyến không nhận điểm dừng chưa duyệt. Lúc đặt vé, backend kiểm tra lại điểm dừng còn được duyệt hay không.
 - **Tuyến:** mỗi dòng của file là một điểm dừng của tuyến. Phút từ lúc khởi hành bắt đầu từ 0 và tăng dần. Điểm đầu phải cho đón khách, điểm cuối phải cho trả khách.
 - **Giá:** giá mỗi ghế cho từng cặp điểm đón → điểm trả. Import chỉ đặt giá cho tuyến **chưa có giá nào**. Đổi giá làm trên màn hình quản trị, có audit.
 - **Chuyến:** tạo ở trạng thái `SCHEDULED`, chưa đặt được vé và không hiện trong tìm kiếm công khai. Backend kiểm tra trùng lịch xe và tài xế. Mở bán là thao tác thủ công.
@@ -211,7 +212,13 @@ Trạng thái của mọi mục dưới đây: **chờ doanh nghiệp cung cấp
 | K1 | `098ab23` | `app/cli/seed_journal.py`, `app/cli/journal_content.py`; chặn `[[BIÊN TẬP:` khi gửi duyệt và phê duyệt; đổi nhãn giao diện thành "BusMaster Journal" |
 | K2 | `92d9795` | `app/cli/import_data.py`; file mẫu `docs/enterprise/import-templates/*.csv` |
 | K3 | `ff3b476` | Migration `c1d3e5f7a9b2` (`organizations.is_demo`); `create_organization --demo`; chặn đặt vé trong tổ chức demo (`409`) |
-| K5 | (commit tài liệu) | Tài liệu này; API contract §16.8 và §18 |
+| K5 | `a1c56ef` | Tài liệu này; API contract §16.8 và §18 |
+| Quyết định | `a15dddd` | SM-K-Q1, SM-K-Q3 vào Decision Matrix §14 và bản thiết kế sản phẩm |
+| SM-K-Q1 | `17b04ef` | Migration `d3e5f7a9b1c4` (căn cứ phê duyệt điểm dừng); hộp thoại duyệt |
+| SM-K-Q3 | `1181803` | `DEPLOYMENT_ENVIRONMENT`; chặn tổ chức demo trên production |
+| Biểu ngữ | `c7cac13` | `organization_is_demo`, `GET /api/v1/site`, `DemoBanner` |
+| Lỗi API | `3643622` | 409/422 thêm `code` + `message` tiếng Việt, giữ `detail` |
+| Test ranh giới | `f6a6b54` | Production: giao dịch thật chạy, tổ chức demo bị chặn |
 
 Kiểm thử, tất cả trên database container riêng bằng runtime role:
 
@@ -220,26 +227,27 @@ Kiểm thử, tất cả trên database container riêng bằng runtime role:
 - Migration `c1d3e5f7a9b2`: upgrade, downgrade rồi upgrade lại đều chạy tốt.
 - Mutation thật: 28 mutation khác nhau (Journal 10, import 11, demo 7), tất cả bị test bắt. Hai mutation ban đầu sống sót (khớp tiêu đề bài viết; bỏ qua điểm dừng đã có) đã được đóng bằng test bổ sung.
   - **Đính chính:** commit K1 (`098ab23`) ghi "11 real mutations" và commit K2 (`92d9795`) ghi "12". Hai con số này đếm cả lần chạy lại mutation từng sống sót. Số mutation khác nhau đúng là 10 và 11.
+- Đợt 2 (2026-12-25): toàn bộ backend 814 test được thu thập, chạy đạt, rc=0; vitest 60/60; `tsc` sạch; `check_deploy_config` 55 PASS. Migration `d3e5f7a9b1c4`: upgrade, downgrade rồi upgrade lại đều chạy tốt. Mutation thật đợt 2: 24 mutation khác nhau (Q1 4, Q3 10, biểu ngữ 3, lỗi API 7), tất cả bị bắt; thêm 2 mutation tương đương được ghi riêng, không tính.
 - **Không chạy migration hay CLI nào trên `ai_smart_bus`.** Áp dụng lên database thật cần người phê duyệt, và cần sao lưu trước.
 
 ## 10. Việc quản trị viên phải làm thủ công
 
-1. Sao lưu database, rồi chạy migration `c1d3e5f7a9b2` trên môi trường đích (cần phê duyệt).
+1. Sao lưu database, rồi chạy migration `c1d3e5f7a9b2` và `d3e5f7a9b1c4` trên môi trường đích (cần phê duyệt). Đặt `DEPLOYMENT_ENVIRONMENT` đúng cho từng môi trường (`production` hoặc `staging`).
 2. Tạo chi nhánh (D1) và tài khoản ADMIN/STAFF.
 3. Chạy `seed_journal`, biên tập 6 bài nháp, xóa ghi chú `[[BIÊN TẬP]]`, rồi gửi duyệt.
 4. Nhập xe; viết, gửi duyệt và duyệt hồ sơ xe.
 5. Ghi và xác minh giấy tờ xe.
 6. Duyệt đơn ứng tuyển tài xế; duyệt hồ sơ công khai của tài xế.
-7. Nhập điểm dừng, rồi **duyệt từng điểm dừng**.
+7. Nhập điểm dừng, rồi **duyệt từng điểm dừng, kèm căn cứ phê duyệt**. Điểm dừng đã duyệt từ trước: duyệt lại để ghi căn cứ (ngừng dùng, rồi duyệt lại khi không có chuyến chưa kết thúc).
 8. Nhập tuyến, giá và chuyến; kiểm tra lại, rồi **mở bán** từng chuyến.
 9. Cấu hình hotline/Zalo (D13) và thời hạn tự hủy vé (D11).
 10. Sau khi Q-04 được duyệt: đưa ảnh xe thật (D4) và file giấy tờ lên hệ thống.
 
 ## 11. Câu hỏi và giới hạn còn mở
 
-- **SM-K-Q1:** "Đơn vị có thẩm quyền" duyệt điểm dừng hiện là ADMIN của công ty. Có cần ghi thêm căn cứ duyệt (văn bản, cơ quan cấp phép) cho từng điểm dừng không? Chưa có quyết định, nên chưa làm.
+- **SM-K-Q1: ĐÃ DUYỆT (2026-12-25), ĐÃ LÀM.** Mỗi lần duyệt điểm dừng phải ghi căn cứ phê duyệt (mục 6).
 - **SM-K-Q2:** Ảnh xe và file giấy tờ vẫn bị chặn bởi Q-04 (lưu trữ file).
-- **SM-K-Q3:** Staging có được chứa tổ chức demo không, khi staging chạy `APP_ENV=production`? (mục 3)
-- Giao diện chưa có biểu ngữ "DEMO" cho người dùng đăng nhập vào tổ chức demo. Hiện chỉ có tiền tố `[DEMO]` ở tên tổ chức và trong dữ liệu.
-- Thông báo lỗi `409`/`422` mới vẫn bằng tiếng Anh, giống các lỗi khác của API.
+- **SM-K-Q3: ĐÃ DUYỆT (2026-12-25), ĐÃ LÀM.** Staging được chứa tổ chức demo nhờ `DEPLOYMENT_ENVIRONMENT=staging`; production thì không (mục 3).
+- Biểu ngữ DEMO: đã làm (mục 3).
+- Lỗi `409`/`422`: đã chuẩn hoá. `detail` giữ nguyên bản gốc để debug; có thêm `code` (mã ổn định) và `message` (tiếng Việt); mỗi lỗi validation có thêm `msg_vi`. Thông báo chưa có trong bảng dịch nhận câu chung theo mã trạng thái. Các mã khác (401, 403, 404…) chưa được dịch, nằm ngoài phạm vi yêu cầu.
 - Không có công cụ nhập tài xế hay giấy tờ bằng file. Đây là chủ ý: dữ liệu cá nhân phải đi qua quy trình xác minh.
