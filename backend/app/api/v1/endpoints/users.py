@@ -11,6 +11,7 @@ from app.api.deps.db import get_db
 from app.models.user import User
 from app.schemas.user import (
     UserAdminResponse,
+    UserBranchUpdate,
     UserCreate,
     UserListResponse,
     UserStatusUpdate,
@@ -75,3 +76,14 @@ def set_user_status(
     return user_service.to_response(
         db, user_service.set_active(db, user_id, status_in.is_active, actor)
     )
+
+
+@router.put("/{user_id}/branch", response_model=UserAdminResponse)
+def set_user_branch(
+    user_id: UUID,
+    branch_in: UserBranchUpdate,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles(*USER_ADMIN_ROLES)),
+):
+    """SM-A2: assign a STAFF account to a branch (null clears it)."""
+    return user_service.to_response(db, user_service.set_branch(db, user_id, branch_in.branch_id, actor))

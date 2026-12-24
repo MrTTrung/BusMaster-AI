@@ -26,6 +26,7 @@ import {
   type ManagedUser,
   type UserUpdateInput,
 } from '@/services/users';
+import { StaffBranchField } from '@/components/domain/staff-branch-field';
 
 // User management (TASK 19, D-14). ADMIN only: the route is guarded and the
 // backend returns 403 for any other role. CUSTOMER accounts are not created
@@ -534,6 +535,18 @@ export const UsersPage: React.FC = () => {
               <dt className="text-muted-foreground">Ngày tạo</dt><dd>{formatDateTime(detail.createdAt)}</dd>
               <dt className="text-muted-foreground">Cập nhật</dt><dd>{formatDateTime(detail.updatedAt)}</dd>
             </dl>
+            {detail.role === 'STAFF' && (
+              <div className="mt-5 border-t pt-4">
+                <StaffBranchField
+                  user={detail}
+                  onSaved={updated => {
+                    setDetail(updated);
+                    setUsers(list => list.map(u => (u.id === updated.id ? updated : u)));
+                    toast('success', 'Đã lưu chi nhánh');
+                  }}
+                />
+              </div>
+            )}
             {isSelf(detail) && <p className="mt-5 rounded-lg bg-muted/50 p-3 text-sm text-muted-foreground">Đây là tài khoản của bạn: không thể tự đổi vai trò hoặc tự khóa.</p>}
           </SheetContent>
         )}

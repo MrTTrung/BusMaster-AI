@@ -11,7 +11,7 @@ Môi trường kiểm thử: PostgreSQL 18 tạm (tmpfs, không volume), test ch
 | TASK | Nội dung | Phụ thuộc | Trạng thái | Acceptance criteria | Bằng chứng | Commit |
 |---|---|---|---|---|---|---|
 | SM-A1 | Phạm vi sản phẩm, Charter/Shared Ride, mô hình dữ liệu, quyền | — | DONE | Tài liệu thiết kế; quyết định mới ghi ở Decision Matrix §14; quyết định còn thiếu liệt kê | `SMART_MOBILITY_ARCHITECTURE.md`, `BUSINESS_DECISION_MATRIX.md` §14 | (commit Phase A) |
-| SM-A2 | Phạm vi chi nhánh: `users.branch_id`, ADMIN gán chi nhánh cho STAFF, helper kiểm chi nhánh | Q-01, RLS | TODO | STAFF chỉ thấy/ghi chi nhánh mình trên bảng Shared Ride; STAFF chưa phân công bị từ chối; ADMIN thấy mọi chi nhánh; không cross-company | | |
+| SM-A2 | Phạm vi chi nhánh: `users.branch_id`, ADMIN gán chi nhánh cho STAFF, helper kiểm chi nhánh | Q-01, RLS | DONE | STAFF chỉ thấy/ghi chi nhánh mình trên bảng Shared Ride; STAFF chưa phân công bị từ chối; ADMIN thấy mọi chi nhánh; không cross-company | Migration `a2c4e6f8b0d1` (upgrade/downgrade/upgrade); `tests/mobility/test_branch_scope.py` 7 test; suite 715 passed bằng role runtime; 2 đột biến bị bắt; vitest `staff-branch-field.test.tsx` 2 test; contract §16.1. Áp dụng cho bảng Charter: SM-H1 | (commit SM-A2) |
 
 ## Phase B — Shared Ride Core
 

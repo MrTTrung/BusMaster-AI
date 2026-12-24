@@ -22,6 +22,7 @@ export interface ManagedUserWire {
   phone: string | null;
   role: string;
   is_active: boolean;
+  branch_id?: string | null;
   driver_id: string | null;
   customer_id: string | null;
   created_at: string;
@@ -35,6 +36,8 @@ export interface ManagedUser {
   phone: string | null;
   role: string;
   isActive: boolean;
+  // SM-A2: branch of a STAFF account (ADMIN sees every branch).
+  branchId: string | null;
   driverId: string | null;
   customerId: string | null;
   createdAt: string;
@@ -74,6 +77,7 @@ export const mapUser = (w: ManagedUserWire): ManagedUser => ({
   phone: w.phone ?? null,
   role: w.role,
   isActive: w.is_active,
+  branchId: w.branch_id ?? null,
   driverId: w.driver_id ?? null,
   customerId: w.customer_id ?? null,
   createdAt: w.created_at,
@@ -121,6 +125,12 @@ export const userService = {
 
   async updateUser(id: string, input: UserUpdateInput): Promise<ManagedUser> {
     const raw = await apiClient.put<ManagedUserWire>(`/api/v1/users/${id}`, mapUserUpdate(input));
+    return mapUser(raw);
+  },
+
+  // SM-A2: ADMIN assigns a STAFF account to a branch; null clears it.
+  async setBranch(id: string, branchId: string | null): Promise<ManagedUser> {
+    const raw = await apiClient.put<ManagedUserWire>(`/api/v1/users/${id}/branch`, { branch_id: branchId });
     return mapUser(raw);
   },
 

@@ -43,6 +43,7 @@ USER_AUDIT_FIELDS = ("full_name", "email", "phone", "role", "is_active")
 
 ADMIN = "ADMIN"
 DRIVER = "DRIVER"
+STAFF_ROLE = "STAFF"
 CUSTOMER = "CUSTOMER"
 NOT_NULL_FIELDS = ("full_name", "email", "role")
 USER_WRITE_LOCK = "users:write"
@@ -154,6 +155,8 @@ class UserService:
         if "email" in data and data["email"].lower() != user.email.lower():
             self._ensure_email_free(db, data["email"], exclude_id=user.id)
 
+        if role_changes and new_role != STAFF_ROLE and user.branch_id is not None:
+            data["branch_id"] = None  # SM-A2: only STAFF accounts carry a branch
         before = audit.snapshot(user, data.keys())
         if role_changes:
             self._apply_role_side_effects(db, user, new_role, actor, reason, data)
@@ -165,6 +168,33 @@ class UserService:
             target=user, before=before, after=lambda u, keys=tuple(data.keys()): audit.snapshot(u, keys),
             **extra,
         )
+        user.updated_at = func.now()
+        return self._commit(db, user)
+
+    def set_branch(self, db: Session, user_id: UUID, branch_id: Optional[UUID], actor: User) -> User:
+        """SM-A2: ADMIN assigns a STAFF account to an active branch of the company."""
+        from app.models.organization import Branch
+
+        self._serialize_writes(db)
+        self._ensure_actor_still_admin(db, actor)
+        user = self._lock_user(db, user_id)
+        if branch_id is not None:
+            if user.role != STAFF_ROLE:
+                db.rollback()
+                raise _unprocessable("Only STAFF accounts are assigned to a branch")
+            branch = db.query(Branch).filter(Branch.id == branch_id).first()  # own company only (tenancy)
+            if branch is None:
+                db.rollback()
+                raise HTTPException(status_code=http_status.HTTP_404_NOT_FOUND, detail="Branch not found")
+            if not branch.is_active:
+                db.rollback()
+                raise _conflict("The branch is inactive")
+        audit.stage(
+            db, actor, "user.branch_assign", target=user,
+            before={"branch_id": str(user.branch_id) if user.branch_id else None},
+            after={"branch_id": str(branch_id) if branch_id else None},
+        )
+        user.branch_id = branch_id
         user.updated_at = func.now()
         return self._commit(db, user)
 

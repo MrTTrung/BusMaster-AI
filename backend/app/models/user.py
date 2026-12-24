@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime
-from sqlalchemy import Boolean, String, DateTime, Enum, Index, func, text
+from sqlalchemy import Boolean, String, DateTime, Enum, ForeignKeyConstraint, Index, func, text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -19,6 +19,11 @@ class User(TenantScoped, Base):
             unique=True,
             postgresql_where=text("phone IS NOT NULL"),
         ),
+        # SM-A2: the branch belongs to the user's own company (composite key).
+        ForeignKeyConstraint(
+            ["organization_id", "branch_id"], ["branches.organization_id", "branches.id"],
+            name="fk_users_org_branch",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -34,6 +39,8 @@ class User(TenantScoped, Base):
         index=True,
     )
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    # SM-A2: branch of a STAFF account (ADMIN sees every branch; NULL = none).
+    branch_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True, index=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=text("now()")
     )

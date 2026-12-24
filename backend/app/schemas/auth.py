@@ -23,6 +23,7 @@ class UserResponse(BaseModel):
     phone: Optional[str] = None
     role: str
     is_active: bool
+    branch_id: Optional[UUID] = None  # SM-A2: assigned branch of a STAFF account
     created_at: datetime
     updated_at: datetime
 

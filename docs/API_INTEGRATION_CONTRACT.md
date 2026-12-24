@@ -1142,3 +1142,18 @@ View: **ADMIN**, **STAFF**. Change: **ADMIN**. Other roles `403`, no token `401`
 | PATCH | `/api/v1/branches/{branch_id}` | Partial update (ADMIN) | any of `name`, `address`, `phone` (`null` clears), `is_active` | `BranchResponse` |
 
 Branches are never deleted, only deactivated (D-12). Organization renames and branch writes are recorded in the audit log (`organization.update`, `branch.create`, `branch.update`).
+
+## 16. Smart Mobility (2026-12-24, decisions SM-01..SM-07)
+
+Design: `docs/enterprise/SMART_MOBILITY_ARCHITECTURE.md`. Charter endpoints (§1–§15) are unchanged.
+
+### 16.1 Branch assignment (SM-A2)
+
+- `PUT /api/v1/users/{id}/branch`, ADMIN only. Body `{"branch_id": "<uuid>" | null}`; unknown fields → `422`.
+  - Only STAFF accounts are assigned (`422` otherwise).
+  - The branch must belong to the caller's company (`404`) and be active (`409`). `null` clears it.
+  - Audited as `user.branch_assign`.
+- `branch_id` is added to `UserAdminResponse` and to `GET /auth/me`.
+- Changing a STAFF account to another role clears its branch.
+- Scope: ADMIN sees every branch of the company. STAFF sees only its branch on branch-scoped data (Shared Ride tables). A STAFF account without a branch gets `403 {"detail": "No branch is assigned to this account"}` there. A row of another branch behaves like an unknown row (`404`).
+

@@ -128,6 +128,14 @@ class UserStatusUpdate(BaseModel):
     is_active: bool
 
 
+class UserBranchUpdate(BaseModel):
+    """SM-A2: assign a STAFF account to a branch, or clear it with null."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    branch_id: Optional[UUID] = None
+
+
 class UserAdminResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -137,6 +145,7 @@ class UserAdminResponse(BaseModel):
     phone: Optional[str] = None
     role: str
     is_active: bool
+    branch_id: Optional[UUID] = None
     driver_id: Optional[UUID] = None
     customer_id: Optional[UUID] = None
     created_at: datetime
