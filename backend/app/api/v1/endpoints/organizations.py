@@ -12,6 +12,9 @@ from sqlalchemy.orm import Session
 
 from app.api.deps.auth import require_roles
 from app.api.deps.db import get_db
+from app.api.deps.tenant import get_public_db
+from app.core.tenancy import current_organization
+from app.services import demo
 from app.models.user import User
 from app.schemas.organization import (
     BranchCreate,
@@ -27,6 +30,12 @@ router = APIRouter()
 
 VIEW_ROLES = ("ADMIN", "STAFF")
 MANAGE_ROLES = ("ADMIN",)
+
+
+@router.get("/site")
+def read_site(db: Session = Depends(get_public_db)) -> dict:
+    """Public site facts for the client (SM-K): only whether its data is demo data."""
+    return {"is_demo": demo.is_demo(db, current_organization(db))}
 
 
 @router.get("/organizations/current", response_model=OrganizationResponse)

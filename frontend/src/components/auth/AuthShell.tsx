@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Bus, CalendarCheck2, ClipboardList, IdCard } from 'lucide-react';
 import { CoachIllustration } from '@/components/brand/coach-illustration';
 import { FadeIn, MotionScope } from '@/components/motion/motion';
+import { DemoBanner } from '@/components/layout/DemoBanner';
 
 /**
  * Two-column layout shared by /login and /register (TASK 22).
@@ -37,6 +38,7 @@ export interface AuthShellProps {
 
 export const AuthShell: React.FC<AuthShellProps> = ({ title, description, children, footer }) => (
   <MotionScope>
+    <DemoBanner checkPublicSite />
     <div className="min-h-screen bg-brand-mist lg:grid lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
       {/* Brand panel (desktop) */}
       <aside className="relative hidden overflow-hidden bg-brand-navy text-white lg:flex lg:flex-col lg:justify-between lg:p-12 xl:p-16">

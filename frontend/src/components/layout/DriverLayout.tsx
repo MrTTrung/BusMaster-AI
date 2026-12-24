@@ -2,6 +2,7 @@ import React from 'react';
 import { Link, Outlet } from 'react-router-dom';
 import { Bus, ClipboardList, LogOut, MessagesSquare, UserRound, Waypoints, BadgeCheck } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
+import { DemoBanner } from '@/components/layout/DemoBanner';
 
 /**
  * Driver shell: full width on phones, a centred readable column on larger
@@ -27,6 +28,7 @@ export const DriverLayout: React.FC = () => {
       >
         Bỏ qua tới nội dung chính
       </a>
+      <DemoBanner />
       <header className="sticky top-0 z-30 bg-brand-navy text-white shadow-sm">
         <div className="mx-auto flex h-16 max-w-3xl items-center justify-between gap-3 px-4">
           <div className="flex min-w-0 items-center gap-3">

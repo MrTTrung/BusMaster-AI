@@ -4,6 +4,7 @@ import { Bus, PhoneCall, MessageCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { PublicTriggerFace, publicTriggerClass } from './account-trigger';
 import { useAuth } from '@/context/AuthContext';
+import { DemoBanner } from '@/components/layout/DemoBanner';
 import { supportContact, hasSupportContact } from '@/lib/support-contact';
 import { ROLE_LABELS } from '@/services/users';
 import { cn } from '@/lib/utils';
@@ -36,6 +37,7 @@ export const PublicLayout: React.FC = () => {
       >
         Bỏ qua tới nội dung chính
       </a>
+      <DemoBanner checkPublicSite />
 
       <header className="sticky top-0 z-30 border-b bg-background/95 backdrop-blur-md">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">

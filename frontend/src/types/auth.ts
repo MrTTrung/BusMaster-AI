@@ -6,6 +6,8 @@ export interface AuthUser {
   role: string;
   /** STAFF branch (SM-A2): null = not assigned; undefined = not sent (older session). */
   branchId?: string | null;
+  /** SM-K: the account belongs to a demo organization (DEMO banner). */
+  organizationIsDemo?: boolean;
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
@@ -25,6 +27,7 @@ export interface AuthUserWire {
   phone?: string | null;
   role: string;
   branch_id?: string | null;
+  organization_is_demo?: boolean;
   is_active: boolean;
   created_at: string;
   updated_at: string;
@@ -44,6 +47,7 @@ export const mapAuthUser = (wire: AuthUserWire): AuthUser => ({
   phone: wire.phone,
   role: wire.role,
   branchId: wire.branch_id,
+  organizationIsDemo: wire.organization_is_demo === true,
   isActive: wire.is_active,
   createdAt: wire.created_at,
   updatedAt: wire.updated_at,

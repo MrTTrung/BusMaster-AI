@@ -38,3 +38,19 @@ def test_runtime_role_cannot_flag_or_unflag_demo(world):
     with SessionLocal() as db:
         with pytest.raises(ProgrammingError):  # column-level UPDATE grants do not include is_demo
             db.execute(text("UPDATE organizations SET is_demo = true WHERE id = :o"), {"o": world.org_a})
+
+
+def test_the_client_is_told_when_data_is_demo(world, monkeypatch):
+    from app.core.config import settings
+    from tests.mobility.conftest import PASSWORD
+    demo_admin, real_admin = world.user("ADMIN", org="b"), world.user("ADMIN")
+    _set_demo(world, True)
+    assert client.get("/api/v1/auth/me", headers=demo_admin.headers).json()["organization_is_demo"] is True
+    assert client.get("/api/v1/auth/me", headers=real_admin.headers).json()["organization_is_demo"] is False
+    login = client.post("/api/v1/auth/login", json={"email": demo_admin.email, "password": PASSWORD}).json()
+    assert login["user"]["organization_is_demo"] is True
+    assert client.get("/api/v1/site").json() == {"is_demo": False}  # the public company is real
+    with world.owner.begin() as o:
+        code = o.execute(text("SELECT code FROM organizations WHERE id = :o"), {"o": world.org_b}).scalar()
+    monkeypatch.setattr(settings, "PUBLIC_ORGANIZATION_CODE", code)  # a staging site serving a demo company
+    assert client.get("/api/v1/site").json() == {"is_demo": True}

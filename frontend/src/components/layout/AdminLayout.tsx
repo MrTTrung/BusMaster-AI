@@ -24,6 +24,7 @@ import { SimpleTooltip } from '@/components/ui/tooltip';
 import { AdminTriggerFace, adminTriggerClass } from './account-trigger';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/context/AuthContext';
+import { DemoBanner } from '@/components/layout/DemoBanner';
 import { ROLE_LABELS } from '@/services/users';
 
 // Radix menu is only needed once the page is up: keep it out of the main bundle.
@@ -169,6 +170,7 @@ export const AdminLayout: React.FC = () => {
         />
       )}
 
+      <DemoBanner />
       {/* Top Header */}
       <header className="sticky top-0 z-30 h-16 border-b bg-background/95 backdrop-blur-md px-4 lg:px-6 flex items-center justify-between">
         <div className="flex items-center gap-3">

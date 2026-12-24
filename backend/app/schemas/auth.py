@@ -24,6 +24,7 @@ class UserResponse(BaseModel):
     role: str
     is_active: bool
     branch_id: Optional[UUID] = None  # SM-A2: assigned branch of a STAFF account
+    organization_is_demo: bool = False  # SM-K: the client shows the DEMO banner (set by /me and login)
     created_at: datetime
     updated_at: datetime
 
