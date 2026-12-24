@@ -50,7 +50,7 @@ Ghi chú kỹ thuật (không phải quy tắc nghiệp vụ): `LOCATION_STALE_S
 | SM-G1 | Charter + Showcase, phân biệt hai loại booking ở UI | DONE | Chỉ giao diện, không đổi API/dữ liệu Charter. Trang chủ giới thiệu hai dịch vụ; nhãn tách "Đơn thuê xe" (Charter) và "Vé đi chung", có liên kết chéo; `/book?seats=N` điền sẵn cỡ xe từ trang chủ và showcase (gợi ý, khách sửa được; giá trị sai bị bỏ qua); vitest 3 test |
 | SM-H1 | Gắn chi nhánh cho bảng Charter (migration đưa dữ liệu cũ vào chi nhánh chính) | BLOCKED (SM-Q12) | Hệ thống chưa có khái niệm "chi nhánh chính"; cần quyết định trước khi viết migration dữ liệu. Tới lúc đó phạm vi chi nhánh chỉ áp dụng cho Shared Ride (kiến trúc §2) |
 | SM-H2 | Màn hình quản trị tuyến, điểm, chuyến, booking Shared Ride, nội dung | DONE | Tuyến/điểm/chuyến có từ SM-B9; thêm tab "Vé" ở `/admin/shared-ride` (lọc trạng thái, phân trang, huỷ vé `BOOKED` có lý do; STAFF theo chi nhánh do backend áp); nội dung: `/admin/profiles`, `/admin/reviews`, `/admin/blog`; vitest `BookingsTab.test.tsx` 2 test |
-| SM-I | Kiểm thử E2E, đồng thời, browser, Docker | TODO | |
+| SM-I | Kiểm thử E2E, đồng thời, browser, Docker | DONE một phần | **Đồng thời**: `tests/mobility/test_concurrency.py` 4 test bằng role runtime (6 khách tranh 3 ghế → đúng 3 vé; chặng chồng/không chồng; review trùng song song → 1; bookmark song song → 1), chạy lặp 3 lần đạt; bỏ khoá dòng chuyến → test bắt được. **Docker**: build lại image backend/frontend (tag `sm-i`); image không có `.env`, không có `tests/`, chạy user `app`, có migration `a7b9c1d3e5f7`; chạy thử image backend với DB test cô lập (role runtime): health `database: connected`, API công khai 200, API cần đăng nhập 401, log không lỗi; `check_deploy_config.py` 54 PASS (kiểm tĩnh). **Trình duyệt/E2E**: BLOCKED, dự án chưa có Playwright/Cypress, cài thêm cần duyệt (AGENTS.md); chưa kiểm giao diện trên trình duyệt thật. Suite 781 passed + 1 test chập chờn có sẵn (`test_ai_candidate_refs.py::test_codes_depend_only_on_position_not_on_the_ids`, prompt chứa thời gian hiện tại; chạy riêng 5/5 đạt; module AI không đổi) |
 | SM-J | Chuẩn bị phát hành | TODO | Không tuyên bố Production-ready khi chưa kiểm trên môi trường Production |
 
 ## Quyết định còn thiếu (không tự đặt ra)
@@ -81,6 +81,7 @@ Ghi chú kỹ thuật (không phải quy tắc nghiệp vụ): `LOCATION_STALE_S
 | 2026-12-24 | Phase C Live Trip (backend + giao diện) | 6 test backend, suite 739 passed (runtime role); migration chu kỳ; 6 đột biến bị bắt; vitest 29 passed |
 | 2026-12-24 | SM-D1 giấy tờ xe và cảnh báo hết hạn | 13 test backend, suite 752 passed; 4 đột biến bị bắt; vitest 33 passed |
 | 2026-12-24 | SM-D2 hồ sơ xe và tài xế có duyệt | 4 test backend, suite 756 passed; 4 đột biến bị bắt; vitest 37 passed |
+| 2026-12-24 | SM-I kiểm thử đồng thời + Docker | 4 test đồng thời; suite 781 passed (1 test AI chập chờn có sẵn); image build + chạy thử với DB test; E2E trình duyệt BLOCKED |
 | 2026-12-24 | SM-H2 tab Vé đi chung cho vận hành; SM-H1 BLOCKED (SM-Q12) | vitest 48 passed, tsc, build; backend không đổi |
 | 2026-12-24 | SM-G1 Charter + Showcase trên giao diện | vitest 46 passed, tsc, build; backend không đổi |
 | 2026-12-24 | SM-F1 blog (danh mục, duyệt, bookmark) | 5 test backend, suite 770 passed (runtime role); migration chu kỳ; 5 đột biến bị bắt; vitest 43 passed, tsc, build |
