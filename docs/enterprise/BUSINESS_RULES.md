@@ -26,8 +26,21 @@ Chỉ ghi các quy tắc **đã được duyệt** và quy tắc **đang có tro
 | BR-18 | Đăng ký công khai tạo tài khoản trong công ty `PUBLIC_ORGANIZATION_CODE` | `endpoints/auth.py` (`get_public_db`); `test_public_registration_goes_to_the_public_organization` |
 | BR-19 | Chi nhánh không bị xoá, chỉ ngừng hoạt động | `services/organization.py`; `test_organizations.py` |
 
+## 1b. Smart Mobility (duyệt 2026-12-24, `BUSINESS_DECISION_MATRIX.md` §14)
+
+| # | Quy tắc | Thực thi trong code |
+|---|---|---|
+| BR-20 | Charter và Shared Ride song song; không đổi hành vi, dữ liệu, API của Charter | Bảng và API Shared Ride tách riêng (`/mobility`); test Charter giữ nguyên |
+| BR-21 | ADMIN quản lý mọi chi nhánh; STAFF chỉ chi nhánh được phân công; DRIVER chỉ dữ liệu, xe, chuyến của mình; CUSTOMER chỉ dữ liệu và booking của mình | Đang triển khai (SM-A2) |
+| BR-22 | Shared Ride: chỉ đón/trả ở điểm dừng đã duyệt; không bán vượt số ghế; không trùng ghế | Đang triển khai (SM-B1, SM-B5) |
+| BR-23 | Hồ sơ tài xế/xe chỉ công khai khi ADMIN đã duyệt; thay đổi quan trọng phải duyệt lại; không công khai SĐT, giấy tờ, thông tin nhạy cảm | Chưa triển khai (SM-D2) |
+| BR-24 | Review chỉ sau chuyến hoàn thành; tách review xe và tài xế; không trùng, không giả | Chưa triển khai (SM-E2) |
+| BR-25 | Blog: chỉ bài đã duyệt mới công khai; DRIVER chỉ gửi duyệt | Chưa triển khai (SM-F1) |
+| BR-26 | Không GPS giả; vị trí chỉ chia sẻ cho khách của chuyến, trong lúc chuyến chạy; có trạng thái dữ liệu cũ/mất tín hiệu | Chưa triển khai (SM-C1, SM-C2) |
+| BR-27 | Giấy tờ xe: cảnh báo 30/15/7/1 ngày và khi quá hạn, trong hệ thống | Chưa triển khai (SM-D1) |
+
 ## 2. Còn mở, không được tự đặt ra
 
 Công thức giá (D-06), số chuyến trên một booking (D-07), buffer/nghỉ tài xế/chặn bảo dưỡng (D-08), tập trạng thái và chuyển trạng thái (D-10), đặt cọc/huỷ/hoàn tiền (D-11), chính sách xoá từng loại dữ liệu (D-12), danh mục xe công khai (D-13), đặt chỗ không cần tài khoản (D-03, D-04, D-05).
 
-Quyết định cho phạm vi Enterprise: `DEVELOPMENT_PROGRESS.md`. Đã chốt 2026-12-24: Q-01 (đa công ty, schema chung + RLS), Q-02 (chỉ thuê nguyên xe: không làm ghế/vé/đại lý/hoa hồng), Q-03 (hoãn sổ cái và lương; làm chi phí và lợi nhuận chuyến trước), Q-04 (chỉ duyệt vitest + Testing Library).
+Quyết định cho phạm vi Enterprise: `DEVELOPMENT_PROGRESS.md`. Đã chốt 2026-12-24: Q-01 (đa công ty, schema chung + RLS), Q-02 (chỉ thuê nguyên xe; **được thay thế** cho phạm vi tương lai bởi quyết định Smart Mobility ngày 2026-12-24: thêm Shared Ride; đại lý/hoa hồng vẫn ngoài phạm vi), Q-03 (hoãn sổ cái và lương; làm chi phí và lợi nhuận chuyến trước), Q-04 (chỉ duyệt vitest + Testing Library).

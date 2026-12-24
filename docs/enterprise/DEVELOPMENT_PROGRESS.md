@@ -131,5 +131,20 @@ Giới hạn còn lại (`DATABASE_ROLES_RLS.md` mục 4): SQL tuỳ ý chạy b
 ### Tiếp theo
 
 1. ~~Row-Level Security~~ (đã làm, xem trên).
-2. Fleet mở rộng (Q-03 cho phép): giấy tờ xe, hạn đăng kiểm/bảo hiểm, nhiên liệu, chi phí xe.
-3. Lợi nhuận chuyến.
+2. Thay bằng workstream Smart Mobility (mục dưới).
+
+## 2026-12-24 (tiếp): quyết định Smart Mobility
+
+Chủ dự án duyệt định hướng Smart Mobility (`BUSINESS_DECISION_MATRIX.md` §14, SM-01..SM-07):
+- Shared Ride song song với Charter, thay cho Q-02 "chỉ Charter" trong phạm vi tương lai.
+- Phạm vi chi nhánh theo vai trò.
+- Hồ sơ tài xế/xe có duyệt, showcase, blog.
+- Live trip.
+- Giấy tờ xe với mốc cảnh báo 30/15/7/1 ngày.
+
+Tổ chức công việc:
+- `PRIORITY_SMART_MOBILITY_WORKSTREAM.md`: sheet theo dõi Phase A–J.
+- `ENTERPRISE_REMAINING_BACKLOG.md`: ERP còn lại, hạ ưu tiên, không xoá.
+- `SMART_MOBILITY_ARCHITECTURE.md`: thiết kế dữ liệu, quyền, trạng thái.
+
+Tiến độ từng TASK ghi ở sheet workstream; mục này chỉ ghi mốc lớn.

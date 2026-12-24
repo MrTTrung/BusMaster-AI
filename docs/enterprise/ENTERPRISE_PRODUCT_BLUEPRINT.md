@@ -1,6 +1,16 @@
 # Bản thiết kế sản phẩm Enterprise
 
-Trạng thái: **ĐỀ XUẤT**, chờ quyết định Q-01, Q-02, Q-03 (`DEVELOPMENT_PROGRESS.md`). Hiện trạng từng phân hệ ở `MODULE_IMPLEMENTATION_MATRIX.md`.
+Trạng thái: Q-01, Q-03, Q-04 đã chốt; Q-02 được thay bằng quyết định Smart Mobility (2026-12-24). Hiện trạng từng phân hệ ở `MODULE_IMPLEMENTATION_MATRIX.md`.
+
+## 0. Định hướng từ 2026-12-24: nền tảng Smart Mobility
+
+AI Smart Bus là nền tảng Smart Mobility cho doanh nghiệp vận tải, với hai mô hình song song:
+- **Charter:** thuê nguyên xe, giữ nguyên.
+- **Shared Ride:** đi chung theo tuyến, đặt chỗ theo chặng, điểm đón/trả đã duyệt, theo dõi chuyến.
+
+Kèm theo: hồ sơ tài xế/xe được xác minh, showcase xe, blog, giấy tờ xe.
+
+Thiết kế: `SMART_MOBILITY_ARCHITECTURE.md`. Thứ tự làm: `PRIORITY_SMART_MOBILITY_WORKSTREAM.md` (Phase A–J) trước, sau đó `ENTERPRISE_REMAINING_BACKLOG.md`. Bảng thứ tự bên dưới là kế hoạch ERP ban đầu, nay thuộc backlog.
 
 ## 1. Từ MVP hiện tại tới Enterprise
 

@@ -1,0 +1,70 @@
+# Workstream ưu tiên: Smart Mobility
+
+Sheet theo dõi riêng cho phạm vi ưu tiên (quyết định của chủ dự án ngày 2026-12-24). Thiết kế: `SMART_MOBILITY_ARCHITECTURE.md`. Backlog ERP còn lại ở `ENTERPRISE_REMAINING_BACKLOG.md`, không trộn vào đây.
+
+Trạng thái: `TODO` · `IN PROGRESS` · `DONE` (đủ điều kiện Phần 9: code, test, RBAC + cách ly, API/UI, tài liệu, commit) · `PARTIAL` (phần làm được đã DONE, phần còn lại bị chặn) · `BLOCKED` (thiếu quyết định, ghi rõ).
+
+Môi trường kiểm thử: PostgreSQL 18 tạm (tmpfs, không volume), test chạy bằng role runtime theo `docs/deployment/DATABASE_ROLES_RLS.md` mục 9. Không migrate `ai_smart_bus`.
+
+## Phase A — Product Foundation
+
+| TASK | Nội dung | Phụ thuộc | Trạng thái | Acceptance criteria | Bằng chứng | Commit |
+|---|---|---|---|---|---|---|
+| SM-A1 | Phạm vi sản phẩm, Charter/Shared Ride, mô hình dữ liệu, quyền | — | DONE | Tài liệu thiết kế; quyết định mới ghi ở Decision Matrix §14; quyết định còn thiếu liệt kê | `SMART_MOBILITY_ARCHITECTURE.md`, `BUSINESS_DECISION_MATRIX.md` §14 | (commit Phase A) |
+| SM-A2 | Phạm vi chi nhánh: `users.branch_id`, ADMIN gán chi nhánh cho STAFF, helper kiểm chi nhánh | Q-01, RLS | TODO | STAFF chỉ thấy/ghi chi nhánh mình trên bảng Shared Ride; STAFF chưa phân công bị từ chối; ADMIN thấy mọi chi nhánh; không cross-company | | |
+
+## Phase B — Shared Ride Core
+
+| TASK | Nội dung | Phụ thuộc | Trạng thái | Acceptance criteria | Bằng chứng | Commit |
+|---|---|---|---|---|---|---|
+| SM-B1 | Điểm dừng được duyệt (`stops`) | SM-A2 | TODO | Tạo → `PENDING_APPROVAL`; chỉ ADMIN duyệt; chỉ `APPROVED` dùng được; chi nhánh và công ty cách ly; RLS | | |
+| SM-B2 | Tuyến và điểm trên tuyến (`routes`, `route_stops`) | SM-B1 | TODO | Thứ tự duy nhất; điểm phải `APPROVED` và cùng chi nhánh; ≥ 2 điểm; điểm đầu cho đón, điểm cuối cho xuống | | |
+| SM-B3 | Giá theo chặng (`route_fares`), cấu hình ADMIN | SM-B2 | TODO | Chỉ ADMIN; giá > 0; cặp điểm theo đúng chiều tuyến; audit; không công thức tự tính | | |
+| SM-B4 | Chuyến theo tuyến (`ride_trips`, `ride_trip_stops`) | SM-B2 | TODO | Chụp điểm và giờ dự kiến từ tuyến; `seat_capacity` ≤ số ghế xe; chống trùng xe/tài xế với cả chuyến Charter và lịch | | |
+| SM-B5 | Đặt chỗ theo chặng và tồn ghế (`ride_bookings`, `ride_seat_segments`) | SM-B3, SM-B4 | TODO | Không bán vượt; không trùng ghế (unique ở DB); đồng thời: test song song; điểm đón/xuống hợp lệ; giá chụp lại; chưa có giá → 409 | | |
+| SM-B6 | Huỷ booking (nhân viên; khách theo cấu hình, mặc định tắt) | SM-B5 | TODO | Trả ghế; lý do bắt buộc; không hoàn tiền tự động; cấu hình trống → khách không tự huỷ được | | |
+| SM-B7 | Lên xe/xuống xe/vắng mặt, vòng đời chuyến | SM-B5 | TODO | Chỉ tài xế được giao; chỉ khi `IN_PROGRESS`; kết thúc chuyến khi còn khách trên xe → 409 | | |
+| SM-B8 | Tìm chuyến công khai (điểm đi/đến, ghế trống theo chặng) | SM-B5 | TODO | Chỉ chuyến `OPEN` của công ty công khai; không lộ dữ liệu cá nhân, biển số, id người dùng | | |
+
+## Phase C — Live Trip
+
+| TASK | Nội dung | Phụ thuộc | Trạng thái | Acceptance criteria |
+|---|---|---|---|---|
+| SM-C1 | Tài xế gửi vị trí; cập nhật trạng thái điểm (đến/rời) | SM-B7 | TODO | Chỉ tài xế được giao, chỉ `IN_PROGRESS`; toạ độ hợp lệ; không nhận vị trí tương lai |
+| SM-C2 | Khách theo dõi chuyến: vị trí, `freshness`, ETA theo lịch + độ trễ | SM-C1 | TODO | Chỉ khi có booking hiệu lực và chuyến đang chạy; `STALE`/`NO_SIGNAL` rõ ràng |
+| SM-C3 | Giao diện tài xế: danh sách khách theo điểm, thao tác lên/xuống | SM-B7 | TODO | Responsive mobile |
+
+## Phase D–H (tóm tắt, chi tiết bổ sung khi tới phase)
+
+| TASK | Nội dung | Trạng thái | Ghi chú |
+|---|---|---|---|
+| SM-D1 | Giấy tờ xe + cảnh báo 30/15/7/1/quá hạn (trong hệ thống) | TODO | Quyết định đủ (Phần 3) |
+| SM-D2 | Hồ sơ tài xế/xe mở rộng, gửi duyệt, duyệt lại khi đổi | TODO | |
+| SM-D3 | Thư viện ảnh xe | BLOCKED (một phần) | Lưu trữ tệp chưa duyệt (Q-04). Làm được: mô hình dữ liệu và luồng duyệt; upload chờ duyệt storage |
+| SM-E1 | Showcase xe công khai, lọc, chi tiết | TODO | Sau D2; DTO allowlist; biển số không công khai (D-13) |
+| SM-E2 | Đánh giá xe và tài xế | TODO | Chỉ booking `COMPLETED` |
+| SM-F1 | Blog: danh mục, bài, kiểm duyệt, bookmark | TODO | Ảnh trong bài phụ thuộc storage |
+| SM-G1 | Charter + Showcase, phân biệt hai loại booking ở UI | TODO | Không hồi quy Charter |
+| SM-H1 | Gắn chi nhánh cho bảng Charter (migration đưa dữ liệu cũ vào chi nhánh chính) | TODO | Cần migration dữ liệu; chỉ trên DB test |
+| SM-H2 | Màn hình quản trị tuyến, điểm, chuyến, booking Shared Ride, nội dung | TODO | |
+| SM-I | Kiểm thử E2E, đồng thời, browser, Docker | TODO | |
+| SM-J | Chuẩn bị phát hành | TODO | Không tuyên bố Production-ready khi chưa kiểm trên môi trường Production |
+
+## Quyết định còn thiếu (không tự đặt ra)
+
+| Mã | Câu hỏi | Ảnh hưởng | Cách xử lý tạm |
+|---|---|---|---|
+| SM-Q1 | Chính sách giá chặng (D-06) | Giá | ADMIN nhập giá từng cặp điểm; không công thức |
+| SM-Q2 | Huỷ/hoàn tiền Shared Ride (D-11): khách được tự huỷ trước bao lâu, hoàn bao nhiêu | Huỷ | Nhân viên huỷ có lý do; khách tự huỷ tắt mặc định, bật bằng cấu hình |
+| SM-Q3 | Thanh toán Shared Ride: trả trước hay trên xe, cổng thanh toán (Q-05) | Thanh toán | Booking ghi giá, chưa gắn `payments` |
+| SM-Q4 | Lưu trữ tệp ảnh và giấy tờ (Q-04) | Ảnh xe, ảnh giấy tờ, ảnh blog | Mô hình dữ liệu và duyệt trước; upload sau khi duyệt |
+| SM-Q5 | Ai duyệt điểm dừng (đề xuất: ADMIN) | SM-B1 | Đang dùng ADMIN, có thể đổi |
+| SM-Q6 | Chọn ghế cụ thể hay hệ thống tự xếp | UI đặt chỗ | Hệ thống tự xếp ghế trống thấp nhất; khách không chọn số ghế |
+| SM-Q7 | Booking code cho khách (D-05) | Tra cứu | Chưa làm |
+| SM-Q8 | Ngưỡng dữ liệu GPS cũ | Live Trip | Cấu hình kỹ thuật, mặc định 120 giây |
+
+## Nhật ký
+
+| Ngày | Việc | Bằng chứng |
+|---|---|---|
+| 2026-12-24 | Phase A: thiết kế, tách workstream và backlog | Tài liệu trong commit Phase A |
