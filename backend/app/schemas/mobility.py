@@ -1,0 +1,299 @@
+"""Shared Ride request/response models (Smart Mobility Phase B).
+
+Requests reject unknown fields, so a client can never send organization_id,
+status, seat numbers or prices where the server decides them.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from decimal import Decimal
+from typing import Literal, Optional
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+
+class _In(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+
+class _Out(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+
+def _code(value: Optional[str]) -> Optional[str]:
+    if value is None:
+        return None
+    cleaned = value.strip().upper()
+    if not cleaned or not all(c.isalnum() or c in "-_" for c in cleaned):
+        raise ValueError("code: letters, digits, '-' and '_' only")
+    return cleaned
+
+
+# ---- stops -----------------------------------------------------------------
+class StopCreate(_In):
+    branch_id: Optional[UUID] = None  # ADMIN: required; STAFF: its own branch
+    code: str = Field(min_length=1, max_length=50)
+    name: str = Field(min_length=1, max_length=255)
+    address: str = Field(min_length=1, max_length=1000)
+    lat: Optional[Decimal] = Field(default=None, ge=-90, le=90)
+    lng: Optional[Decimal] = Field(default=None, ge=-180, le=180)
+
+    @field_validator("code")
+    @classmethod
+    def clean_code(cls, value: str) -> str:
+        return _code(value)
+
+
+class StopUpdate(_In):
+    name: Optional[str] = Field(default=None, min_length=1, max_length=255)
+    address: Optional[str] = Field(default=None, min_length=1, max_length=1000)
+    lat: Optional[Decimal] = Field(default=None, ge=-90, le=90)
+    lng: Optional[Decimal] = Field(default=None, ge=-180, le=180)
+
+
+class StopStatusUpdate(_In):
+    status: Literal["APPROVED", "INACTIVE"]
+
+
+class StopResponse(_Out):
+    id: UUID
+    branch_id: UUID
+    code: str
+    name: str
+    address: str
+    lat: Optional[Decimal] = None
+    lng: Optional[Decimal] = None
+    status: str
+    approved_by: Optional[UUID] = None
+    approved_at: Optional[datetime] = None
+    created_at: datetime
+    updated_at: datetime
+
+
+# ---- routes ----------------------------------------------------------------
+class RouteStopIn(_In):
+    stop_id: UUID
+    minutes_from_start: int = Field(ge=0, le=60 * 24 * 7)
+    allow_pickup: bool = True
+    allow_dropoff: bool = True
+
+
+class RouteCreate(_In):
+    branch_id: Optional[UUID] = None
+    code: str = Field(min_length=1, max_length=50)
+    name: str = Field(min_length=1, max_length=255)
+    stops: list[RouteStopIn] = Field(min_length=2, max_length=100)
+
+    @field_validator("code")
+    @classmethod
+    def clean_code(cls, value: str) -> str:
+        return _code(value)
+
+
+class RouteUpdate(_In):
+    name: Optional[str] = Field(default=None, min_length=1, max_length=255)
+    is_active: Optional[bool] = None
+
+
+class RouteStopsReplace(_In):
+    stops: list[RouteStopIn] = Field(min_length=2, max_length=100)
+
+
+class RouteStopOut(_Out):
+    stop_id: UUID
+    stop_order: int
+    minutes_from_start: int
+    allow_pickup: bool
+    allow_dropoff: bool
+    stop_code: str
+    stop_name: str
+    stop_status: str
+
+
+class RouteResponse(_Out):
+    id: UUID
+    branch_id: UUID
+    code: str
+    name: str
+    is_active: bool
+    stops: list[RouteStopOut]
+    created_at: datetime
+    updated_at: datetime
+
+
+class FareIn(_In):
+    from_stop_id: UUID
+    to_stop_id: UUID
+    amount_per_seat: Decimal = Field(gt=0, max_digits=12, decimal_places=2)
+    is_active: bool = True
+
+
+class FaresReplace(_In):
+    fares: list[FareIn] = Field(max_length=5000)
+
+
+class FareResponse(_Out):
+    id: UUID
+    from_stop_id: UUID
+    to_stop_id: UUID
+    amount_per_seat: Decimal
+    is_active: bool
+    updated_at: datetime
+
+
+# ---- trips -----------------------------------------------------------------
+class RideTripCreate(_In):
+    route_id: UUID
+    vehicle_id: UUID
+    driver_id: UUID
+    departure_time: datetime
+    seat_capacity: Optional[int] = Field(default=None, ge=1, le=100)
+
+    @field_validator("departure_time")
+    @classmethod
+    def aware(cls, value: datetime) -> datetime:
+        if value.tzinfo is None:
+            raise ValueError("departure_time must include a timezone offset")
+        return value
+
+
+class RideTripUpdate(_In):
+    vehicle_id: Optional[UUID] = None
+    driver_id: Optional[UUID] = None
+    departure_time: Optional[datetime] = None
+    seat_capacity: Optional[int] = Field(default=None, ge=1, le=100)
+
+    @field_validator("departure_time")
+    @classmethod
+    def aware(cls, value: Optional[datetime]) -> Optional[datetime]:
+        if value is not None and value.tzinfo is None:
+            raise ValueError("departure_time must include a timezone offset")
+        return value
+
+
+class ReasonIn(_In):
+    reason: str = Field(min_length=5, max_length=1000)
+
+
+class OptionalReasonIn(_In):
+    reason: Optional[str] = Field(default=None, max_length=1000)
+
+
+class RideTripStopOut(_Out):
+    stop_id: UUID
+    stop_order: int
+    planned_time: datetime
+    allow_pickup: bool
+    allow_dropoff: bool
+    arrived_at: Optional[datetime] = None
+    departed_at: Optional[datetime] = None
+    stop_code: str
+    stop_name: str
+
+
+class RideTripResponse(_Out):
+    id: UUID
+    branch_id: UUID
+    route_id: UUID
+    route_code: str
+    route_name: str
+    vehicle_id: UUID
+    vehicle_plate: str
+    driver_id: UUID
+    departure_time: datetime
+    arrival_time: datetime
+    seat_capacity: int
+    status: str
+    actual_start: Optional[datetime] = None
+    actual_end: Optional[datetime] = None
+    cancel_reason: Optional[str] = None
+    stops: list[RideTripStopOut]
+    booked_seats_max: int  # most seats taken on any one segment
+
+
+# ---- bookings --------------------------------------------------------------
+class RideBookingCreate(_In):
+    ride_trip_id: UUID
+    pickup_stop_id: UUID
+    dropoff_stop_id: UUID
+    seats: int = Field(ge=1, le=20)
+    customer_id: Optional[UUID] = None  # ADMIN/STAFF booking for a customer
+
+
+class RideBookingResponse(_Out):
+    id: UUID
+    ride_trip_id: UUID
+    customer_id: UUID
+    pickup_stop_id: UUID
+    dropoff_stop_id: UUID
+    pickup_name: str
+    dropoff_name: str
+    pickup_time: datetime
+    dropoff_time: datetime
+    seats: int
+    seat_numbers: list[int]
+    fare_per_seat: Decimal
+    total_amount: Decimal
+    status: str
+    trip_status: str
+    cancel_reason: Optional[str] = None
+    cancelled_at: Optional[datetime] = None
+    boarded_at: Optional[datetime] = None
+    alighted_at: Optional[datetime] = None
+    created_at: datetime
+
+
+class ManifestEntry(BaseModel):
+    """What the assigned driver sees per booking (P-08: name, no contact data)."""
+
+    booking_id: UUID
+    customer_name: str
+    seats: int
+    seat_numbers: list[int]
+    pickup_order: int
+    dropoff_order: int
+    pickup_name: str
+    dropoff_name: str
+    status: str
+
+
+class DriverTripResponse(BaseModel):
+    trip: RideTripResponse
+    manifest: list[ManifestEntry]
+
+
+# ---- public search ---------------------------------------------------------
+class PublicStop(BaseModel):
+    id: UUID
+    code: str
+    name: str
+    address: str
+    lat: Optional[Decimal] = None
+    lng: Optional[Decimal] = None
+
+
+class PublicTrip(BaseModel):
+    """Public allowlist: no plate, no driver, no customer, no internal user id."""
+
+    ride_trip_id: UUID
+    route_code: str
+    route_name: str
+    status: str
+    vehicle_type: str
+    seat_capacity: int
+    pickup_stop_id: UUID
+    dropoff_stop_id: UUID
+    pickup_time: datetime
+    dropoff_time: datetime
+    available_seats: int
+    fare_per_seat: Optional[Decimal] = None  # None: fare not configured, not bookable
+
+
+class MobilitySettings(BaseModel):
+    ride_customer_cancel_cutoff_minutes: Optional[int] = None
+
+
+class MobilitySettingsUpdate(_In):
+    ride_customer_cancel_cutoff_minutes: Optional[int] = Field(default=None, ge=0, le=60 * 24 * 30)

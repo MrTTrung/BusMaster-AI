@@ -17,14 +17,15 @@ Môi trường kiểm thử: PostgreSQL 18 tạm (tmpfs, không volume), test ch
 
 | TASK | Nội dung | Phụ thuộc | Trạng thái | Acceptance criteria | Bằng chứng | Commit |
 |---|---|---|---|---|---|---|
-| SM-B1 | Điểm dừng được duyệt (`stops`) | SM-A2 | TODO | Tạo → `PENDING_APPROVAL`; chỉ ADMIN duyệt; chỉ `APPROVED` dùng được; chi nhánh và công ty cách ly; RLS | | |
-| SM-B2 | Tuyến và điểm trên tuyến (`routes`, `route_stops`) | SM-B1 | TODO | Thứ tự duy nhất; điểm phải `APPROVED` và cùng chi nhánh; ≥ 2 điểm; điểm đầu cho đón, điểm cuối cho xuống | | |
-| SM-B3 | Giá theo chặng (`route_fares`), cấu hình ADMIN | SM-B2 | TODO | Chỉ ADMIN; giá > 0; cặp điểm theo đúng chiều tuyến; audit; không công thức tự tính | | |
-| SM-B4 | Chuyến theo tuyến (`ride_trips`, `ride_trip_stops`) | SM-B2 | TODO | Chụp điểm và giờ dự kiến từ tuyến; `seat_capacity` ≤ số ghế xe; chống trùng xe/tài xế với cả chuyến Charter và lịch | | |
-| SM-B5 | Đặt chỗ theo chặng và tồn ghế (`ride_bookings`, `ride_seat_segments`) | SM-B3, SM-B4 | TODO | Không bán vượt; không trùng ghế (unique ở DB); đồng thời: test song song; điểm đón/xuống hợp lệ; giá chụp lại; chưa có giá → 409 | | |
-| SM-B6 | Huỷ booking (nhân viên; khách theo cấu hình, mặc định tắt) | SM-B5 | TODO | Trả ghế; lý do bắt buộc; không hoàn tiền tự động; cấu hình trống → khách không tự huỷ được | | |
-| SM-B7 | Lên xe/xuống xe/vắng mặt, vòng đời chuyến | SM-B5 | TODO | Chỉ tài xế được giao; chỉ khi `IN_PROGRESS`; kết thúc chuyến khi còn khách trên xe → 409 | | |
-| SM-B8 | Tìm chuyến công khai (điểm đi/đến, ghế trống theo chặng) | SM-B5 | TODO | Chỉ chuyến `OPEN` của công ty công khai; không lộ dữ liệu cá nhân, biển số, id người dùng | | |
+| SM-B1 | Điểm dừng được duyệt (`stops`) | SM-A2 | DONE (backend) | Tạo → `PENDING_APPROVAL`; chỉ ADMIN duyệt; chỉ `APPROVED` dùng được; chi nhánh và công ty cách ly; RLS | `test_stop_approval_and_branch_scope`, `test_stop_coordinates_are_validated`; đột biến bỏ lọc chi nhánh bị bắt. | |
+| SM-B2 | Tuyến và điểm trên tuyến (`routes`, `route_stops`) | SM-B1 | DONE (backend) | Thứ tự duy nhất; điểm phải `APPROVED` và cùng chi nhánh; ≥ 2 điểm; điểm đầu cho đón, điểm cuối cho xuống | `test_route_rules`. | |
+| SM-B3 | Giá theo chặng (`route_fares`), cấu hình ADMIN | SM-B2 | DONE (backend) | Chỉ ADMIN; giá > 0; cặp điểm theo đúng chiều tuyến; audit; không công thức tự tính | `test_fares_are_admin_only_and_follow_the_route`, `test_missing_fare_is_not_bookable`. | |
+| SM-B4 | Chuyến theo tuyến (`ride_trips`, `ride_trip_stops`) | SM-B2 | DONE (backend) | Chụp điểm và giờ dự kiến từ tuyến; `seat_capacity` ≤ số ghế xe; chống trùng xe/tài xế với cả chuyến Charter và lịch | `test_trip_creation_rules_and_conflicts`, `test_charter_and_shared_ride_block_each_other`, `test_trip_cancel_and_update_rules`; đột biến bỏ kiểm chi nhánh chuyến bị bắt. | |
+| SM-B5 | Đặt chỗ theo chặng và tồn ghế (`ride_bookings`, `ride_seat_segments`) | SM-B3, SM-B4 | DONE (backend) | Không bán vượt; không trùng ghế (unique ở DB); đồng thời: test song song; điểm đón/xuống hợp lệ; giá chụp lại; chưa có giá → 409 | `test_segment_inventory_never_oversells`, `test_database_refuses_a_double_sold_seat`, `test_concurrent_bookings_do_not_oversell` (8 luồng/3 ghế → 3×201, 5×409), `test_staff_books_*`, `test_customers_see_only_*`; đột biến bỏ khoá chuyến và bỏ kiểm ghế đều bị bắt. Migration `b5c7d9e1f3a5` (từ đầu + downgrade/upgrade), RLS 8 bảng FORCE; suite 733 passed bằng role runtime; contract §16.2. Backend xong, giao diện: SM-B9 | |
+| SM-B6 | Huỷ booking (nhân viên; khách theo cấu hình, mặc định tắt) | SM-B5 | DONE (backend) | Trả ghế; lý do bắt buộc; không hoàn tiền tự động; cấu hình trống → khách không tự huỷ được | `test_cancellation` (mặc định tắt → 403; trong hạn → 409; lý do bắt buộc; trả ghế; audit). | |
+| SM-B7 | Lên xe/xuống xe/vắng mặt, vòng đời chuyến | SM-B5 | DONE (backend) | Chỉ tài xế được giao; chỉ khi `IN_PROGRESS`; kết thúc chuyến khi còn khách trên xe → 409 | `test_driver_runs_the_trip`. | |
+| SM-B8 | Tìm chuyến công khai (điểm đi/đến, ghế trống theo chặng) | SM-B5 | DONE (backend) | Chỉ chuyến `OPEN` của công ty công khai; không lộ dữ liệu cá nhân, biển số, id người dùng | `test_public_search_is_an_allowlist`, `test_unauthenticated_access_is_limited_to_public`; chuyến `IN_PROGRESS` chỉ bán được khi điểm đón chưa qua. | |
+| SM-B9 | Giao diện Shared Ride: ADMIN/STAFF (điểm dừng, tuyến, giá, chuyến), khách (tìm và đặt chỗ), tài xế (danh sách khách, lên/xuống) | SM-B1..B8 | TODO | API thật, không mock; loading/empty/error; responsive | | |
 
 ## Phase C — Live Trip
 
@@ -68,3 +69,5 @@ Môi trường kiểm thử: PostgreSQL 18 tạm (tmpfs, không volume), test ch
 | Ngày | Việc | Bằng chứng |
 |---|---|---|
 | 2026-12-24 | Phase A: thiết kế, tách workstream và backlog | Tài liệu trong commit Phase A |
+| 2026-12-24 | SM-A2: STAFF gán chi nhánh, helper phạm vi chi nhánh | 7 test, suite 715 passed (runtime role) |
+| 2026-12-24 | Phase B backend: điểm dừng, tuyến, giá chặng, chuyến, đặt chỗ theo chặng, huỷ, tài xế, tìm công khai | 18 test, suite 733 passed (runtime role); migration từ đầu; 4 đột biến bị bắt |

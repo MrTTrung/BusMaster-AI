@@ -186,7 +186,18 @@ def _busy_ids(db: Session, window: Window, column_trip, column_schedule) -> set[
         .distinct()
         .all()
     )
-    return {row[0] for row in trip_ids} | {row[0] for row in schedule_ids}
+    # Smart Mobility: Shared Ride trips occupy vehicles and drivers too.
+    from app.models.mobility import RideTrip
+
+    ride_column = RideTrip.vehicle_id if column_trip is Trip.vehicle_id else RideTrip.driver_id
+    ride_ids = (
+        db.query(ride_column)
+        .filter(RideTrip.status != CANCELLED)
+        .filter(RideTrip.departure_time <= window.end, RideTrip.arrival_time >= window.start)
+        .distinct()
+        .all()
+    )
+    return {row[0] for row in trip_ids} | {row[0] for row in schedule_ids} | {row[0] for row in ride_ids}
 
 
 def _maintenance_on_dates(db: Session, window: Window) -> dict[UUID, list[str]]:

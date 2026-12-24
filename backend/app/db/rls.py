@@ -38,11 +38,22 @@ RUNTIME_GROUP = "bus_app_runtime"
 CONTEXT_SETTING = "app.organization_id"
 
 # Tables with organization_id: full DML for the runtime role, except audit_logs.
-TENANT_TABLES = (
+# Each migration that adds tenant tables installs RLS for its own tables only
+# (it passes its frozen list), so an old migration never touches a table that
+# does not exist yet at its revision. ``apply-grants`` uses the full list.
+CORE_TENANT_TABLES = (  # migration f2b3c4d5e6a7
     "users", "customers", "drivers", "driver_applications", "vehicles", "bookings",
     "trips", "trip_stops", "schedules", "price_rules", "payments", "refunds",
     "incidents", "maintenance", "audit_logs", "branches",
 )
+SHARED_RIDE_TABLES = (  # migration b5c7d9e1f3a5 (Smart Mobility Phase B)
+    "stops", "routes", "route_stops", "route_fares", "ride_trips", "ride_trip_stops",
+    "ride_bookings", "ride_seat_segments",
+)
+TENANT_TABLES = CORE_TENANT_TABLES + SHARED_RIDE_TABLES
+# Columns of organizations the runtime role may update (company settings).
+CORE_ORGANIZATION_UPDATE_COLUMNS = ("name", "updated_at")
+ORGANIZATION_UPDATE_COLUMNS = CORE_ORGANIZATION_UPDATE_COLUMNS + ("ride_customer_cancel_cutoff_minutes",)
 APPEND_ONLY_TABLES = frozenset({"audit_logs"})
 POLICY_NAME = "tenant_isolation"
 
@@ -95,10 +106,10 @@ AS $$ SELECT id FROM public.organizations WHERE code = p_code AND is_active $$;
 }
 
 
-def policy_statements():
+def policy_statements(tables=None, *, include_organizations=True):
     """Enable + force RLS and (re)create the policies. Idempotent."""
     out = []
-    for table in TENANT_TABLES:
+    for table in TENANT_TABLES if tables is None else tables:
         out += [
             f"ALTER TABLE public.{table} ENABLE ROW LEVEL SECURITY",
             f"ALTER TABLE public.{table} FORCE ROW LEVEL SECURITY",
@@ -107,6 +118,8 @@ def policy_statements():
             f"USING (organization_id = public.app_current_org()) "
             f"WITH CHECK (organization_id = public.app_current_org())",
         ]
+    if not include_organizations:
+        return out
     out += [
         "ALTER TABLE public.organizations ENABLE ROW LEVEL SECURITY",
         "ALTER TABLE public.organizations FORCE ROW LEVEL SECURITY",
@@ -117,18 +130,21 @@ def policy_statements():
     return out
 
 
-def grant_statements():
+def grant_statements(tables=None, *, organization_columns=None, include_shared=True):
     """Privileges of the runtime group. Idempotent; re-run after a restore made
     with --no-privileges (scripts/db-restore.ps1 default)."""
     out = [f"GRANT USAGE ON SCHEMA public TO {RUNTIME_GROUP}"]
-    for table in TENANT_TABLES:
+    for table in TENANT_TABLES if tables is None else tables:
         out.append(f"REVOKE ALL ON public.{table} FROM {RUNTIME_GROUP}")
         privileges = "SELECT, INSERT" if table in APPEND_ONLY_TABLES else "SELECT, INSERT, UPDATE, DELETE"
         out.append(f"GRANT {privileges} ON public.{table} TO {RUNTIME_GROUP}")
+    if not include_shared:
+        return out
+    columns = ", ".join(ORGANIZATION_UPDATE_COLUMNS if organization_columns is None else organization_columns)
     out += [
         f"REVOKE ALL ON public.organizations FROM {RUNTIME_GROUP}",
         f"GRANT SELECT ON public.organizations TO {RUNTIME_GROUP}",
-        f"GRANT UPDATE (name, updated_at) ON public.organizations TO {RUNTIME_GROUP}",
+        f"GRANT UPDATE ({columns}) ON public.organizations TO {RUNTIME_GROUP}",
         f"REVOKE ALL ON public.alembic_version FROM {RUNTIME_GROUP}",
     ]
     for signature in LOOKUP_FUNCTIONS:
@@ -137,6 +153,7 @@ def grant_statements():
     return out
 
 
-def install_statements():
+def install_statements(tables=None, organization_columns=None):
+    """Everything, for ``tables`` (default: all tenant tables)."""
     return [CREATE_GROUP_ROLE, CURRENT_ORG_FUNCTION, *LOOKUP_FUNCTIONS.values(),
-            *policy_statements(), *grant_statements()]
+            *policy_statements(tables), *grant_statements(tables, organization_columns=organization_columns)]

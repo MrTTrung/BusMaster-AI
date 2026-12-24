@@ -49,9 +49,10 @@ def upgrade() -> None:
             f"Role {RUNTIME_GROUP} does not exist and the migration role cannot create roles. "
             f"Create it once as a superuser: CREATE ROLE {RUNTIME_GROUP} NOLOGIN NOINHERIT;"
         )
-    from app.db.rls import install_statements  # noqa: E402 - see module docstring
+    from app.db.rls import CORE_ORGANIZATION_UPDATE_COLUMNS, install_statements  # noqa: E402
 
-    for statement in install_statements():
+    # This revision's own tables and columns only: later migrations add theirs.
+    for statement in install_statements(TABLES, CORE_ORGANIZATION_UPDATE_COLUMNS):
         op.execute(statement)
 
 

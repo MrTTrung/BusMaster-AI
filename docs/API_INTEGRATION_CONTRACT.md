@@ -1157,3 +1157,85 @@ Design: `docs/enterprise/SMART_MOBILITY_ARCHITECTURE.md`. Charter endpoints (§1
 - Changing a STAFF account to another role clears its branch.
 - Scope: ADMIN sees every branch of the company. STAFF sees only its branch on branch-scoped data (Shared Ride tables). A STAFF account without a branch gets `403 {"detail": "No branch is assigned to this account"}` there. A row of another branch behaves like an unknown row (`404`).
 
+
+### 16.2 Shared Ride core (Phase B)
+
+Prefix `/api/v1/mobility`. Branch scope as in §16.1 on every operations endpoint; company isolation by tenancy and RLS. Request bodies refuse unknown fields (`422`). Every write is audited.
+
+**Stops** — ADMIN, STAFF.
+- `GET /stops?status&branch_id&search&skip&limit` → `{items, total, skip, limit}`.
+- `POST /stops` `{code, name, address, lat?, lng?, branch_id?}` → `201`.
+  - The new stop is `PENDING_APPROVAL`. STAFF creates only in its branch (`403` for another branch). ADMIN must name `branch_id` (`422`).
+  - Code is upper-cased and unique per company (`409`). `lat`/`lng` are given together (`409`) and must be in range (`422`).
+- `GET /stops/{id}`, `PATCH /stops/{id}`.
+  - STAFF may edit only while the stop is pending (`409`); ADMIN may edit any stop.
+- `PATCH /stops/{id}/status` `{status: APPROVED|INACTIVE}`, ADMIN only.
+  - `INACTIVE` → `409` while a scheduled, open or running trip uses the stop.
+
+**Routes** — ADMIN, STAFF.
+- `GET /routes?is_active&search`, `POST /routes` `{code, name, description?, stops:[{stop_id, minutes_from_start, allow_pickup?, allow_dropoff?}]}`.
+- `GET /routes/{id}`, `PATCH /routes/{id}`, `PUT /routes/{id}/stops` `{stops}`.
+- Stop list rules:
+  - ≥ 2 stops, no repeats (`422`);
+  - minutes start at 0 and strictly increase (`422`);
+  - the first stop allows pickup and the last allows drop-off;
+  - every stop is `APPROVED` (`409`) and in the route's branch (`422`).
+- Replacing the stop list → `409` once the route has trips.
+
+**Fares** — per stop pair, entered by ADMIN (decision SM-Q1: no formula).
+- `GET /routes/{id}/fares` (ADMIN, STAFF).
+- `PUT /routes/{id}/fares` `{fares:[{from_stop_id, to_stop_id, amount_per_seat, is_active?}]}`, ADMIN only.
+  - Upsert. `from` must come before `to` on the route; amount > 0 (`422`).
+
+**Trips** — ADMIN, STAFF.
+- `GET /trips?status&route_id&date_from&date_to`.
+- `POST /trips` `{route_id, vehicle_id, driver_id, departure_time (with time zone), seat_capacity?}` → `201` `SCHEDULED`.
+  - Stop times are copied from the route; arrival is the last stop's time.
+  - `seat_capacity` defaults to the vehicle's seats and may not exceed them (`422`).
+  - The vehicle must be active and the driver `ACTIVE` (`409`).
+  - Departure must be in the future (`422`).
+  - Vehicle or driver overlapping a Charter trip or another Shared Ride trip → `409`. Charter checks Shared Ride trips too.
+- `GET /trips/{id}`, `PATCH /trips/{id}` (only `SCHEDULED`/`OPEN`).
+  - Changing the departure → `409` while active bookings exist.
+  - `seat_capacity` may not drop below a seat already sold (`409`).
+- `POST /trips/{id}/open` (`SCHEDULED` → `OPEN`).
+- `POST /trips/{id}/cancel` `{reason ≥ 5}` → `409` while active bookings exist.
+- `GET /trips/{id}/bookings`.
+- `RideTripResponse` includes `stops[]`, `vehicle_plate` (operations only) and `booked_seats_max` (highest load on any segment).
+
+**Bookings** — CUSTOMER (own profile), ADMIN, STAFF (`customer_id` required, `422`; customer in scope, `404`).
+- `POST /bookings` `{ride_trip_id, pickup_stop_id, dropoff_stop_id, seats 1–20, customer_id?}` → `201` `BOOKED`.
+  - The trip must be `OPEN`, or `IN_PROGRESS` with the pickup not yet passed (`409`).
+  - Pickup comes before drop-off on the trip (`422`), and both stops are approved.
+  - Fare missing → `409 "FARE_NOT_CONFIGURED…"`.
+  - Not enough free seats on every segment between pickup and drop-off → `409 "Not enough seats on this part of the trip: N left"`.
+  - Seats are assigned by the system: the lowest free numbers.
+  - The fare is copied onto the booking: `total_amount = fare_per_seat × seats`.
+  - No payment is taken (SM-Q3 open).
+- Inventory guarantee:
+  - one row per (trip, seat, segment), primary key in the database, so a seat is never sold twice on a segment;
+  - bookings on one trip are serialised by a row lock on the trip;
+  - tested with 8 parallel requests on 3 seats: 3 succeed and 5 get `409`.
+- `GET /bookings?trip_id&status` (CUSTOMER sees only its own), `GET /bookings/{id}`.
+- `POST /bookings/{id}/cancel` `{reason?}`, only while `BOOKED`; seats are released.
+  - Staff path: `reason` ≥ 5 is required.
+  - Customer path: `403` unless the company has set `ride_customer_cancel_cutoff_minutes` (off by default, SM-Q2); `409` inside the cutoff.
+  - No automatic refund.
+
+**Driver** — DRIVER, only trips assigned to them (`404` otherwise).
+- `GET /driver/trips?include_finished`.
+- `GET /driver/trips/{id}` → `{trip, manifest[]}`. The manifest holds the customer name, seats, stops and status — no phone or e-mail.
+- `POST /driver/trips/{id}/start` (`SCHEDULED`/`OPEN` → `IN_PROGRESS`).
+- `POST /driver/trips/{id}/complete` → `409` while passengers are booked or on board.
+- `POST /driver/bookings/{id}/board|alight|no-show`, only while the trip is `IN_PROGRESS`.
+  - `BOOKED` → `BOARDED` → `COMPLETED`; `BOOKED` → `NO_SHOW` releases the seats.
+
+**Company setting.**
+- `GET /settings` (ADMIN, STAFF).
+- `PUT /settings` `{ride_customer_cancel_cutoff_minutes: 0..43200 | null}`, ADMIN only. Audited as `organization.mobility_settings`.
+
+**Public (no account, the public company)** — an allow-list of fields only.
+- `GET /public/stops?search` → `{id, code, name, address, lat, lng}` of approved stops.
+- `GET /public/trips?from_stop_id&to_stop_id&on=YYYY-MM-DD` (day in Asia/Ho_Chi_Minh).
+  - Returns `{ride_trip_id, route_code, route_name, status, vehicle_type, seat_capacity, pickup_stop_id, dropoff_stop_id, pickup_time, dropoff_time, available_seats, fare_per_seat|null}`.
+  - No plate, driver or customer data.

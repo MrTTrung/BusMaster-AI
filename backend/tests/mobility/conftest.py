@@ -26,18 +26,19 @@ DOMAIN = "pytest-mobility.example.com"
 PASSWORD = "Pytest-Mobility-Passw0rd"
 client = TestClient(app)
 
-# Tables holding branch-scoped Smart Mobility rows, children first. Extended
-# as tables are added; missing tables are skipped.
+# Smart Mobility tables, children first: (table, parent column, parent table).
+# A row goes when it has one of the world's branches, or its parent has.
+# Extended as tables are added; missing tables are skipped.
 BRANCH_SCOPED_CLEANUP = (
-    "ride_trip_locations",
-    "ride_seat_segments",
-    "ride_bookings",
-    "ride_trip_stops",
-    "ride_trips",
-    "route_fares",
-    "route_stops",
-    "routes",
-    "stops",
+    ("ride_trip_locations", "ride_trip_id", "ride_trips"),
+    ("ride_seat_segments", "ride_trip_id", "ride_trips"),
+    ("ride_bookings", None, None),
+    ("ride_trip_stops", "ride_trip_id", "ride_trips"),
+    ("ride_trips", None, None),
+    ("route_fares", "route_id", "routes"),
+    ("route_stops", "route_id", "routes"),
+    ("routes", None, None),
+    ("stops", None, None),
 )
 
 
@@ -90,27 +91,65 @@ class World:
         self.accounts.append(account)
         return account
 
+    def _org(self, org: str) -> uuid.UUID:
+        return self.org_a if org == "a" else self.org_b
+
+    def vehicle(self, seats: int = 4, org: str = "a", active: bool = True) -> uuid.UUID:
+        vid = uuid.uuid4()
+        with self.owner.begin() as o:
+            o.execute(text("INSERT INTO vehicles (id, organization_id, license_plate, vehicle_type, seat_capacity, "
+                           "status, is_active) VALUES (:i, :o, :p, 'Limousine', :s, 'AVAILABLE', :a)"),
+                      {"i": vid, "o": self._org(org), "p": f"PYM{tok().upper()}", "s": seats, "a": active})
+        return vid
+
+    def driver(self, org: str = "a", status: str = "ACTIVE") -> tuple[Account, uuid.UUID]:
+        account = self.user("DRIVER", org=org)
+        did = uuid.uuid4()
+        with self.owner.begin() as o:
+            o.execute(text("INSERT INTO drivers (id, organization_id, user_id, license_number, license_class, "
+                           "license_expiry, status) VALUES (:i, :o, :u, :n, 'D', current_date + 365, :s)"),
+                      {"i": did, "o": self._org(org), "u": account.id, "n": f"PYM{tok().upper()}", "s": status})
+        return account, did
+
+    def customer(self, org: str = "a") -> tuple[Account, uuid.UUID]:
+        account = self.user("CUSTOMER", org=org)
+        cid = uuid.uuid4()
+        with self.owner.begin() as o:
+            o.execute(text("INSERT INTO customers (id, organization_id, user_id, full_name, phone, email) "
+                           "VALUES (:i, :o, :u, 'Pytest Mobility Customer', :p, :e)"),
+                      {"i": cid, "o": self._org(org), "u": account.id,
+                       "p": f"09{uuid.uuid4().int % 10**8:08d}", "e": account.email})
+        return account, cid
+
     def cleanup(self) -> None:
         branch_ids = list(self.branches.values())
         user_ids = [a.id for a in self.accounts]
         with self.owner.begin() as o:
-            for table in BRANCH_SCOPED_CLEANUP:
+            for table, parent_col, parent in BRANCH_SCOPED_CLEANUP:
                 if o.execute(text("SELECT to_regclass(:t)"), {"t": f"public.{table}"}).scalar() is None:
                     continue
-                cols = {r[0] for r in o.execute(text(
-                    "SELECT column_name FROM information_schema.columns WHERE table_name = :t"), {"t": table})}
-                if "branch_id" in cols:
-                    o.execute(text(f"DELETE FROM {table} WHERE branch_id = ANY(:b) OR organization_id = :ob"),
-                              {"b": branch_ids, "ob": self.org_b})
-                else:
-                    o.execute(text(f"DELETE FROM {table} WHERE organization_id = :ob"), {"ob": self.org_b})
+                # every pytest branch (code PYM...), so rows left by an aborted run go too
+                test_branch = "(branch_id = ANY(:b) OR branch_id IN (SELECT id FROM branches WHERE code LIKE 'PYM%'))"
+                mine = (f"{parent_col} IN (SELECT id FROM {parent} WHERE {test_branch})" if parent else test_branch)
+                o.execute(text(f"DELETE FROM {table} WHERE {mine} OR organization_id = :ob"),
+                          {"b": branch_ids, "ob": self.org_b})
             o.execute(text("DELETE FROM audit_logs WHERE organization_id = :ob OR actor_user_id = ANY(:u) "
                            "OR target_id = ANY(:s)"),
                       {"ob": self.org_b, "u": user_ids, "s": [str(u) for u in user_ids] + [str(b) for b in branch_ids]})
-            o.execute(text("DELETE FROM customers WHERE user_id = ANY(:u) OR organization_id = :ob"),
-                      {"u": user_ids, "ob": self.org_b})
-            o.execute(text("DELETE FROM drivers WHERE user_id = ANY(:u) OR organization_id = :ob"),
-                      {"u": user_ids, "ob": self.org_b})
+            # Charter rows made by conflict tests (vehicles PYM..., customers of the world).
+            o.execute(text("DELETE FROM schedules WHERE vehicle_id IN (SELECT id FROM vehicles WHERE license_plate "
+                           "LIKE 'PYM%') OR organization_id = :ob"), {"ob": self.org_b})
+            o.execute(text("DELETE FROM trips WHERE vehicle_id IN (SELECT id FROM vehicles WHERE license_plate "
+                           "LIKE 'PYM%') OR organization_id = :ob"), {"ob": self.org_b})
+            o.execute(text("DELETE FROM bookings WHERE customer_id IN (SELECT id FROM customers WHERE user_id = "
+                           "ANY(:u) OR email LIKE :d) OR organization_id = :ob"),
+                      {"u": user_ids, "ob": self.org_b, "d": f"%@{DOMAIN}"})
+            o.execute(text("DELETE FROM customers WHERE user_id = ANY(:u) OR organization_id = :ob "
+                           "OR user_id IN (SELECT id FROM users WHERE email LIKE :d)"),
+                      {"u": user_ids, "ob": self.org_b, "d": f"%@{DOMAIN}"})
+            o.execute(text("DELETE FROM drivers WHERE user_id = ANY(:u) OR organization_id = :ob "
+                           "OR user_id IN (SELECT id FROM users WHERE email LIKE :d)"),
+                      {"u": user_ids, "ob": self.org_b, "d": f"%@{DOMAIN}"})
             o.execute(text("DELETE FROM vehicles WHERE license_plate LIKE 'PYM%' OR organization_id = :ob"),
                       {"ob": self.org_b})
             o.execute(text("DELETE FROM users WHERE id = ANY(:u) OR email LIKE :d OR organization_id = :ob"),

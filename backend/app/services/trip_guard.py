@@ -24,6 +24,9 @@ Overlap rule (same as the TASK 17 availability rule, AGENTS.md §5):
 - Two windows overlap when a.start <= b.end and a.end >= b.start.
 - Rows whose status is CANCELLED do not occupy (used by schedules).
 - No buffer / rest gap is added: OPEN Q6 is not decided.
+- Smart Mobility (SM-B4): a Shared Ride trip (ride_trips) occupies its vehicle
+  and driver from departure_time to arrival_time unless CANCELLED. Charter and
+  Shared Ride writes check each other through this one function.
 """
 
 from __future__ import annotations
@@ -37,6 +40,7 @@ from sqlalchemy import func, or_, text
 from sqlalchemy.orm import Session
 
 from app.models.booking import Booking
+from app.models.mobility import RideTrip
 from app.models.schedule import Schedule
 from app.models.trip import Trip
 from app.models.vehicle import Vehicle
@@ -85,6 +89,7 @@ def find_conflicts(
     exclude_trip_ids: Iterable[UUID] = (),
     exclude_schedule_ids: Iterable[UUID] = (),
     exclude_schedules_of_trip_ids: Iterable[UUID] = (),
+    exclude_ride_trip_ids: Iterable[UUID] = (),
 ) -> list[str]:
     """Human-readable descriptions of trips/schedules that overlap the window.
 
@@ -134,7 +139,27 @@ def find_conflicts(
             or_(Schedule.trip_id.is_(None), Schedule.trip_id.notin_(exclude_linked))
         )
 
+    ride_filters = []
+    if vehicle_id:
+        ride_filters.append(RideTrip.vehicle_id == vehicle_id)
+    if driver_id:
+        ride_filters.append(RideTrip.driver_id == driver_id)
+    ride_query = (
+        db.query(RideTrip.id, RideTrip.vehicle_id, RideTrip.driver_id, RideTrip.departure_time,
+                 RideTrip.arrival_time, Vehicle.license_plate)
+        .join(Vehicle, RideTrip.vehicle_id == Vehicle.id)
+        .filter(or_(*ride_filters))
+        .filter(RideTrip.status != NON_OCCUPYING_STATUS)
+        .filter(RideTrip.departure_time <= end, RideTrip.arrival_time >= start)
+    )
+    exclude_rides = [r for r in exclude_ride_trip_ids if r]
+    if exclude_rides:
+        ride_query = ride_query.filter(RideTrip.id.notin_(exclude_rides))
+
     messages: list[str] = []
+    for ride_id, v_id, d_id, r_start, r_end, plate in ride_query.all():
+        who = _who(v_id == vehicle_id, d_id == driver_id, plate)
+        messages.append(f"{who} đã có chuyến đi chung {ride_id} từ {_fmt(r_start)} đến {_fmt(r_end)}")
     for trip_id, v_id, d_id, t_start, t_end, plate in trip_query.all():
         who = _who(v_id == vehicle_id, d_id == driver_id, plate)
         messages.append(f"{who} đã có chuyến {trip_id} từ {_fmt(t_start)} đến {_fmt(t_end)}")
@@ -154,6 +179,7 @@ def ensure_no_conflict(
     exclude_trip_ids: Iterable[UUID] = (),
     exclude_schedule_ids: Iterable[UUID] = (),
     exclude_schedules_of_trip_ids: Iterable[UUID] = (),
+    exclude_ride_trip_ids: Iterable[UUID] = (),
 ) -> None:
     conflicts = find_conflicts(
         db,
@@ -164,6 +190,7 @@ def ensure_no_conflict(
         exclude_trip_ids=exclude_trip_ids,
         exclude_schedule_ids=exclude_schedule_ids,
         exclude_schedules_of_trip_ids=exclude_schedules_of_trip_ids,
+        exclude_ride_trip_ids=exclude_ride_trip_ids,
     )
     if conflicts:
         raise HTTPException(

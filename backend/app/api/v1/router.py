@@ -12,6 +12,7 @@ from app.api.v1.endpoints import (
     health,
     incidents,
     maintenance,
+    mobility,
     organizations,
     payments,
     price_rules,
@@ -53,5 +54,6 @@ api_router.include_router(
 )
 api_router.include_router(incidents.router, tags=["incidents"])
 api_router.include_router(maintenance.router, tags=["maintenance"])
+api_router.include_router(mobility.router, prefix="/mobility", tags=["mobility"])
 api_router.include_router(ai.router, prefix="/ai", tags=["ai"])
 api_router.include_router(ai_copilot.router, prefix="/ai", tags=["ai-copilot"])
