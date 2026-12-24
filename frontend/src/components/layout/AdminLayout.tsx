@@ -115,7 +115,7 @@ export const AdminLayout: React.FC = () => {
         { title: 'Chi phí xe', href: '/admin/vehicle-costs', icon: Fuel },
         { title: 'Hồ sơ công khai', href: '/admin/profiles', icon: BadgeCheck },
         { title: 'Đánh giá', href: '/admin/reviews', icon: Star },
-        { title: 'Blog', href: '/admin/blog', icon: Newspaper },
+        { title: 'BusMaster Journal', href: '/admin/blog', icon: Newspaper },
         { title: 'Đội ngũ tài xế', href: '/admin/drivers', icon: UserCheck },
         { title: 'Khách hàng', href: '/admin/customers', icon: Users },
         { title: 'Công ty & chi nhánh', href: '/admin/organization', icon: Building2 },

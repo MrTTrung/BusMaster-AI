@@ -59,7 +59,7 @@ export const DriverProfilePage: React.FC = () => {
       <div className="flex flex-wrap items-center gap-2">
         <h1 className="text-lg font-semibold">Hồ sơ công khai của tôi</h1>
         <ProfileStatusBadge status={profile?.status ?? null} />
-        <Button asChild size="sm" variant="outline" className="ml-auto"><Link to="/driver/blog">Bài viết blog</Link></Button>
+        <Button asChild size="sm" variant="outline" className="ml-auto"><Link to="/driver/blog">Bài viết Journal</Link></Button>
       </div>
       {profile?.status === 'REJECTED' && profile.reviewNote && <FormAlert tone="error">Bị từ chối: {profile.reviewNote}</FormAlert>}
       {profile?.status === 'APPROVED' && <FormAlert tone="info">Hồ sơ đang công khai. Sửa nội dung sẽ gửi duyệt lại; khách vẫn thấy bản đã duyệt tới khi bản mới được duyệt.</FormAlert>}

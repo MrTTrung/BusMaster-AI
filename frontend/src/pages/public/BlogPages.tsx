@@ -56,7 +56,7 @@ export const BlogListPage: React.FC = () => {
   return (
     <div className="mx-auto max-w-4xl space-y-6 px-4 py-8">
       <div className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Blog</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">BusMaster Journal</h1>
         <p className="text-sm text-muted-foreground">Tin tức và kinh nghiệm đi lại, đã được công ty duyệt.</p>
       </div>
       <form className="flex flex-col gap-2 sm:flex-row" onSubmit={(e) => { e.preventDefault(); setApplied((a) => ({ ...a, q, saved: false })); }}>
@@ -111,7 +111,7 @@ export const BlogPostPage: React.FC = () => {
 
   return (
     <div className="mx-auto max-w-3xl space-y-6 px-4 py-8">
-      <Button asChild variant="ghost" size="sm"><Link to="/blog"><ArrowLeft className="mr-1 h-4 w-4" aria-hidden />Blog</Link></Button>
+      <Button asChild variant="ghost" size="sm"><Link to="/blog"><ArrowLeft className="mr-1 h-4 w-4" aria-hidden />BusMaster Journal</Link></Button>
       {state.error ? <ErrorState message={state.error} onRetry={() => void load()} />
         : !p ? <div role="status" aria-label="Đang tải" className="space-y-3"><Skeleton className="h-10 w-2/3" /><Skeleton className="h-64 w-full" /></div>
           : (

@@ -88,6 +88,15 @@ def content(p: BlogPost) -> dict:
     return {f: getattr(p, f) for f in BlogPost.CONTENT}
 
 
+EDITOR_NOTE = "[[BIÊN TẬP:"  # editorial note (seeded drafts, SM-K); must be removed before review
+
+
+def _refuse_editor_notes(db: Session, post: BlogPost) -> None:
+    if any(EDITOR_NOTE in (getattr(post, f) or "") for f in ("title", "excerpt", "body")):
+        raise _error(db, status.HTTP_422_UNPROCESSABLE_ENTITY,
+                     "Remove the editorial notes [[BIÊN TẬP: ...]] before review")
+
+
 def _snapshot(p: BlogPost) -> dict:
     return audit.snapshot(p, (*BlogPost.CONTENT, "status"))
 
@@ -136,11 +145,11 @@ def list_posts(db: Session, post_status: Optional[str]) -> list[BlogPost]:
     return query.order_by(BlogPost.updated_at.desc()).limit(500).all()
 
 
-def create(db: Session, user: User, data: dict) -> BlogPost:
+def create(db: Session, user: User, data: dict, audit_extra: Optional[dict] = None) -> BlogPost:
     _category_usable(db, data.get("category_id"))
     post = BlogPost(author_id=user.id, status="DRAFT", **data)
     db.add(post)
-    audit.stage(db, user, "blog_post.create", new_of=BlogPost, after=_snapshot)
+    audit.stage(db, user, "blog_post.create", new_of=BlogPost, after=_snapshot, **(audit_extra or {}))
     _commit(db, "Post could not be saved, retry")
     db.refresh(post)
     return post
@@ -173,6 +182,7 @@ def submit(db: Session, user: User, post_id: uuid.UUID) -> BlogPost:
         raise _error(db, status.HTTP_409_CONFLICT, f"A {post.status} post cannot be submitted")
     if not (post.body or "").strip():
         raise _error(db, status.HTTP_422_UNPROCESSABLE_ENTITY, "body is required before review")
+    _refuse_editor_notes(db, post)
     post.status, post.submitted_at, post.updated_at = "PENDING_REVIEW", _now(), func.now()
     audit.stage(db, user, "blog_post.submit", target=post, after={"status": "PENDING_REVIEW"})
     _commit(db, "Post was changed at the same time, retry")
@@ -186,6 +196,8 @@ def review(db: Session, user: User, post_id: uuid.UUID, approve: bool, reason: O
         raise _error(db, status.HTTP_409_CONFLICT, "Only a post waiting for review can be reviewed")
     if approve and post.category_id is not None:
         _category_usable(db, post.category_id)
+    if approve:
+        _refuse_editor_notes(db, post)
     post.reviewed_by, post.reviewed_at, post.updated_at = user.id, _now(), func.now()
     if approve:
         post.status, post.review_note = "PUBLISHED", None

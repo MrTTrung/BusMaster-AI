@@ -17,7 +17,7 @@ import { blogService, type Post, type PostStatus } from '@/services/blog';
 
 export const BlogPage: React.FC = () => (
   <div className="space-y-6">
-    <PageHeader title="Blog" breadcrumb={[{ label: 'Nội dung' }]}
+    <PageHeader title="BusMaster Journal" breadcrumb={[{ label: 'Nội dung' }]}
       description="Bài viết chỉ công khai sau khi được duyệt. Sửa bài đã xuất bản sẽ phải duyệt lại; bản cũ vẫn hiển thị tới khi bản mới được duyệt." />
     <Tabs defaultValue="review">
       <TabsList>

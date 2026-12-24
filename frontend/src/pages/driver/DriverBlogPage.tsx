@@ -5,7 +5,7 @@ import { MyPostsSection } from '@/components/domain/blog-parts';
 export const DriverBlogPage: React.FC = () => (
   <div className="space-y-4">
     <div>
-      <h1 className="text-xl font-semibold tracking-tight">Blog</h1>
+      <h1 className="text-xl font-semibold tracking-tight">BusMaster Journal</h1>
       <p className="text-sm text-muted-foreground">Bài của bạn được công ty duyệt trước khi công khai.</p>
     </div>
     <MyPostsSection />
