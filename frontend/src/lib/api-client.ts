@@ -84,6 +84,8 @@ const extractFieldErrors = (issues: ValidationIssue[]): Record<string, string> =
   return fieldErrors;
 };
 
+export const NETWORK_ERROR_MESSAGE = 'Không kết nối được máy chủ. Vui lòng kiểm tra mạng rồi thử lại.';
+
 export class ApiError extends Error {
   readonly status: number;
   readonly details: unknown;
@@ -179,10 +181,19 @@ export class ApiClient {
       requestHeaders.set('Authorization', `Bearer ${currentAccessToken}`);
     }
 
-    const response = await fetch(buildUrl(path), {
-      ...fetchOptions,
-      headers: requestHeaders,
-    });
+    let response: Response;
+    try {
+      response = await fetch(buildUrl(path), {
+        ...fetchOptions,
+        headers: requestHeaders,
+      });
+    } catch (err) {
+      // A cancelled request stays an AbortError for the callers that watch their signal.
+      if (err instanceof DOMException && err.name === 'AbortError') throw err;
+      // No HTTP answer at all (offline, server or proxy unreachable): the browser only says
+      // "Failed to fetch". Show Vietnamese text; the original stays in details for debugging.
+      throw new ApiError(NETWORK_ERROR_MESSAGE, 0, err instanceof Error ? err.message : String(err), 'NETWORK_ERROR');
+    }
 
     let payload: unknown = null;
     const contentType = response.headers.get('content-type') ?? '';

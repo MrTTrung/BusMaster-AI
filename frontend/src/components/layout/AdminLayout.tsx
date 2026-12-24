@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useEffect, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Link, Outlet, NavLink, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard,
@@ -56,6 +56,20 @@ const readCollapsed = () => {
 export const AdminLayout: React.FC = () => {
   const [collapsed, setCollapsed] = useState(readCollapsed);
   const [mobileOpen, setMobileOpen] = useState(false);
+  // Height of the sticky top block (DEMO banner + header). The sidebar starts right
+  // below it, so a demo organization's banner never pushes the sidebar off screen.
+  const topRef = useRef<HTMLDivElement>(null);
+  const [topHeight, setTopHeight] = useState(64);
+  useEffect(() => {
+    const el = topRef.current;
+    if (!el) return;
+    const measure = () => setTopHeight(Math.round(el.getBoundingClientRect().height) || 64);
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
   const [isDarkMode, setIsDarkMode] = useState(() => document.documentElement.classList.contains('dark'));
   const location = useLocation();
   const { user, logout } = useAuth();
@@ -170,9 +184,10 @@ export const AdminLayout: React.FC = () => {
         />
       )}
 
+      <div ref={topRef} className="sticky top-0 z-30">
       <DemoBanner />
       {/* Top Header */}
-      <header className="sticky top-0 z-30 h-16 border-b bg-background/95 backdrop-blur-md px-4 lg:px-6 flex items-center justify-between">
+      <header className="h-16 border-b bg-background/95 backdrop-blur-md px-4 lg:px-6 flex items-center justify-between">
         <div className="flex items-center gap-3">
           <Button
             variant="ghost"
@@ -227,14 +242,16 @@ export const AdminLayout: React.FC = () => {
           </Suspense>
         </div>
       </header>
+      </div>
 
       <div className="flex flex-1">
         {/* Sidebar */}
         <aside
           id={SIDEBAR_ID}
           aria-label="Điều hướng quản trị"
+          style={{ top: topHeight, height: `calc(100vh - ${topHeight}px)` }}
           className={cn(
-            'fixed lg:sticky top-16 z-40 h-[calc(100vh-4rem)] border-r bg-background flex flex-col',
+            'fixed lg:sticky z-40 border-r bg-background flex flex-col',
             'transition-[width,transform] duration-200 ease-out motion-reduce:transition-none',
             collapsed ? 'lg:w-[72px] w-64' : 'w-64',
             // Off-canvas on mobile: hidden from the tab order when closed.

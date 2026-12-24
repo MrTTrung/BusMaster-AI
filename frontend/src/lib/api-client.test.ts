@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ApiError, apiClient, getErrorMessage } from './api-client';
+import { ApiError, NETWORK_ERROR_MESSAGE, apiClient, getErrorMessage } from './api-client';
 
 const reply = (status: number, body: unknown) =>
   vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify(body), {
@@ -39,5 +39,22 @@ describe('API errors (SM-K)', () => {
     const err = await fail();
     expect(err.code).toBeNull();
     expect(getErrorMessage(err, 'x')).toBe('Xung đột dữ liệu: License plate already exists');
+  });
+});
+
+describe('No HTTP answer (staging validation)', () => {
+  it('turns the browser "Failed to fetch" into a Vietnamese message, keeping the original', async () => {
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'));
+    const err = await fail();
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err.status).toBe(0);
+    expect(err.code).toBe('NETWORK_ERROR');
+    expect(getErrorMessage(err, 'x')).toBe(NETWORK_ERROR_MESSAGE);
+    expect(err.details).toBe('Failed to fetch');
+  });
+
+  it('leaves a cancelled request as an AbortError', async () => {
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new DOMException('aborted', 'AbortError'));
+    await expect(apiClient.get('/api/v1/x', { auth: false })).rejects.toMatchObject({ name: 'AbortError' });
   });
 });
