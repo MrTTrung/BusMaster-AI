@@ -30,6 +30,7 @@ const FinancePage = lazy(() => import('@/pages/admin/FinancePage').then(m => ({ 
 const OperationsPage = lazy(() => import('@/pages/admin/OperationsPage').then(m => ({ default: m.OperationsPage })));
 const CustomersPage = lazy(() => import('@/pages/admin/CustomersPage').then(m => ({ default: m.CustomersPage })));
 const DeferredPage = lazy(() => import('@/pages/admin/DeferredPage').then(m => ({ default: m.DeferredPage })));
+const OrganizationPage = lazy(() => import('@/pages/admin/OrganizationPage').then(m => ({ default: m.OrganizationPage })));
 const UsersPage = lazy(() => import('@/pages/admin/UsersPage').then(m => ({ default: m.UsersPage })));
 const CopilotPage = lazy(() => import('@/pages/copilot/CopilotPage'));
 const AIAssistantPage = lazy(() => import('@/pages/admin/AIAssistantPage').then(m => ({ default: m.AIAssistantPage })));
@@ -94,6 +95,7 @@ export const router = createBrowserRouter([
       { path: 'finance', element: page(<FinancePage />) },
       { path: 'operations', element: page(<OperationsPage />) },
       { path: 'customers', element: page(<CustomersPage />) },
+      { path: 'organization', element: page(<OrganizationPage />) },
       { path: 'ai-assistant', element: page(<AIAssistantPage />) },
       { path: 'copilot', element: page(<CopilotPage />) },
       { path: 'ai-operations', element: page(<AIOperationsPage />) },
