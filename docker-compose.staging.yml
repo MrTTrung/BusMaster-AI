@@ -1,0 +1,53 @@
+# AI Smart Bus - STAGING override (integration & staging validation, 2026-12-25).
+#
+# Always used ON TOP of docker-compose.prod.yml, so staging runs the very same
+# images, hardening, networks and role split as production:
+#
+#   dcs() { docker compose -f docker-compose.prod.yml -f docker-compose.staging.yml --env-file <staging env> "$@"; }
+#
+# What staging changes, and nothing else (scripts/check_deploy_config.py checks it):
+#   * its own Compose project (ai-smart-bus-staging): containers and networks never
+#     collide with production or with the TASK 28 validation stack;
+#   * its own database volume, ai_smart_bus_staging_pgdata (never ai_smart_bus_pgdata);
+#     create it once with: docker volume create ai_smart_bus_staging_pgdata
+#   * DEPLOYMENT_ENVIRONMENT=staging, fixed here and not read from the env file, so a
+#     staging stack can never present itself as production by mistake. APP_ENV stays
+#     "production" (from the base file): same strict start-up checks, and demo
+#     organizations are allowed (decision SM-K-Q3);
+#   * the proxy is published on 127.0.0.1 only, on high ports;
+#   * its own backplane subnet and proxy address, so both stacks can run side by side.
+#
+# Secrets: a separate env file OUTSIDE the repository (copy .env.example). Never
+# reuse production passwords, SECRET_KEY or database dumps: staging holds no
+# personal data copied from a real database.
+name: ai-smart-bus-staging
+
+services:
+  backend:
+    environment:
+      DEPLOYMENT_ENVIRONMENT: staging
+      FORWARDED_ALLOW_IPS: ${PROXY_IP:-172.31.0.10}
+
+  migrate:
+    environment:
+      DEPLOYMENT_ENVIRONMENT: staging
+
+  proxy:
+    ports: !override
+      - "127.0.0.1:${HTTP_PORT:-28080}:8080"
+      - "127.0.0.1:${HTTPS_PORT:-28443}:8443"
+    networks: !override
+      backplane:
+        ipv4_address: ${PROXY_IP:-172.31.0.10}
+      edge: {}
+
+networks:
+  backplane:
+    ipam: !override
+      config:
+        - subnet: ${BACKPLANE_SUBNET:-172.31.0.0/24}
+
+volumes:
+  pgdata:
+    external: true
+    name: ai_smart_bus_staging_pgdata

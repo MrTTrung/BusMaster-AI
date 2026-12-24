@@ -54,7 +54,37 @@ sub = ipaddress.ip_network("172.30.0.0/24"); pip = ipaddress.ip_address("172.30.
 check("compose: default PROXY_IP inside default subnet and trusted by backend",
       pip in sub and "${PROXY_IP:-172.30.0.10}" in compose_src and svc["backend"]["environment"]["FORWARDED_ALLOW_IPS"] == "${PROXY_IP:-172.30.0.10}")
 
-vars_used = set(re.findall(r"\$\{([A-Z_][A-Z0-9_]*)", compose_src))
+# Staging override (integration & staging validation): same stack, isolated.
+class _ComposeLoader(yaml.SafeLoader):
+    pass
+
+
+for _tag in ("!override", "!reset"):  # Compose merge tags: read the value as written
+    _ComposeLoader.add_constructor(_tag, lambda loader, node: (
+        loader.construct_mapping(node) if isinstance(node, yaml.MappingNode)
+        else loader.construct_sequence(node) if isinstance(node, yaml.SequenceNode)
+        else loader.construct_scalar(node)))
+staging_src = read("docker-compose.staging.yml")
+st = yaml.load(staging_src, Loader=_ComposeLoader)
+ssvc = st.get("services", {})
+check("staging: own Compose project name", st.get("name") == "ai-smart-bus-staging" != c.get("name"))
+check("staging: own external volume, never the production one",
+      st["volumes"]["pgdata"] == {"external": True, "name": "ai_smart_bus_staging_pgdata"})
+check("staging: DEPLOYMENT_ENVIRONMENT fixed to staging (not read from the env file)",
+      all(ssvc[n]["environment"].get("DEPLOYMENT_ENVIRONMENT") == "staging" for n in ("backend", "migrate")))
+check("staging: keeps APP_ENV, runtime role and images of the base file",
+      not any(k in ssvc[n].get("environment", {}) for n in ssvc for k in ("APP_ENV", "POSTGRES_USER", "POSTGRES_PASSWORD"))
+      and not any("image" in s or "build" in s for s in ssvc.values()))
+check("staging: proxy only on 127.0.0.1", ssvc["proxy"]["ports"] and all(p.startswith("127.0.0.1:") for p in ssvc["proxy"]["ports"]))
+check("staging: only backend/migrate/proxy adjusted", set(ssvc) == {"backend", "migrate", "proxy"})
+s_sub = ipaddress.ip_network("172.31.0.0/24"); s_pip = ipaddress.ip_address("172.31.0.10")
+check("staging: own subnet, proxy address inside it and trusted by backend",
+      s_pip in s_sub and not s_sub.overlaps(sub)
+      and st["networks"]["backplane"]["ipam"]["config"][0]["subnet"] == "${BACKPLANE_SUBNET:-172.31.0.0/24}"
+      and ssvc["proxy"]["networks"]["backplane"]["ipv4_address"] == "${PROXY_IP:-172.31.0.10}"
+      and ssvc["backend"]["environment"]["FORWARDED_ALLOW_IPS"] == "${PROXY_IP:-172.31.0.10}")
+
+vars_used = set(re.findall(r"\$\{([A-Z_][A-Z0-9_]*)", compose_src + staging_src))
 env_example = read(".env.example")
 documented = set(re.findall(r"^([A-Z_][A-Z0-9_]*)=", env_example, re.M))
 check(f"env: all {len(vars_used)} compose variables are in .env.example", vars_used <= documented, vars_used - documented)
