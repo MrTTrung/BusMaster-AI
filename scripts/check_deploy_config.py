@@ -27,7 +27,16 @@ def read(p):
 compose_src = read("docker-compose.prod.yml")
 c = yaml.safe_load(compose_src)
 svc = c["services"]
-check("compose: 4 services db/backend/frontend/proxy", set(svc) == {"db", "backend", "frontend", "proxy"}, set(svc))
+check("compose: services db/backend/frontend/proxy + migrate tool", set(svc) == {"db", "backend", "frontend", "proxy", "migrate"}, set(svc))
+check("compose: migrate only on demand (profile tools), backplane only, hardened",
+      svc["migrate"].get("profiles") == ["tools"] and svc["migrate"]["networks"] == ["backplane"]
+      and svc["migrate"].get("read_only") is True and svc["migrate"]["cap_drop"] == ["ALL"])
+benv = svc["backend"]["environment"]
+check("compose: backend connects as the runtime role, not the owner (RLS)",
+      benv["POSTGRES_USER"].startswith("${APP_DB_USER:?") and benv["POSTGRES_PASSWORD"].startswith("${APP_DB_PASSWORD:?")
+      and "POSTGRES_PASSWORD" not in str(benv.values()) and "APP_DB" not in str(svc["db"]["environment"]))
+check("compose: only migrate gets the owner credentials besides db",
+      [n for n in svc if "${POSTGRES_PASSWORD" in str(svc[n].get("environment", {}))] == ["db", "migrate"])
 check("compose: only proxy publishes ports", [s for s in svc if "ports" in svc[s]] == ["proxy"])
 check("compose: db only on internal backplane", svc["db"]["networks"] == ["backplane"] and c["networks"]["backplane"].get("internal") is True)
 check("compose: pgdata volume external ai_smart_bus_pgdata", c["volumes"]["pgdata"] == {"external": True, "name": "ai_smart_bus_pgdata"})
@@ -50,8 +59,11 @@ documented = set(re.findall(r"^([A-Z_][A-Z0-9_]*)=", env_example, re.M))
 check(f"env: all {len(vars_used)} compose variables are in .env.example", vars_used <= documented, vars_used - documented)
 required = set(re.findall(r"\$\{([A-Z_][A-Z0-9_]*):\?", compose_src))
 check("env: required (:?) variables have empty placeholders in .env.example",
-      all(re.search(rf"^{v}=(\s*$|ai_smart_bus$)", env_example, re.M) for v in required), required)
-check("env: no real-looking secret in .env.example", not re.search(r"^(SECRET_KEY|POSTGRES_PASSWORD|AI_API_KEY)=\S", env_example, re.M))
+      all(re.search(rf"^{v}=(\s*$|ai_smart_bus$|bus_app$)", env_example, re.M) for v in required), required)
+check("env: APP_DB_USER differs from POSTGRES_USER and the group role",
+      re.search(r"^APP_DB_USER=(\S+)", env_example, re.M).group(1) not in
+      (re.search(r"^POSTGRES_USER=(\S+)", env_example, re.M).group(1), "bus_app_runtime"))
+check("env: no real-looking secret in .env.example", not re.search(r"^(SECRET_KEY|POSTGRES_PASSWORD|APP_DB_PASSWORD|AI_API_KEY)=\S", env_example, re.M))
 
 bdf = read("backend/Dockerfile"); fdf = read("frontend/Dockerfile")
 for src in re.findall(r"^COPY (?:--chown=\S+ )?(?!--from)(\S+)", bdf, re.M):

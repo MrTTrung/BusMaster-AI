@@ -25,13 +25,14 @@ import sys
 REQUIRED = [
     "DOMAIN", "TLS_CERT_DIR", "ACME_WEBROOT",
     "POSTGRES_DB", "POSTGRES_USER", "POSTGRES_PASSWORD",
+    "APP_DB_USER", "APP_DB_PASSWORD",
     "SECRET_KEY", "BACKEND_CORS_ORIGINS",
 ]
 KNOWN = set(REQUIRED) | {
     "HTTP_PORT", "HTTPS_PORT", "HSTS_MAX_AGE", "APP_VERSION", "BACKPLANE_SUBNET", "PROXY_IP",
     "AI_PROVIDER", "AI_API_KEY", "AI_MODEL", "VITE_SUPPORT_PHONE", "VITE_SUPPORT_ZALO_URL",
 }
-SECRETS = ["SECRET_KEY", "POSTGRES_PASSWORD", "AI_API_KEY"]
+SECRETS = ["SECRET_KEY", "POSTGRES_PASSWORD", "APP_DB_PASSWORD", "AI_API_KEY"]
 WEAK = {"", "postgres", "password", "changeme", "change-me", "admin", "root", "secret", "123456",
         "change-me-in-production", "secret-key", "insecure-secret-key"}
 
@@ -88,14 +89,16 @@ def main(argv: list[str]) -> int:
     if secret_key and (len(secret_key) < 32 or secret_key.lower() in WEAK):
         errors.append("SECRET_KEY: shorter than 32 characters or a known placeholder")
 
-    db_password = get("POSTGRES_PASSWORD")
-    if db_password:
+    for key in ("POSTGRES_PASSWORD", "APP_DB_PASSWORD"):
+        db_password = get(key)
+        if not db_password:
+            continue
         if db_password.lower() in WEAK:
-            errors.append("POSTGRES_PASSWORD: a well-known default")
+            errors.append(f"{key}: a well-known default")
         if len(db_password) < 24:
-            errors.append("POSTGRES_PASSWORD: shorter than 24 characters")
+            errors.append(f"{key}: shorter than 24 characters")
         if not re.fullmatch(r"[A-Za-z0-9_-]+", db_password):
-            errors.append("POSTGRES_PASSWORD: use only letters, digits, '-' and '_' (it is placed in a URL unescaped)")
+            errors.append(f"{key}: use only letters, digits, '-' and '_' (it is placed in a URL unescaped)")
     present = [k for k in SECRETS if get(k)]
     for i, a in enumerate(present):
         for b in present[i + 1:]:
@@ -104,6 +107,14 @@ def main(argv: list[str]) -> int:
     for key in ("POSTGRES_USER", "POSTGRES_DB"):
         if get(key) and not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,62}", get(key)):
             errors.append(f"{key}: use letters, digits and '_' only")
+    # Runtime role (row-level security): app.cli.db_roles accepts this form only.
+    app_user = get("APP_DB_USER")
+    if app_user:
+        if not re.fullmatch(r"[a-z_][a-z0-9_]{2,62}", app_user):
+            errors.append("APP_DB_USER: lower-case letters, digits and '_' only, 3-63 characters")
+        if app_user in (get("POSTGRES_USER"), "bus_app_runtime"):
+            errors.append("APP_DB_USER: must differ from POSTGRES_USER and from bus_app_runtime "
+                          "(the backend must not connect as the owner role)")
 
     domain = get("DOMAIN")
     if domain:
