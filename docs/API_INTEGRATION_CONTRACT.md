@@ -1276,3 +1276,27 @@ Positions come only from the assigned driver's device. Nothing is simulated.
   - Before the first departure: `eta` = planned time, `estimate_basis = "schedule"`.
   - After that: planned time + the delay observed at the last stop left, `estimate_basis = "schedule_with_observed_delay"`.
   - `eta` is null for stops already reached.
+
+### 16.4 Vehicle documents (SM-D1)
+
+Prefix `/api/v1/vehicle-documents`. ADMIN and STAFF only; DRIVER, CUSTOMER and visitors get `403`/`401`. Company isolation through tenancy and RLS. No file is uploaded: file storage is not approved (Q-04).
+
+**Endpoints.**
+- `GET ?vehicle_id&doc_type&status&alerts_only` → a list, most urgent expiry first.
+- `POST` `{vehicle_id, doc_type, title?, document_number?, issuer?, issued_on?, expires_on?, note?}` → `201`.
+  - `doc_type` is one of `REGISTRATION`, `INSURANCE`, `INSPECTION`, `BADGE`, `TRANSPORT_LICENSE`, `OTHER`.
+  - `OTHER` requires a `title`.
+  - `expires_on` may not be before `issued_on` (`422`).
+  - Unknown vehicle → `404`.
+  - One current document per vehicle and type, except `OTHER`: a second one → `409`. A renewal is a `PATCH`.
+- `GET /{id}`; `PATCH /{id}` (same fields, except `vehicle_id` and `doc_type`).
+  - Changing `document_number`, `issuer`, `issued_on` or `expires_on` of a verified document clears the verification (`verification_cleared` in the audit entry).
+- `POST /{id}/verify`, ADMIN only (assumption SM-Q9). Records `verified_by` and `verified_at`; `409` if already verified.
+- `GET /{id}/history` → audit entries `{occurred_at, action, actor_name, actor_role, changes{before, after}}`, newest first.
+
+**Computed fields** (Asia/Ho_Chi_Minh calendar date).
+- `days_left`.
+- `status`: `PENDING_VERIFICATION` (not verified), then `EXPIRED` (days_left < 0), `EXPIRING` (≤ 30) or `VALID`.
+- `alert`: `OVERDUE` (< 0), `D1` (≤ 1), `D7` (≤ 7), `D15` (≤ 15), `D30` (≤ 30), or null.
+  - The alert is shown whatever the verification state.
+  - Alerts are in the application only: no SMS or e-mail.

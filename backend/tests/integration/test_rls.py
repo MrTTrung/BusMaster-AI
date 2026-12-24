@@ -264,11 +264,14 @@ def _migration(prefix: str):
 def test_migration_and_module_agree():
     """Each migration freezes the tables it covers; together they are rls.TENANT_TABLES."""
     core, shared, live = _migration("f2b3c4d5e6a7"), _migration("b5c7d9e1f3a5"), _migration("c9d1e3f5a7b9")
+    docs = _migration("d1e3f5a7b9c1")
     assert tuple(core.TABLES) == rls.CORE_TENANT_TABLES
     assert set(core.FUNCTIONS) == set(rls.LOOKUP_FUNCTIONS)
     assert tuple(shared.RLS_TABLES) == rls.SHARED_RIDE_TABLES
     assert tuple(live.RLS_TABLES) == rls.LIVE_TRIP_TABLES
-    assert rls.TENANT_TABLES == rls.CORE_TENANT_TABLES + rls.SHARED_RIDE_TABLES + rls.LIVE_TRIP_TABLES
+    assert tuple(docs.RLS_TABLES) == rls.FLEET_DOCUMENT_TABLES
+    assert rls.TENANT_TABLES == (rls.CORE_TENANT_TABLES + rls.SHARED_RIDE_TABLES + rls.LIVE_TRIP_TABLES
+                                 + rls.FLEET_DOCUMENT_TABLES)
 
 
 def test_owner_role_is_a_superuser_and_bypasses_rls_by_design(orgs, owner_db):

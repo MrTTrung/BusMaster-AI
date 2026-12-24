@@ -18,6 +18,8 @@ from app.models.mobility import (
     RideBooking, RideSeatSegment, RideTrip, RideTripLocation, RideTripStop, Route, RouteFare, RouteStop, Stop,
 )
 
+from app.models.vehicle_document import VehicleDocument
+
 __all__ = [
     "Organization",
     "Branch",
@@ -42,6 +44,7 @@ __all__ = [
     "RouteFare",
     "RideTrip",
     "RideTripLocation",
+    "VehicleDocument",
     "RideTripStop",
     "RideBooking",
     "RideSeatSegment",

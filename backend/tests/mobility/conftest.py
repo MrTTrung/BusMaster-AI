@@ -150,6 +150,9 @@ class World:
             o.execute(text("DELETE FROM drivers WHERE user_id = ANY(:u) OR organization_id = :ob "
                            "OR user_id IN (SELECT id FROM users WHERE email LIKE :d)"),
                       {"u": user_ids, "ob": self.org_b, "d": f"%@{DOMAIN}"})
+            if o.execute(text("SELECT to_regclass('public.vehicle_documents')")).scalar() is not None:
+                o.execute(text("DELETE FROM vehicle_documents WHERE organization_id = :ob OR vehicle_id IN "
+                               "(SELECT id FROM vehicles WHERE license_plate LIKE 'PYM%')"), {"ob": self.org_b})
             o.execute(text("DELETE FROM vehicles WHERE license_plate LIKE 'PYM%' OR organization_id = :ob"),
                       {"ob": self.org_b})
             o.execute(text("DELETE FROM users WHERE id = ANY(:u) OR email LIKE :d OR organization_id = :ob"),
