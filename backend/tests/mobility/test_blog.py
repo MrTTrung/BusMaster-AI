@@ -49,6 +49,11 @@ def test_driver_submits_staff_publishes_and_only_the_snapshot_is_public(world):
     rejected = client.post(f"{API}/posts/{post}/reject", headers=staff.headers, json={"reason": "Cần viết rõ hơn"}).json()
     assert rejected["status"] == "REJECTED" and rejected["review_note"] == "Cần viết rõ hơn"
     assert client.get(f"{API}/public/posts/{post}").json()["title"] == "Kinh nghiệm đi đêm"
+    # an approved edit replaces the public version
+    client.put(f"{API}/posts/{post}", headers=driver.headers, json={"title": "Bản sửa đã duyệt", "body": "Mới hơn", "category_id": category})
+    client.post(f"{API}/posts/{post}/submit", headers=driver.headers)
+    assert client.post(f"{API}/posts/{post}/approve", headers=staff.headers).json()["has_unpublished_changes"] is False
+    assert client.get(f"{API}/public/posts/{post}").json()["title"] == "Bản sửa đã duyệt"
     # only ADMIN takes a published post down
     assert client.post(f"{API}/posts/{post}/take-down", headers=staff.headers, json={"reason": "Vi phạm quy định"}).status_code == 403
     assert client.post(f"{API}/posts/{post}/take-down", headers=admin.headers, json={"reason": "Vi phạm quy định"}).status_code == 200

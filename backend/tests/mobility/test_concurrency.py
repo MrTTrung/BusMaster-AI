@@ -62,6 +62,14 @@ def test_parallel_bookings_never_oversell(world):
     assert booked == 3
 
 
+def test_parallel_bookings_all_fit_when_seats_suffice(world):
+    """The trip row lock serialises seat choice: without it two requests pick the
+    same lowest free seat and one is refused although seats are left."""
+    net = Net(world, seats=4)
+    customers = [world.customer()[0] for _ in range(4)]
+    assert _race([_book(net, c, 0, 3) for c in customers]) == [201] * 4
+
+
 def test_overlapping_segments_compete_disjoint_ones_share_a_seat(world):
     net = Net(world, seats=1)
     a, b, c = (world.customer()[0] for _ in range(3))

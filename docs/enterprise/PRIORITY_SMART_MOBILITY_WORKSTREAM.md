@@ -50,7 +50,7 @@ Ghi chú kỹ thuật (không phải quy tắc nghiệp vụ): `LOCATION_STALE_S
 | SM-G1 | Charter + Showcase, phân biệt hai loại booking ở UI | DONE | Chỉ giao diện, không đổi API/dữ liệu Charter. Trang chủ giới thiệu hai dịch vụ; nhãn tách "Đơn thuê xe" (Charter) và "Vé đi chung", có liên kết chéo; `/book?seats=N` điền sẵn cỡ xe từ trang chủ và showcase (gợi ý, khách sửa được; giá trị sai bị bỏ qua); vitest 3 test |
 | SM-H1 | Gắn chi nhánh cho bảng Charter (migration đưa dữ liệu cũ vào chi nhánh chính) | BLOCKED (SM-Q12) | Hệ thống chưa có khái niệm "chi nhánh chính"; cần quyết định trước khi viết migration dữ liệu. Tới lúc đó phạm vi chi nhánh chỉ áp dụng cho Shared Ride (kiến trúc §2) |
 | SM-H2 | Màn hình quản trị tuyến, điểm, chuyến, booking Shared Ride, nội dung | DONE | Tuyến/điểm/chuyến có từ SM-B9; thêm tab "Vé" ở `/admin/shared-ride` (lọc trạng thái, phân trang, huỷ vé `BOOKED` có lý do; STAFF theo chi nhánh do backend áp); nội dung: `/admin/profiles`, `/admin/reviews`, `/admin/blog`; vitest `BookingsTab.test.tsx` 2 test |
-| SM-I | Kiểm thử E2E, đồng thời, browser, Docker | DONE một phần | **Đồng thời**: `tests/mobility/test_concurrency.py` 4 test bằng role runtime (6 khách tranh 3 ghế → đúng 3 vé; chặng chồng/không chồng; review trùng song song → 1; bookmark song song → 1), chạy lặp 3 lần đạt; bỏ khoá dòng chuyến → test bắt được. **Docker**: build lại image backend/frontend (tag `sm-i`); image không có `.env`, không có `tests/`, chạy user `app`, có migration `a7b9c1d3e5f7`; chạy thử image backend với DB test cô lập (role runtime): health `database: connected`, API công khai 200, API cần đăng nhập 401, log không lỗi; `check_deploy_config.py` 54 PASS (kiểm tĩnh). **Trình duyệt/E2E**: BLOCKED, dự án chưa có Playwright/Cypress, cài thêm cần duyệt (AGENTS.md); chưa kiểm giao diện trên trình duyệt thật. Suite 781 passed + 1 test chập chờn có sẵn (`test_ai_candidate_refs.py::test_codes_depend_only_on_position_not_on_the_ids`, prompt chứa thời gian hiện tại; chạy riêng 5/5 đạt; module AI không đổi) |
+| SM-I | Kiểm thử E2E, đồng thời, browser, Docker | DONE một phần | **Đồng thời**: `tests/mobility/test_concurrency.py` 4 test bằng role runtime (6 khách tranh 3 ghế → đúng 3 vé; chặng chồng/không chồng; review trùng song song → 1; bookmark song song → 1), chạy lặp 3 lần đạt; bỏ khoá dòng chuyến → test bắt được. **Docker**: build lại image backend/frontend (tag `sm-i`); image không có `.env`, không có `tests/`, chạy user `app`, có migration `a7b9c1d3e5f7`; chạy thử image backend với DB test cô lập (role runtime): health `database: connected`, API công khai 200, API cần đăng nhập 401, log không lỗi; `check_deploy_config.py` 54 PASS (kiểm tĩnh). **Trình duyệt/E2E**: BLOCKED, dự án chưa có Playwright/Cypress, cài thêm cần duyệt (AGENTS.md); chưa kiểm giao diện trên trình duyệt thật. Suite lúc đó: 773 passed + 1 test chập chờn có sẵn (`test_ai_candidate_refs.py::test_codes_depend_only_on_position_not_on_the_ids`, prompt chứa thời gian hiện tại; chạy riêng 5/5 đạt; module AI không đổi). Ghi trước đây "781 passed" là đếm sai (xem Đính chính) |
 | SM-J | Chuẩn bị phát hành | DONE (tài liệu) | `docs/enterprise/SMART_MOBILITY_RELEASE_NOTES.md`: chức năng, 7 migration theo thứ tự, cấu hình, kết quả kiểm, việc phải làm trước Production, mục bị chặn/giả định, rollback. **Không** tuyên bố Production-ready. Chưa push, chưa merge (cần duyệt) |
 
 ## Quyết định còn thiếu (không tự đặt ra)
@@ -70,6 +70,25 @@ Ghi chú kỹ thuật (không phải quy tắc nghiệp vụ): `LOCATION_STALE_S
 | SM-Q11 | Quy tắc blog chưa có trong yêu cầu | SM-F1 | Giả định: chỉ tác giả sửa bài; mọi tác giả (kể cả ADMIN/STAFF) phải qua duyệt, ADMIN/STAFF được duyệt; chỉ ADMIN gỡ bài đã xuất bản (về `REJECTED`); blog toàn công ty, không theo chi nhánh; không công khai tên tác giả. Có thể đổi |
 | SM-Q10 | Ai kiểm duyệt (ẩn) đánh giá | SM-E2 | Giả định: chỉ ADMIN ẩn/hiện lại, có lý do và nhật ký; STAFF chỉ xem; không xoá, không sửa đánh giá. Có thể đổi |
 
+## Đính chính 2026-12-24 (kiểm thử đột biến)
+
+Công cụ đột biến dùng trong phiên làm việc này (`mutate.py`, ngoài repo) gọi `bash` từ Python. Trên máy này `bash` là WSL, nên lệnh test **không hề chạy** và công cụ luôn báo "bắt được". Mọi con số "N đột biến bị bắt" của SM-A2, Phase B, C, D1, D2, E1/E2, F1 và SM-I ghi trước đây đều **không có giá trị**. Ma trận đột biến RLS (`docs/deployment/DATABASE_ROLES_RLS.md` mục 8) ghi số test thất bại cụ thể, nên không dùng công cụ này.
+
+Đã sửa công cụ: gọi Git Bash trực tiếp, báo lỗi nếu test không chạy, và kiểm bằng một đột biến không làm gì (kết quả SURVIVED). Chạy lại thật:
+
+| Phần | Bắt được / tổng | Lỗ hổng tìm thấy và test bổ sung |
+|---|---|---|
+| SM-A2 | 3/3 | — |
+| Phase B | 5/5 sau bổ sung | Trước khi bổ sung có 2 đột biến sống sót: bỏ kiểm "điểm dừng còn được duyệt" khi đặt vé; bỏ lọc chi nhánh ở danh sách vé. Đã thêm `test_booking_rechecks_that_stops_are_still_approved` và `test_staff_list_only_bookings_of_its_branch` |
+| Phase C | 3/3 | — |
+| SM-D1 | 4/4 | — |
+| SM-D2 | 4/4 | — |
+| SM-E1/E2 | 6/6 | — |
+| SM-F1 | 6/6 sau bổ sung | Duyệt lại một bài đã sửa có thể giữ bản cũ: đã thêm bước sửa, duyệt, kiểm bản công khai mới trong `test_blog.py` |
+| SM-I | 3/3 lần chạy | Bỏ khoá dòng chuyến không bị phát hiện, vì khoá chính ghế-chặng vẫn chặn bán vượt. Đã thêm `test_parallel_bookings_all_fit_when_seats_suffice`: không có khoá thì vé hợp lệ bị từ chối |
+
+Cách đếm kết quả cũng sai một lần: lệnh đếm tính cả dấu chấm trong thông báo lỗi. Con số SM-I phải là 773 passed + 1 chập chờn. Các lần chạy không có lỗi (715, 733, 739, 752, 756, 765, 770) không bị ảnh hưởng. Lần chạy đầy đủ sau đính chính: 777 test Smart Mobility và lõi đều passed (đếm theo `--collect-only`).
+
 ## Nhật ký
 
 | Ngày | Việc | Bằng chứng |
@@ -81,6 +100,7 @@ Ghi chú kỹ thuật (không phải quy tắc nghiệp vụ): `LOCATION_STALE_S
 | 2026-12-24 | Phase C Live Trip (backend + giao diện) | 6 test backend, suite 739 passed (runtime role); migration chu kỳ; 6 đột biến bị bắt; vitest 29 passed |
 | 2026-12-24 | SM-D1 giấy tờ xe và cảnh báo hết hạn | 13 test backend, suite 752 passed; 4 đột biến bị bắt; vitest 33 passed |
 | 2026-12-24 | SM-D2 hồ sơ xe và tài xế có duyệt | 4 test backend, suite 756 passed; 4 đột biến bị bắt; vitest 37 passed |
+| 2026-12-24 | Đính chính kiểm thử đột biến: sửa công cụ, chạy lại thật, thêm 4 test cho các lỗ hổng tìm thấy | Xem mục Đính chính |
 | 2026-12-24 | SM-J ghi chú phát hành | Tài liệu; không đổi code |
 | 2026-12-24 | SM-I kiểm thử đồng thời + Docker | 4 test đồng thời; suite 781 passed (1 test AI chập chờn có sẵn); image build + chạy thử với DB test; E2E trình duyệt BLOCKED |
 | 2026-12-24 | SM-H2 tab Vé đi chung cho vận hành; SM-H1 BLOCKED (SM-Q12) | vitest 48 passed, tsc, build; backend không đổi |

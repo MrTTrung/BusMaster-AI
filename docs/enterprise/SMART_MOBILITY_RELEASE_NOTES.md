@@ -56,9 +56,9 @@ Thời hạn huỷ vé đi chung do ADMIN đặt trong ứng dụng (`/admin/sha
 
 | Hạng mục | Kết quả |
 |---|---|
-| Backend, chạy bằng role runtime (không phải superuser) | 781 passed. Có 1 test chập chờn từ trước (`test_ai_candidate_refs.py::test_codes_depend_only_on_position_not_on_the_ids`): prompt chứa thời gian hiện tại; chạy riêng 5/5 đạt; module AI không đổi |
-| Kiểm thử đột biến trên các quy tắc chính | Mọi đột biến có ý nghĩa đều bị test bắt (bỏ kiểm quyền, bỏ khoá dòng, bỏ lọc trạng thái, lộ bản chưa duyệt) |
-| Đồng thời | 6 khách tranh 3 ghế → đúng 3 vé. Đánh giá trùng gửi song song → giữ 1. Lưu bài song song → 1 |
+| Backend, chạy bằng role runtime (không phải superuser) | 777 passed. Có 1 test chập chờn từ trước (`test_ai_candidate_refs.py::test_codes_depend_only_on_position_not_on_the_ids`): prompt chứa thời gian hiện tại, thỉnh thoảng thất bại; chạy riêng 5/5 đạt; module AI không đổi |
+| Kiểm thử đột biến trên các quy tắc chính | Sau khi sửa công cụ (xem mục Đính chính trong workstream), 32 đột biến chạy thật đều bị test bắt (A2 3, B 5, C 3, D1 4, D2 4, E 6, F1 6, I 1). Trước đó công cụ hỏng; lần chạy lại tìm ra 4 lỗ hổng test và đã bổ sung |
+| Đồng thời | 6 khách tranh 3 ghế → đúng 3 vé. 4 khách cho 4 ghế → cả 4 được nhận. Đánh giá trùng gửi song song → giữ 1. Lưu bài song song → 1 |
 | Frontend | 48 test vitest passed; `tsc` và `vite build` sạch |
 | Docker | Image backend và frontend build lại được. Không chứa `.env` hay test; backend chạy bằng user `app` (không phải root). Chạy thử image backend với database test: health OK, API công khai trả 200, API cần đăng nhập trả 401 |
 

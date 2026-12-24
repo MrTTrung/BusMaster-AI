@@ -314,6 +314,27 @@ def test_staff_books_for_a_customer_in_its_branch_only(world):
     assert net.book(net.staff, 0, 1, customer_id=str(customer_b)).status_code == 404
 
 
+def test_staff_list_only_bookings_of_its_branch(world):
+    net = Net(world)
+    customer, _ = world.customer()
+    booking = net.book(customer, 0, 1).json()["id"]
+    ids = lambda account: [b["id"] for b in client.get(f"{API}/bookings", headers=account.headers).json()["items"]]  # noqa: E731
+    assert booking in ids(net.staff) and booking in ids(net.admin)
+    other = world.user("STAFF", branch=world.branch("A8"))
+    assert booking not in ids(other)
+
+
+def test_booking_rechecks_that_stops_are_still_approved(world):
+    net = Net(world)
+    customer, _ = world.customer()
+    r = client.patch(f"{API}/stops/{net.stops[1]}/status", headers=net.admin.headers, json={"status": "INACTIVE"})
+    assert r.status_code == 409  # the API refuses while an unfinished trip uses the stop
+    with world.owner.begin() as o:  # second line of defence: the booking itself re-checks approval
+        o.execute(text("UPDATE stops SET status = 'INACTIVE' WHERE id = :s"), {"s": net.stops[1]})
+    assert net.book(customer, 0, 1).status_code == 409  # drop-off no longer approved
+    assert net.book(customer, 2, 3).status_code == 201  # other stops still sell
+
+
 def test_customers_see_only_their_bookings(world):
     net = Net(world)
     c1, _ = world.customer()
