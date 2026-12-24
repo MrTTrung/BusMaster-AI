@@ -508,3 +508,19 @@ Until approved, implementation must not treat these names as BA law.
 ## 10. Mapping to ORM / migrations (Recommendation)
 
 When implementation is approved: SQLAlchemy models + Alembic. One PostgreSQL schema. Exclusion constraints for overlaps are preferred over application-only checks, because the BA requires transaction-safe conflict prevention.
+
+---
+
+## 11. Enterprise addendum — organizations and tenant keys (2026-12-24, decision Q-01)
+
+Migration `e1a2b3c4d5f6` (after `c5e7a9d1f3b4`):
+
+- New table `organizations` (`id`, `code` unique, `name`, `is_active`, timestamps). The migration creates the organization `default` and assigns every existing row to it.
+- New table `branches` (`organization_id`, `code` unique per organization, `name`, `address`, `phone`, `is_active`, timestamps).
+- `organization_id UUID NOT NULL` (FK `organizations.id`, indexed) on the 15 business tables, plus `UNIQUE (organization_id, id)`.
+- Composite foreign keys `(organization_id, <parent>_id) → <parent> (organization_id, id)` on 20 references: the database refuses a row that points at another organization's row. `audit_logs.actor_user_id` and `driver_applications.reviewed_by` (ON DELETE SET NULL) keep single-column keys.
+- `vehicles.license_plate` and `drivers.license_number`: unique per organization instead of globally. `users.email` and the canonical phone index stay global (login identity).
+- Query filtering and stamping of new rows: `backend/app/core/tenancy.py` (fail-closed). Row-Level Security is planned as a second layer and is **not** in this migration.
+- Downgrade removes the new tables and columns; it stops if two organizations share a plate or licence number.
+
+Tables: 17 business tables + `alembic_version`.

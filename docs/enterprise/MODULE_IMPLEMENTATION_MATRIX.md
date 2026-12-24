@@ -1,6 +1,6 @@
 # Ma trận triển khai phân hệ
 
-Cập nhật: 2026-12-24, theo code tại commit `224d4e2` (nhánh `feature/frontend-integration`).
+Cập nhật: 2026-12-24 (lần 2, sau workstream Enterprise Core / đa công ty). Nhánh `feature/frontend-integration`.
 
 Bảng này đối chiếu 15 phân hệ trong yêu cầu Enterprise với code thực tế. Mỗi dòng ghi trạng thái và bằng chứng; không dòng nào được nâng trạng thái dựa trên báo cáo cũ mà không có code.
 
@@ -15,17 +15,19 @@ Bảng này đối chiếu 15 phân hệ trong yêu cầu Enterprise với code 
 | `NOT STARTED` | Chưa có code |
 | `BLOCKED` | Không thể làm tiếp nếu chưa có quyết định của chủ dự án (ghi rõ quyết định nào, mã `Q-` ở `DEVELOPMENT_PROGRESS.md`; mã `D-` ở `docs/BUSINESS_DECISION_MATRIX.md`) |
 
-Bằng chứng chạy lại trong phiên này: backend pytest **643 passed, 2 skipped** (database `ai_smart_bus_test`, AI tắt); frontend `tsc` + `vite build` đạt; kiểm tĩnh triển khai 50/50; test chính sách log Nginx 43/43. Bộ E2E giao diện (`tests/e2e/`) **không** chạy lại trong phiên này; kết quả gần nhất ở `docs/deployment/PRODUCTION_VALIDATION_CHECKLIST.md`.
+Bằng chứng chạy lại trong phiên này: backend pytest **667 passed, 2 skipped** (database `ai_smart_bus_test`, AI tắt); frontend `tsc` + `vite build` đạt, vitest **11/11**; kiểm tĩnh triển khai 50/50; test chính sách log Nginx 43/43; Docker cục bộ (stack TASK 28): migration trên database có dữ liệu, smoke **35/35**, kiểm cách ly qua proxy. Bộ E2E giao diện (`tests/e2e/`) **không** chạy lại trong phiên này; kết quả gần nhất ở `docs/deployment/PRODUCTION_VALIDATION_CHECKLIST.md`.
 
 ## 1. Enterprise Core
 
 | Chức năng | Trạng thái | Bằng chứng / ghi chú |
 |---|---|---|
-| Company, multi-company, branch, department, cơ cấu tổ chức | `NOT STARTED` · `BLOCKED` (Q-01) | Không có bảng `organizations`/`branches`. BA §10 xếp "SaaS nhiều nhà xe" ở P3 và nói phải thêm `organization_id` vào mọi bảng nghiệp vụ |
+| Company, multi-company | `VERIFIED` (Docker cục bộ) | Q-01 đã duyệt. `models/organization.py`, migration `e1a2b3c4d5f6`, `core/tenancy.py`, `endpoints/organizations.py`, CLI `create_organization`; `pages/admin/OrganizationPage.tsx`; `test_tenant_isolation.py` (11), `test_organizations.py` (5), `tests/cli/test_create_organization.py` (8), vitest 11 |
+| Branch | `VERIFIED` (Docker cục bộ) | CRUD không xoá (D-12), mã duy nhất trong công ty, audit. Dữ liệu nghiệp vụ chưa gắn chi nhánh (cần quy tắc phạm vi theo chi nhánh) |
+| Department, cơ cấu tổ chức | `NOT STARTED` | |
 | Tài khoản người dùng | `VERIFIED` | `models/user.py`, `endpoints/users.py`, `endpoints/auth.py`, `pages/admin/UsersPage.tsx`, `test_users.py`, `test_auth.py`, `test_registration.py` |
 | RBAC | `VERIFIED` (4 vai trò cố định) | `ADMIN`, `STAFF`, `DRIVER`, `CUSTOMER`; `api/deps/auth.py::require_roles`, vai trò đọc lại từ DB mỗi request; `test_role_change.py` |
 | Permission chi tiết (quyền theo hành động, cấu hình được) | `NOT STARTED` | Quyền đang gắn cứng theo vai trò trong từng endpoint |
-| Data scope / tenant isolation | `NOT STARTED` · `BLOCKED` (Q-01) | Chỉ có giới hạn theo chủ sở hữu (khách hàng xem đơn của mình, tài xế xem chuyến của mình) |
+| Data scope / tenant isolation | `VERIFIED` (lớp ứng dụng + khoá ngoại kép) · RLS `NOT STARTED` | Lọc mọi truy vấn ORM theo công ty, đóng khi thiếu ngữ cảnh; khoá ngoại `(organization_id, id)` chặn tham chiếu chéo ở DB; 4 đột biến đều bị test bắt. Row-Level Security PostgreSQL chưa làm |
 | Cấu hình hệ thống | `PARTIAL` | Cấu hình qua biến môi trường (`core/config.py`); không có cấu hình nghiệp vụ trong DB |
 | Audit log | `TESTED` | `models/audit_log.py`, `endpoints/audit_logs.py`, `test_audit_logs.py`; chưa có trang xem riêng ở frontend. Thời hạn lưu: D-16 còn mở |
 

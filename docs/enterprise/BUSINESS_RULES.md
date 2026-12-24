@@ -21,9 +21,13 @@ Chỉ ghi các quy tắc **đã được duyệt** và quy tắc **đang có tro
 | BR-13 | Múi giờ nghiệp vụ `Asia/Ho_Chi_Minh`, lưu UTC | D-09 (đã duyệt; một số chỗ chưa chuyển đổi, xem Decision Matrix §4) |
 | BR-14 | Ưu tiên ngừng dùng/lưu trữ thay vì xoá với dữ liệu vận hành và tài chính | D-12 (nguyên tắc); không có endpoint DELETE cho dữ liệu nghiệp vụ (chỉ có xoá tài liệu và hội thoại AI tạm trong RAM của chính người dùng) |
 | BR-15 | Hoàn tiền: khoá dòng, số tiền dương, tổng hoàn không vượt số đã thu, chuyển trạng thái hợp lệ | `services/refund.py`; `test_refunds.py` |
+| BR-16 | Dữ liệu của mỗi công ty tách biệt; công ty lấy từ tài khoản ở backend, không bao giờ từ request (Q-01, duyệt 2026-12-24) | `core/tenancy.py`, `api/deps/auth.py::bind_organization`; khoá ngoại kép; `test_tenant_isolation.py` |
+| BR-17 | Công ty chỉ được tạo trên máy chủ (CLI); không thêm vai trò mới; 4 vai trò áp dụng trong phạm vi công ty | `cli/create_organization.py`; `test_create_organization.py` |
+| BR-18 | Đăng ký công khai tạo tài khoản trong công ty `PUBLIC_ORGANIZATION_CODE` | `endpoints/auth.py` (`get_public_db`); `test_public_registration_goes_to_the_public_organization` |
+| BR-19 | Chi nhánh không bị xoá, chỉ ngừng hoạt động | `services/organization.py`; `test_organizations.py` |
 
 ## 2. Còn mở, không được tự đặt ra
 
 Công thức giá (D-06), số chuyến trên một booking (D-07), buffer/nghỉ tài xế/chặn bảo dưỡng (D-08), tập trạng thái và chuyển trạng thái (D-10), đặt cọc/huỷ/hoàn tiền (D-11), chính sách xoá từng loại dữ liệu (D-12), danh mục xe công khai (D-13), đặt chỗ không cần tài khoản (D-03, D-04, D-05).
 
-Quyết định mới cho phạm vi Enterprise: Q-01 đến Q-05 ở `DEVELOPMENT_PROGRESS.md`.
+Quyết định cho phạm vi Enterprise: `DEVELOPMENT_PROGRESS.md`. Đã chốt 2026-12-24: Q-01 (đa công ty, schema chung + RLS), Q-02 (chỉ thuê nguyên xe: không làm ghế/vé/đại lý/hoa hồng), Q-03 (hoãn sổ cái và lương; làm chi phí và lợi nhuận chuyến trước), Q-04 (chỉ duyệt vitest + Testing Library).

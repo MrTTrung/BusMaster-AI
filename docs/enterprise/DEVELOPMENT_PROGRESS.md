@@ -68,4 +68,48 @@ Theo mục XI của yêu cầu Enterprise và AGENTS.md ("Do not invent business
 | Q-06 | Cho phép push 3 commit TASK 28 lên `origin/feature/frontend-integration` | Yêu cầu Enterprise: không push nếu chưa được duyệt | Không chặn code |
 | Q-07 | Các quyết định D-06, D-07, D-08, D-10, D-11, D-12 còn mở | Đã ghi trong Decision Matrix | Giá, huỷ/hoàn tiền, chống trùng mở rộng |
 
-Trạng thái: **dừng chờ quyết định Q-01, Q-02, Q-03** trước khi thêm bảng hoặc phân hệ mới.
+Trạng thái lúc đó: dừng chờ quyết định Q-01, Q-02, Q-03 (đã được trả lời, xem mục dưới).
+
+## 2026-12-24 (tiếp): quyết định của chủ dự án và workstream Enterprise Core
+
+### Quyết định
+
+| Mã | Quyết định |
+|---|---|
+| Q-01 | Đa công ty, một schema chung: `organization_id` trên mọi bảng nghiệp vụ, Row-Level Security PostgreSQL làm lớp thứ hai; dữ liệu cũ vào công ty `default`; chạy trên database test trước |
+| Q-02 | Chỉ thuê nguyên xe. Ghế, vé, đại lý, hoa hồng nằm ngoài phạm vi |
+| Q-03 | Hoãn sổ cái, công nợ phải thu/phải trả và lương cho tới khi có quy tắc. Làm trước: theo dõi chi phí (nhiên liệu, cầu đường, chi phí xe) và lợi nhuận chuyến từ dữ liệu ghi nhận |
+| Q-04 | Chỉ duyệt vitest + `@testing-library/react` (dev). Kèm 2 gói bắt buộc để chạy: `@testing-library/dom` (peer dependency), `jsdom` (môi trường). Job nền chưa duyệt |
+| Q-05, Q-06, Q-07 | Chưa trả lời. Chưa push |
+
+### Đã làm: đa công ty (lớp ứng dụng + khoá ngoại kép) và Công ty & chi nhánh
+
+| Phần | Nội dung |
+|---|---|
+| Database | Migration `e1a2b3c4d5f6`: bảng `organizations`, `branches`; `organization_id` trên 15 bảng; 20 khoá ngoại kép; biển số và số bằng lái duy nhất trong công ty |
+| Cách ly | `backend/app/core/tenancy.py`: lọc mọi truy vấn ORM theo công ty của session, báo lỗi khi thiếu ngữ cảnh, gán công ty cho dòng mới, cấm đổi công ty. Công ty lấy từ tài khoản (`api/deps/auth.py`), đăng ký công khai dùng `PUBLIC_ORGANIZATION_CODE` |
+| API | `GET/PATCH /organizations/current`, `GET/POST /branches`, `GET/PATCH /branches/{id}` (contract §15) |
+| CLI | `app.cli.create_organization`; `create_user --organization`; `reset_password` tìm theo e-mail không lọc công ty |
+| Frontend | Trang `/admin/organization` (Công ty & chi nhánh): xem cho ADMIN/STAFF, sửa cho ADMIN; vitest + Testing Library |
+
+| Kiểm tra | Kết quả |
+|---|---|
+| Backend pytest (`ai_smart_bus_test`) | **667 passed, 2 skipped**, gồm 24 test mới (cách ly 11, API 5, CLI 8) |
+| Đột biến trên `tenancy.py` (bỏ lọc đọc, bỏ kiểm dòng mới, bỏ kiểm đổi công ty, bỏ fail-closed) | 4/4 bị test bắt. Khi bỏ lọc đọc, đặt chỗ chéo công ty vẫn bị khoá ngoại kép chặn |
+| Migration trên `ai_smart_bus_test` | `upgrade → downgrade → upgrade` đạt |
+| Frontend | `tsc` đạt, `vite build` đạt, vitest 11/11; đột biến "STAFF thành ADMIN" bị bắt |
+| `npm audit` | Bản đầu vitest 3/jsdom 26 có 2 lỗ hổng critical, 2 high (dev). Đã chuyển vitest 5.1.2, jsdom 31.3.0: còn 1 moderate có sẵn từ trước (`postcss-selector-parser` qua Tailwind) |
+| Docker cục bộ (stack TASK 28, `APP_ENV=production`) | Gate 0 lỗi; build 2 image; migration trên database có dữ liệu (0 dòng thiếu công ty); 4 container healthy; smoke **35/35**; tạo công ty B bằng CLI trong container: admin B thấy 0 xe, chỉ 2 user của B, user của `default` → 404 |
+
+**Chưa làm và chưa xác minh**
+- Row-Level Security (lớp thứ hai của Q-01).
+- Gắn dữ liệu nghiệp vụ vào chi nhánh; phạm vi theo chi nhánh (cần quy tắc).
+- Phòng ban.
+- E2E giao diện và UI smoke sau thay đổi.
+- **Database phát triển `ai_smart_bus` chưa được migrate.** Backend trên máy phát triển sẽ lỗi cho tới khi chủ dự án sao lưu rồi chạy `alembic upgrade head`.
+
+### Tiếp theo
+
+1. Row-Level Security trên database test/Docker (tài khoản DB không phải owner).
+2. Fleet mở rộng (Q-03 cho phép): giấy tờ xe, hạn đăng kiểm/bảo hiểm, nhiên liệu, chi phí xe.
+3. Lợi nhuận chuyến.

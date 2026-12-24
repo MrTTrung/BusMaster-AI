@@ -6,7 +6,7 @@ Hợp đồng chi tiết từng endpoint: `docs/API_INTEGRATION_CONTRACT.md`; đ
 
 | | |
 |---|---|
-| Phiên bản | Tiền tố `/api/v1` (`backend/app/api/v1/router.py`) |
+| Phiên bản | Tiền tố `/api/v1` (`backend/app/api/v1/router.py`); 19 module, 127 route (tính cả alias có dấu `/`) |
 | Xác thực | JWT Bearer ở header `Authorization` (`core/security.py`, `endpoints/auth.py`) |
 | Phân quyền | `Depends(require_roles(...))` ở từng route; vai trò đọc lại từ DB |
 | Kiểm tra đầu vào | Pydantic schema (`backend/app/schemas`, `schemas/validators.py`) |
@@ -25,6 +25,9 @@ Hợp đồng chi tiết từng endpoint: `docs/API_INTEGRATION_CONTRACT.md`; đ
 | `driver_applications` | 7 | `trips` | 8 |
 | `drivers` | 7 | `users` | 5 |
 | `health` | 1 | `vehicles` | 5 |
+| `organizations` | 8 | | |
+
+Cách ly theo công ty áp dụng cho mọi endpoint: `docs/API_INTEGRATION_CONTRACT.md` §15.
 
 ## 2. Quy ước cho endpoint mới (ĐỀ XUẤT)
 

@@ -4,7 +4,7 @@ Mô tả cột chi tiết: `docs/DATABASE.md`.
 
 ## 1. Hiện tại (code)
 
-PostgreSQL 18, SQLAlchemy 2, Alembic. Head migration: `c5e7a9d1f3b4`.
+PostgreSQL 18, SQLAlchemy 2, Alembic. Head migration: `e1a2b3c4d5f6` (đa công ty, 2026-12-24).
 
 | Bảng | Model | Bảng | Model |
 |---|---|---|---|
@@ -15,9 +15,9 @@ PostgreSQL 18, SQLAlchemy 2, Alembic. Head migration: `c5e7a9d1f3b4`.
 | `vehicles` | `models/vehicle.py` | `incidents` | `models/incident.py` |
 | `bookings` | `models/booking.py` | `maintenance` | `models/maintenance.py` |
 | `trips` | `models/trip.py` | `audit_logs` | `models/audit_log.py` |
-| `trip_stops` | `models/trip_stop.py` | | |
+| `trip_stops` | `models/trip_stop.py` | `organizations`, `branches` | `models/organization.py` |
 
-Cộng `alembic_version`: 16 bảng (đã đếm khi chạy migration trong TASK 28).
+Cộng `alembic_version`: 18 bảng. Mọi bảng nghiệp vụ có `organization_id` và khoá ngoại kép (chi tiết `docs/DATABASE.md` §11).
 
 - Khoá chính UUID; thời gian `timestamptz`, lưu UTC (D-09).
 - Chống trùng lịch bằng advisory lock của transaction (`services/trip_guard.py`); chưa có ràng buộc exclusion (`tstzrange`/GiST).
@@ -29,4 +29,4 @@ Cộng `alembic_version`: 16 bảng (đã đếm khi chạy migration trong TASK
 - Thêm cột theo kiểu mở rộng rồi thu hẹp: thêm cột cho phép null, điền dữ liệu, rồi mới đặt `NOT NULL`. Không xoá cột trong cùng bản phát hành với thay đổi code.
 - Mọi migration có `downgrade` và được chạy thử `upgrade → downgrade → upgrade` trên database `*_test`.
 - Không chạy migration trên database thật khi chưa được chủ dự án cho phép.
-- Nếu Q-01 được duyệt: thêm `organization_id` vào 15 bảng nghiệp vụ theo quy tắc trên, có index, kèm chính sách RLS.
+- Q-01 đã làm: `organization_id` trên 15 bảng (thêm cột, điền `default`, rồi `NOT NULL`), đã chạy `upgrade → downgrade → upgrade` trên `ai_smart_bus_test` và upgrade trên database Docker có dữ liệu. **Database phát triển `ai_smart_bus` chưa được nâng cấp** (cần chủ dự án chạy `alembic upgrade head` sau khi sao lưu). RLS là bước tiếp theo.

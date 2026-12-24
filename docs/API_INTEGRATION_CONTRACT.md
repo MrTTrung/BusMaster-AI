@@ -1113,3 +1113,31 @@ Nothing is written to disk.
 
 - `AI_MODEL` is the only model setting. The default and `.env.example` value is `gemini-3.5-flash-lite`, the model validated in TASK 25.
 - `temperature` is no longer sent.
+
+---
+
+## 15. Enterprise addendum — organizations (tenants) and branches (2026-12-24, decision Q-01)
+
+### 15.1 Isolation rule (all endpoints)
+
+- Every business row belongs to one organization. A signed-in request sees and writes only its account's organization; the organization is taken from the account on the server and is **never** read from the request body, query or headers.
+- An id that belongs to another organization behaves exactly like an unknown id (`404`, or `422` where the endpoint validates references). Lists never include other organizations' rows.
+- Public sign-up (`POST /api/v1/auth/register`) creates the account in the organization configured by `PUBLIC_ORGANIZATION_CODE` (default `default`). Login is by e-mail, which stays unique across organizations; phone numbers also stay unique across organizations.
+- An account whose organization is inactive gets `403 {"detail": "Organization is inactive"}` on login and on every authenticated request.
+- `vehicles.license_plate` and `drivers.license_number` are unique **per organization** (`409` on a duplicate inside the same organization).
+- Organizations are created on the server only: `python -m app.cli.create_organization --code <code> --name <name>`, then `python -m app.cli.create_user --organization <code> ...`. There is no API to create or delete an organization, and no new role.
+
+### 15.2 Endpoints
+
+View: **ADMIN**, **STAFF**. Change: **ADMIN**. Other roles `403`, no token `401`. Unknown fields → `422` (`organization_id`, `code` on update included).
+
+| Method | Path | Purpose | Body / params | Response |
+| --- | --- | --- | --- | --- |
+| GET | `/api/v1/organizations/current` | The caller's organization | – | `OrganizationResponse` (`id`, `code`, `name`, `is_active`, `created_at`, `updated_at`) |
+| PATCH | `/api/v1/organizations/current` | Rename (ADMIN) | `{ "name": str }` (1–255, trimmed) | `OrganizationResponse` |
+| GET | `/api/v1/branches` | List | `skip`, `limit` (1–500), `search` (code/name), `is_active` | `BranchListResponse`, sorted by `code` |
+| POST | `/api/v1/branches` | Create (ADMIN) | `code` (`^[A-Za-z0-9][A-Za-z0-9_-]{0,49}$`, stored upper-case), `name`, optional `address` (≤500), `phone` (≤50) | `BranchResponse`, `201`; same code in the organization → `409` |
+| GET | `/api/v1/branches/{branch_id}` | Detail | UUID | `BranchResponse` |
+| PATCH | `/api/v1/branches/{branch_id}` | Partial update (ADMIN) | any of `name`, `address`, `phone` (`null` clears), `is_active` | `BranchResponse` |
+
+Branches are never deleted, only deactivated (D-12). Organization renames and branch writes are recorded in the audit log (`organization.update`, `branch.create`, `branch.update`).
