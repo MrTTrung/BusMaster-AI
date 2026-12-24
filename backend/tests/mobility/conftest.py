@@ -129,6 +129,11 @@ class World:
                 o.execute(text("DELETE FROM reviews WHERE organization_id = :ob OR customer_id IN "
                                "(SELECT id FROM customers WHERE user_id IN (SELECT id FROM users WHERE email LIKE :d))"),
                           {"ob": self.org_b, "d": f"%@{DOMAIN}"})
+            if o.execute(text("SELECT to_regclass('public.vehicle_costs')")).scalar() is not None:
+                o.execute(text("DELETE FROM vehicle_costs WHERE organization_id = :ob OR vehicle_id IN "
+                               "(SELECT id FROM vehicles WHERE license_plate LIKE 'PYM%')"), {"ob": self.org_b})
+            o.execute(text("DELETE FROM maintenance WHERE organization_id = :ob OR vehicle_id IN "
+                           "(SELECT id FROM vehicles WHERE license_plate LIKE 'PYM%')"), {"ob": self.org_b})
             if o.execute(text("SELECT to_regclass('public.blog_posts')")).scalar() is not None:
                 mine = "(SELECT id FROM users WHERE email LIKE :d)"
                 o.execute(text(f"DELETE FROM blog_bookmarks WHERE organization_id = :ob OR user_id IN {mine} "

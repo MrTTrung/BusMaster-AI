@@ -22,6 +22,7 @@ from app.models.vehicle_document import VehicleDocument
 from app.models.profile import DriverProfile, VehicleProfile
 from app.models.review import Review
 from app.models.blog import BlogBookmark, BlogCategory, BlogPost
+from app.models.vehicle_cost import VehicleCost
 
 __all__ = [
     "Organization",
@@ -54,6 +55,7 @@ __all__ = [
     "BlogCategory",
     "BlogPost",
     "BlogBookmark",
+    "VehicleCost",
     "RideTripStop",
     "RideBooking",
     "RideSeatSegment",

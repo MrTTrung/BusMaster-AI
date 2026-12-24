@@ -32,6 +32,7 @@ const ShowcaseDriverPage = lazy(() => import('@/pages/public/ShowcasePages').the
 const BlogListPage = lazy(() => import('@/pages/public/BlogPages').then(m => ({ default: m.BlogListPage })));
 const BlogPostPage = lazy(() => import('@/pages/public/BlogPages').then(m => ({ default: m.BlogPostPage })));
 const BlogPage = lazy(() => import('@/pages/admin/BlogPage').then(m => ({ default: m.BlogPage })));
+const VehicleCostsPage = lazy(() => import('@/pages/admin/VehicleCostsPage').then(m => ({ default: m.VehicleCostsPage })));
 const DriverBlogPage = lazy(() => import('@/pages/driver/DriverBlogPage').then(m => ({ default: m.DriverBlogPage })));
 const DriverRidesPage = lazy(() => import('@/pages/driver/DriverRidesPage').then(m => ({ default: m.DriverRidesPage })));
 const BookingAnalyticsPage = lazy(() => import('@/pages/admin/BookingAnalyticsPage').then(m => ({ default: m.BookingAnalyticsPage })));
@@ -113,6 +114,7 @@ export const router = createBrowserRouter([
       { path: 'dashboard', element: page(<DashboardPage />) },
       { path: 'vehicles', element: page(<VehiclesPage />) },
       { path: 'vehicle-documents', element: page(<VehicleDocumentsPage />) },
+      { path: 'vehicle-costs', element: page(<VehicleCostsPage />) },
       { path: 'profiles', element: page(<ProfilesPage />) },
       { path: 'reviews', element: page(<ReviewsPage />) },
       { path: 'blog', element: page(<BlogPage />) },

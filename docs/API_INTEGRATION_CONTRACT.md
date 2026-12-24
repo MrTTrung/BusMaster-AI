@@ -1411,3 +1411,25 @@ Prefix `/api/v1/blog`. Migration `a7b9c1d3e5f7`: `blog_categories`, `blog_posts`
 **Content.** Plain text: the client renders no HTML. Unknown fields such as an image URL → `422`, because storage is not approved (Q-04).
 
 **Response (author and staff view):** `{id, author_id, author_name, content, status, published, published_at, submitted_at, reviewed_at, review_note, has_unpublished_changes, updated_at}`.
+
+## 17. ERP — Vehicle running costs (ERP-1, decision Q-03, 2026-12-24)
+
+Prefix `/api/v1/vehicle-costs`. Migration `b9c1d3e5f7a9`, table `vehicle_costs` (RLS FORCE, composite tenant FKs).
+
+**Rules.**
+- Q-03: costs are recorded data only. There is no ledger, no tax treatment and no payroll. Amounts are VND as entered.
+- Categories: `FUEL`, `TOLL`, `OTHER`.
+- `liters` is allowed only for `FUEL`. `amount` > 0. `incurred_on` cannot be after today (Asia/Ho_Chi_Minh).
+- Optional link to **one** trip, either `charter_trip_id` or `ride_trip_id`. The trip must have been run by the same vehicle (`422`); an unknown trip returns `404`.
+- A row is never edited or deleted. ADMIN voids it with a reason (audited `vehicle_cost.void`). Voided rows leave every total and are listed only with `include_voided=true`.
+- Costs are company-wide: Charter vehicles have no branch yet (SM-H1).
+- Receipts (files) are not accepted until storage is approved (Q-04); unknown fields → `422`.
+
+**Endpoints.**
+- ADMIN/STAFF:
+  - `GET ?vehicle_id&category&date_from&date_to&include_voided&skip&limit` → `{items, total, skip, limit}`;
+  - `POST ""` `{vehicle_id, category, amount, incurred_on, liters?, odometer?, charter_trip_id?, ride_trip_id?, note? ≤ 500}` → `201`;
+  - `GET /summary?date_from&date_to&vehicle_id?` → per vehicle `{vehicle_id, vehicle_plate, fuel, toll, other, maintenance, total, fuel_liters}`. `maintenance` sums `maintenance.cost` whose `start_date` is in the range. `date_from` after `date_to` → `422`.
+- ADMIN only: `POST /{id}/void` `{reason ≥ 5}`. Voiding a voided row → `409`.
+
+**Response:** `{id, vehicle_id, vehicle_plate, category, amount, incurred_on, liters, odometer, charter_trip_id, ride_trip_id, note, status: RECORDED|VOIDED, void_reason, recorded_by_name, created_at}`.

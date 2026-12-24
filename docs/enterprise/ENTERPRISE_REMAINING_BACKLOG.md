@@ -6,7 +6,7 @@ Thứ tự dưới đây là thứ tự sẽ làm sau khi Smart Mobility hoàn t
 
 | # | Nhóm | Hiện trạng | Quyết định cần có | Ghi chú |
 |---|---|---|---|---|
-| 1 | Fleet: nhiên liệu, chi phí xe, chi phí bảo dưỡng | Chưa làm | Đủ để làm ghi nhận (Q-03 cho phép theo dõi chi phí) | Giấy tờ xe đã chuyển vào Smart Mobility (SM-D1) |
+| 1 | Fleet: nhiên liệu, chi phí xe, chi phí bảo dưỡng | DONE phần ghi nhận (`ERP_FLEET_COSTS_WORKSTREAM.md`); hoá đơn BLOCKED (Q-04) | Đủ để làm ghi nhận (Q-03 cho phép theo dõi chi phí) | Giấy tờ xe đã chuyển vào Smart Mobility (SM-D1) |
 | 2 | Lợi nhuận chuyến | Chưa làm | Q-03 (chỉ từ dữ liệu ghi nhận, không sổ cái) | Cần doanh thu cả Charter và Shared Ride |
 | 3 | HRM: hồ sơ nhân viên, hợp đồng, ca, chấm công, nghỉ phép | Chưa làm | Q-03 cho lương; BHXH/thuế TNCN | Lương **BLOCKED** |
 | 4 | Finance & Accounting: hệ thống tài khoản, sổ cái kép, công nợ, đối soát | Chưa làm | Q-03 | **BLOCKED** |

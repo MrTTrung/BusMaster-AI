@@ -265,7 +265,7 @@ def test_migration_and_module_agree():
     """Each migration freezes the tables it covers; together they are rls.TENANT_TABLES."""
     core, shared, live = _migration("f2b3c4d5e6a7"), _migration("b5c7d9e1f3a5"), _migration("c9d1e3f5a7b9")
     docs, profiles = _migration("d1e3f5a7b9c1"), _migration("e3f5a7b9c1d3")
-    reviews, blog = _migration("f5a7b9c1d3e5"), _migration("a7b9c1d3e5f7")
+    reviews, blog, costs = _migration("f5a7b9c1d3e5"), _migration("a7b9c1d3e5f7"), _migration("b9c1d3e5f7a9")
     assert tuple(core.TABLES) == rls.CORE_TENANT_TABLES
     assert set(core.FUNCTIONS) == set(rls.LOOKUP_FUNCTIONS)
     assert tuple(shared.RLS_TABLES) == rls.SHARED_RIDE_TABLES
@@ -274,9 +274,10 @@ def test_migration_and_module_agree():
     assert tuple(profiles.RLS_TABLES) == rls.PROFILE_TABLES
     assert tuple(reviews.RLS_TABLES) == rls.REVIEW_TABLES
     assert tuple(blog.RLS_TABLES) == rls.BLOG_TABLES
+    assert tuple(costs.RLS_TABLES) == rls.VEHICLE_COST_TABLES
     assert rls.TENANT_TABLES == (rls.CORE_TENANT_TABLES + rls.SHARED_RIDE_TABLES + rls.LIVE_TRIP_TABLES
                                  + rls.FLEET_DOCUMENT_TABLES + rls.PROFILE_TABLES + rls.REVIEW_TABLES
-                                 + rls.BLOG_TABLES)
+                                 + rls.BLOG_TABLES + rls.VEHICLE_COST_TABLES)
 
 
 def test_owner_role_is_a_superuser_and_bypasses_rls_by_design(orgs, owner_db):
