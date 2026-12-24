@@ -1,5 +1,5 @@
 # AI Smart Bus frontend - production image (TASK 27).
-# NOT TESTED: written without a Docker engine on the development machine.
+# TASK 28: built and run locally on Docker Desktop (docs/deployment/TASK_28_DOCKER_RUNTIME_REPORT.md); not yet on a Linux server.
 #
 # Stage 1 builds the Vite production bundle (tsc + vite build, the same
 # "npm run build" the project uses). Stage 2 serves only the static files with

@@ -1,5 +1,5 @@
 # AI Smart Bus backend - production image (TASK 27).
-# NOT TESTED: written without a Docker engine on the development machine.
+# TASK 28: built and run locally on Docker Desktop (docs/deployment/TASK_28_DOCKER_RUNTIME_REPORT.md); not yet on a Linux server.
 #
 # - Python 3.11 (the version the project runs and tests on).
 # - Dependencies from requirements.txt only, installed in a builder stage.

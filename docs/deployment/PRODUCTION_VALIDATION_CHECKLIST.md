@@ -11,6 +11,8 @@ Tài liệu cho người nghiệm thu và người vận hành AI Smart Bus. Dù
 
 > **Tóm tắt trạng thái lúc viết (TASK 27, 2026-12-23):** mã nguồn, database cục bộ, frontend và các bộ E2E đã được kiểm thật trên máy phát triển Windows. **Docker, Compose, Nginx, HTTPS, chứng chỉ, sao lưu/khôi phục trong Docker và rollback chưa từng chạy**, vì máy kiểm thử không có Docker. Kết luận hiện tại ở cuối tài liệu: **NO-GO cho production**. Hệ thống đủ điều kiện để bắt đầu nghiệm thu trên một máy chủ thử (staging).
 
+> **Cập nhật TASK 28 (2026-12-24):** Docker build và runtime đã chạy thật trên Docker Desktop (WSL 2) của máy phát triển, với database PostgreSQL cô lập trong container, chứng chỉ tự ký và cổng chỉ mở trên `127.0.0.1`. Các mục có bằng chứng mới được ghi ở phần "Cập nhật TASK 28" của nhóm B–F và H.5, nhãn `PASS (Docker cục bộ)`. HTTPS bằng chứng chỉ thật, máy chủ Linux, sao lưu/khôi phục trong Docker và rollback **vẫn chưa chạy**. Kết luận vẫn là **NO-GO cho production**. Báo cáo: `TASK_28_DOCKER_RUNTIME_REPORT.md`.
+
 ---
 
 ## 0. Cách dùng tài liệu
@@ -23,6 +25,7 @@ Tài liệu cho người nghiệm thu và người vận hành AI Smart Bus. Dù
 | `FAIL` | Đã chạy và kết quả không đạt |
 | `NOT TESTED` | Chưa chạy. Nếu cấu hình đã được kiểm tĩnh (đọc tệp, so khớp tự động), ghi kèm `(tĩnh: PASS)`. Kiểm tĩnh **không** thay được kiểm runtime |
 | `PENDING` | Chưa làm được vì còn thiếu điều kiện (máy chủ, domain, chứng chỉ) hoặc quyết định của chủ hệ thống |
+| `PASS (Docker cục bộ)` | TASK 28: đã chạy trên Docker Desktop (WSL 2) của máy phát triển Windows, database cô lập, chứng chỉ tự ký, cổng chỉ trên `127.0.0.1`. **Chưa phải** máy chủ Linux, tên miền hay chứng chỉ thật |
 
 Mỗi nhóm A–H có hai lớp trạng thái:
 
@@ -155,6 +158,8 @@ Kết quả lần này: `____` (PASS / FAIL / NOT TESTED / PENDING) — Bằng c
 | B8 | Rollback khi migration lỗi | `NOT TESTED` | Quy trình viết ở `PRODUCTION_DEPLOYMENT.md` mục 5.6 và 7, chưa chạy |
 | B9 | Lịch sao lưu, thời gian giữ, nơi lưu ngoài máy, RPO/RTO | `PENDING` | Chờ chủ hệ thống quyết định |
 
+**Cập nhật TASK 28.** B1: image `postgres:18-bookworm` (PostgreSQL 18.7) chạy trong Docker cục bộ, database cô lập `ai_smart_bus_docker_test` trên volume riêng; `alembic upgrade head` chạy bằng `run --rm backend` lên `c5e7a9d1f3b4` (16 bảng): `PASS (Docker cục bộ)`. B7 (sao lưu/khôi phục trong Docker) và B8: **vẫn `NOT TESTED`**, TASK 28 không chạy.
+
 ### Các bước (máy chủ, database trong Docker)
 
 ```bash
@@ -206,6 +211,8 @@ Kết quả lần này: `____` — Bằng chứng: `____`
 | C7 | Lỗi API không lộ stack trace; log không có bí mật/PII | `PASS` | Phase 3: 401/422 không lộ stack trace; không có header `Server`. Log không in giá trị cấu hình. Phase 9: access log của Uvicorn bỏ query string (`app/core/access_log.py`). `backend/tests/test_access_log.py` chạy uvicorn thật với cùng cờ như Docker: số điện thoại, email, từ khoá tìm kiếm, token trong query, header `Authorization`/`Cookie` và body đều không xuất hiện trong log; method, path, mã trạng thái vẫn có. Đối chứng âm: tắt bộ lọc thì 4 giá trị trong query bị lộ. Chạy trong container: `NOT TESTED` |
 | C8 | AI guard, NEW-01, giới hạn dữ liệu gửi LLM | `PASS` | pytest AI 260 test, gồm 15 test NEW-01. Security probe 92/92: trong 302 prompt (6 prompt gợi ý xe), không có UUID nào ngoài `<user_input>`. Mã ứng viên `XE-xx`/`TX-xx` chỉ có giá trị trong từng lần gọi. LLM giả, **không gọi Gemini thật** |
 | C9 | Gemini thật | `PENDING` | Chưa có phê duyệt ngân sách. Không thuộc checklist mặc định |
+
+**Cập nhật TASK 28.** C3: healthcheck của container backend trả 0 khi database chạy và 1 khi database dừng (health báo `error: OperationalError`): `PASS (Docker cục bộ)`. C2 ở runtime: database không lên sau 10 lần thử thì backend ghi `StartupError … refusing to start without the audit trail` và thoát: `PASS (Docker cục bộ)`. C6: `PASS một phần (Docker cục bộ)`, xem F7.
 
 ### Các bước (máy chủ)
 
@@ -264,6 +271,8 @@ Kết quả lần này: `____` — Bằng chứng: `____`
 | D7 | Khôi phục phiên (tải lại trang) và hết hạn phiên | `NOT TESTED` | **Chưa có E2E riêng.** Đọc mã: khôi phục qua `/api/v1/auth/me` với sessionStorage |
 | D8 | Responsive | `PASS` (headless Chrome) | E2E TASK 25: 1920/1440/1366/390 px không tràn ngang, bảng có khung cuộn riêng. TASK 16 có ảnh trước/sau trong `docs/audit/` |
 | D9 | Trình duyệt thật: Chrome/Edge, Safari, Android, iOS; micro; TTS | `NOT TESTED` | Chỉ mới chạy Chrome headless trên Windows |
+
+**Cập nhật TASK 28.** D2: build trong Docker (`npm ci` + `npm run build`) thành công, image không có Node, không có source map, không có tên biến chỉ ở server: `PASS (Docker cục bộ)`. Chrome headless qua Nginx: trang đăng nhập hiển thị, đăng nhập bằng tài khoản giả gọi `POST /api/v1/auth/login` → 200, 0 vi phạm CSP. D6, D7: **vẫn `NOT TESTED`** (khách hàng về trang công khai `/` sau đăng nhập, nên lần tải lại trong TASK 28 không chứng minh khôi phục phiên).
 
 ### Các bước
 
@@ -330,6 +339,26 @@ Toàn bộ nhóm E là **`NOT TESTED`** ở runtime: máy kiểm thử không c�
 | E11 | Giới hạn tài nguyên (CPU/RAM) | `PENDING` | Compose **chưa đặt** giới hạn nào. Chưa đo tài nguyên thực tế. Chủ hệ thống quyết định sau khi đo trên staging |
 | E12 | Không tự chạy migration khi khởi động | `NOT TESTED` (tĩnh: PASS) | Không service nào gọi `alembic` khi khởi động |
 | E13 | Image nền ghim digest, lock file dependency | `PENDING` | Chưa làm (theo chỉ đạo). Build lại cùng commit có thể ra image khác |
+
+### Cập nhật TASK 28 (Docker Desktop cục bộ, 2026-12-24)
+
+Docker Desktop 4.103.0, Engine 29.10.2 (linux/amd64), Compose v5.8.1, WSL 2. Compose project riêng `ai-smart-bus-t28`, file env giả, override cục bộ ngoài repo (volume `ai_smart_bus_t28_pgdata`, cổng `127.0.0.1:18080/18443`). Chi tiết: `TASK_28_DOCKER_RUNTIME_REPORT.md`.
+
+| ID | TASK 28 | Bằng chứng |
+|---|---|---|
+| E1 | `PASS (Docker cục bộ)` | Backend 53 s, 389 MB; frontend 30 s, 92,3 MB; cả hai `linux/amd64`. Trong image không có `.env`, `tests`, khoá, dump; log build không chứa bí mật |
+| E2 | `PASS (Docker cục bộ)` | `docker compose config` hợp lệ với file env giả và override |
+| E3 | `PASS (Docker cục bộ)` | `docker port` của db rỗng; db chỉ ở `backplane` (`internal: true`), không ra được Internet. Kiểm từ máy ngoài Internet: `NOT TESTED` |
+| E4 | `PASS (Docker cục bộ)` | Chỉ proxy publish cổng. TASK 28 dùng override `127.0.0.1:18080/18443`; cổng 80/443 trên máy chủ: `NOT TESTED` |
+| E5 | `PASS (Docker cục bộ)` | uid lúc chạy: backend 10001, frontend 101, proxy 101; tiến trình chính của db uid 999 |
+| E6 | `PASS (Docker cục bộ)` | Backend `ReadonlyRootfs=true`; backend, frontend, proxy `CapDrop [ALL]`, `no-new-privileges:true`; không container nào `privileged` |
+| E7 | `PASS (Docker cục bộ)` | 4 service `healthy`; proxy chờ backend và frontend `healthy` khi `up`; healthcheck backend trả 1 khi db dừng |
+| E8 | `PASS (Docker cục bộ)` | `unless-stopped`: backend thoát vì `StartupError` được Docker khởi động lại (`RestartCount` 1) và `healthy` khi db lên lại |
+| E9 | `PASS (Docker cục bộ)` | `compose down` (không `-v`) rồi `up`: số dòng, revision Alembic giữ nguyên; tài khoản giả vẫn đăng nhập được. Khởi động lại máy chủ: `NOT TESTED` |
+| E10 | `NOT TESTED` (tĩnh: PASS) | TASK 28 không đọc `LogConfig` của container |
+| E11 | `PENDING` | Không đặt giới hạn; Docker Desktop cấp 12 CPU, khoảng 8 GB RAM. Chưa đo trên staging |
+| E12 | `PASS (Docker cục bộ)` | Migration chỉ chạy bằng lệnh riêng `run --rm backend alembic upgrade head`; log khởi động backend không có dòng Alembic |
+| E13 | `PENDING` | Không đổi |
 
 ### Các bước (máy chủ)
 
@@ -401,6 +430,20 @@ Kết quả lần này: `____` — Bằng chứng: `____`
 | F7 | Trusted proxy, IP thật | `NOT TESTED` (tĩnh: PASS) | Xem C6 |
 | F8 | Giới hạn kích thước tải lên | `NOT TESTED` (tĩnh: PASS) | Proxy `client_max_body_size 12m`; backend giới hạn tài liệu AI 5 MB |
 | F9 | Access log không có query/body/header nhạy cảm | `NOT TESTED` (tĩnh: PASS) | `log_format main_noquery` dùng `$uri`, không dùng `$request`; không ghi body hay header |
+
+### Cập nhật TASK 28 (Nginx thật trong Docker cục bộ, chứng chỉ tự ký cho tên miền thử `bus.t28.test`)
+
+| ID | TASK 28 | Bằng chứng |
+|---|---|---|
+| F1 | `PASS (Docker cục bộ)` | `nginx -t` trong container proxy: `syntax is ok`; template được render với `DOMAIN`, `HSTS_MAX_AGE` |
+| F2 | `PASS (Docker cục bộ)` | HTTP với Host đúng → `301 https://DOMAIN/...` (giữ đường dẫn và query, không dùng Host của client); tệp ACME trả 200 qua HTTP |
+| F3 | `PASS một phần (Docker cục bộ)` | TLS 1.2 và 1.3 bắt tay được, TLS 1.1 bị từ chối, với chứng chỉ **tự ký**. Chứng chỉ thật và gia hạn: `NOT TESTED` |
+| F4 | `PASS (Docker cục bộ)`, qua Nginx | CSP, `X-Frame-Options`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`, COOP và HSTS `max-age=300` có trên HTML và asset; Chrome headless 0 vi phạm CSP. HSTS trên tên miền thật: `NOT TESTED` |
+| F5 | `PASS (Docker cục bộ)`, qua Nginx | `/api/v1/docs`, `/api/v1/redoc`, `/api/v1/openapi.json`, `/docs` → 404 |
+| F6 | `PASS (Docker cục bộ)` | HTTP Host lạ: đóng kết nối không trả lời (444). HTTPS SNI lạ: từ chối bắt tay |
+| F7 | `PASS một phần (Docker cục bộ)` | `X-Forwarded-For` do client gửi bị bỏ, không xuất hiện trong log backend; backend ghi địa chỉ do Nginx đặt. Trên Docker Desktop địa chỉ đó là cổng NAT `172.19.0.1`, không phải IP thật của client. IP thật trên máy chủ Linux: `NOT TESTED` |
+| F8 | `PASS (Docker cục bộ)` | Body 13 MB → 413 tại proxy |
+| F9 | `PASS (Docker cục bộ)` | Access log của proxy và backend không chứa query string, token, cookie; vẫn có method, đường dẫn, mã trạng thái và (từ TASK 28) `us=`/`ua=`/`uct=`/`urt=` của upstream. TASK 28C: access log Nginx của container frontend không còn ghi query và Referer (format riêng `spa_noquery`). Error log: xem H.5 |
 
 ### Các bước (máy chủ và máy của người kiểm)
 
@@ -628,7 +671,7 @@ cd /srv/bus/backups && for s in *.dump.sha256; do sha256sum -c "$s"; done
 | Ngân sách và phê duyệt gọi Gemini thật | `PENDING` | AI tắt hoặc chưa được nghiệm thu với Gemini thật |
 | Chạy bộ E2E trên Linux/staging; xử lý lỗi chập chờn của E2E TASK 24 | `PENDING` | Bộ E2E đã vào repo (Phase 9) nhưng chỉ chạy được trên Windows; TASK 24 có 1/3 lần FAIL chưa rõ nguyên nhân |
 | Cho phép tạo dữ liệu thử trên production | `PENDING` | Smoke test G-S6, G-S7 chỉ làm trên staging |
-| Error log Nginx có thể chứa query string khi request lỗi ở proxy (502/504) | Giới hạn đã biết (Phase 9) | Giữ mức `warn` để không mất thông tin sự cố. Cần quy định thời gian giữ và quyền đọc log như dữ liệu cá nhân |
+| Error log Nginx chứa query string khi request lỗi | **Đã xử lý (TASK 28 → 28B → 28C), kiểm ở runtime cục bộ** | TASK 28 xác nhận lỗi (504 ghi query **hai lần**; 413 ghi dòng request) và sửa hai `location` có proxy. TASK 28B tái hiện thêm ở redirect HTTP và location 404 (bản trước của dòng này ghi sai rằng chỉ còn ACME). TASK 28C: mọi location của proxy (8) và Nginx frontend (5) có đúng một `error_log … crit`, mức log của server không đổi; frontend có access log riêng không ghi query/Referer; kiểm tĩnh trên cấu hình đã phân tích cú pháp. Runtime 16 tình huống: 0 lần lộ. **Còn lại:** lỗi mức `error`/`warn` theo từng request không còn được Nginx ghi, chẩn đoán dựa vào mã trạng thái, `us=`/`ua=`/`uct=`/`urt=` và log backend; mới kiểm trên Docker Desktop, chưa trên máy chủ Linux |
 
 **Bằng chứng cần lưu.** Nhật ký triển khai; thời gian từng bước rollback trên staging; kết quả smoke test sau rollback.
 
@@ -652,6 +695,8 @@ Kết quả lần này: `____` — Bằng chứng: `____`
 | F. Nginx và HTTPS | `NOT TESTED` (tĩnh: PASS; header/CSP PASS qua máy chủ thay thế) | | |
 | G. Smoke test và E2E | Tự động: PASS; smoke test sau triển khai `NOT TESTED` | | |
 | H. Rollback và vận hành | `NOT TESTED`; nhiều quyết định `PENDING` | | |
+
+Sau TASK 28 (Docker Desktop cục bộ): E `PASS (Docker cục bộ)` trừ E10 `NOT TESTED`, E11/E13 `PENDING`; F1, F2, F4–F6, F8, F9 `PASS (Docker cục bộ)`, F3 và F7 `PASS một phần`; B7, B8, nhóm H và smoke test trên máy chủ thật **không đổi**. TASK 28C mở rộng cách ly error log cho mọi location (xem H.5); không đổi trạng thái nhóm.
 
 ### GO chỉ khi tất cả điều kiện sau đúng
 
@@ -680,6 +725,10 @@ Kết quả lần này: `____` — Bằng chứng: `____`
 **NO-GO cho production.** Lý do: Docker, Compose, Nginx, HTTPS, sao lưu/khôi phục trong Docker và rollback chưa từng chạy; chưa có máy chủ staging, tên miền và chứng chỉ; thay đổi của TASK 27 chưa được commit; các quyết định vận hành ở H.5 còn chờ.
 
 Mã nguồn, database cục bộ và các bộ kiểm thử tự động đã đạt, nên hệ thống **đủ điều kiện bắt đầu nghiệm thu trên staging** theo tài liệu này.
+
+### Đánh giá sau TASK 28 (2026-12-24)
+
+**Vẫn NO-GO cho production.** Docker build và runtime đã chạy được trên máy phát triển (Docker Desktop, WSL 2) với database cô lập, Nginx thật và chứng chỉ tự ký. Lý do NO-GO còn lại: chưa có máy chủ Linux staging, tên miền, chứng chỉ thật và gia hạn; sao lưu/khôi phục trong Docker và rollback chưa chạy; IP thật qua proxy chưa kiểm; các quyết định ở H.5 còn chờ.
 
 ### Quyết định của lần nghiệm thu này
 

@@ -1,5 +1,6 @@
 # AI Smart Bus - production stack (TASK 27).
-# NOT TESTED: written without a Docker engine; build, start-up and runtime are unverified.
+# TASK 28: built and run locally on Docker Desktop (WSL 2) with an isolated database
+# (docs/deployment/TASK_28_DOCKER_RUNTIME_REPORT.md). NOT TESTED on a Linux server, with a real domain/certificate, or for rollback.
 #
 #   docker volume create ai_smart_bus_pgdata          # once, see below
 #   docker compose -f docker-compose.prod.yml --env-file .env build
