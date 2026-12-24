@@ -63,3 +63,18 @@ def test_a_demo_public_organization_is_not_served_on_production(world, monkeypat
     assert client.get("/api/v1/mobility/public/stops").status_code == 403
     _set_demo(world, False)  # a real public company is served on production
     assert client.get("/api/v1/mobility/public/stops").status_code == 200
+
+
+def test_on_production_real_bookings_go_through_and_demo_ones_never_reach_the_service(world, monkeypatch):
+    from tests.mobility.test_shared_ride import Net
+    real = Net(world, org="a")
+    real_customer, _ = world.customer(org="a")
+    demo = Net(world, org="b")
+    demo_customer, _ = world.customer(org="b")
+    _set_demo(world)
+    _deploy(monkeypatch, "production")
+    assert real.book(real_customer, 0, 2).status_code == 201  # the real business is not affected
+    refused = demo.book(demo_customer, 0, 2)
+    assert refused.status_code == 403 and refused.json() == {"detail": "Demo organizations are not available on this deployment"}
+    _deploy(monkeypatch, "staging")  # on staging the demo company works, but its data still cannot be booked
+    assert demo.book(demo_customer, 0, 2).json()["code"] == "DEMO_NOT_BOOKABLE"
