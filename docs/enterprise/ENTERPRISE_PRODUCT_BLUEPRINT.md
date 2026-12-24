@@ -10,6 +10,11 @@ AI Smart Bus là nền tảng Smart Mobility cho doanh nghiệp vận tải, v�
 
 Kèm theo: hồ sơ tài xế/xe được xác minh, showcase xe, blog, giấy tờ xe.
 
+Phạm vi bổ sung do SM-K (đã duyệt 2026-12-25, Decision Matrix §14):
+- **SM-K-Q1:** điểm dừng Shared Ride chỉ được duyệt khi có căn cứ phê duyệt (đơn vị/cơ quan, số văn bản hoặc căn cứ, ngày văn bản và ghi chú nếu có). Hệ thống tự ghi người duyệt và thời điểm duyệt.
+- **SM-K-Q3:** dữ liệu demo nằm trong tổ chức demo, không giao dịch được. Tổ chức demo được phép trên môi trường dev/test và staging (staging nhận diện bằng `DEPLOYMENT_ENVIRONMENT=staging`, kể cả khi `APP_ENV=production`). Trên môi trường production kinh doanh thật, tổ chức demo không được tạo và không hoạt động.
+- Giao diện hiển thị biểu ngữ DEMO cho tổ chức demo. Lỗi 409/422 của API trả thông báo tiếng Việt, kèm mã lỗi và thông tin gốc để debug.
+
 Thiết kế: `SMART_MOBILITY_ARCHITECTURE.md`. Thứ tự làm: `PRIORITY_SMART_MOBILITY_WORKSTREAM.md` (Phase A–J) trước, sau đó `ENTERPRISE_REMAINING_BACKLOG.md`. Bảng thứ tự bên dưới là kế hoạch ERP ban đầu, nay thuộc backlog.
 
 ## 1. Từ MVP hiện tại tới Enterprise
