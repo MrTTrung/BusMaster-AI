@@ -18,6 +18,10 @@ const ProfilePage = lazy(() => import('@/pages/public/ProfilePage').then(m => ({
 const DriverApplicationPage = lazy(() => import('@/pages/public/DriverApplicationPages').then(m => ({ default: m.DriverApplicationPage })));
 const MyDriverApplicationPage = lazy(() => import('@/pages/public/DriverApplicationPages').then(m => ({ default: m.MyDriverApplicationPage })));
 const DriverApplicationsPage = lazy(() => import('@/pages/admin/DriverApplicationsPage').then(m => ({ default: m.DriverApplicationsPage })));
+const RideSearchPage = lazy(() => import('@/pages/public/SharedRidePages').then(m => ({ default: m.RideSearchPage })));
+const MyRidesPage = lazy(() => import('@/pages/public/SharedRidePages').then(m => ({ default: m.MyRidesPage })));
+const SharedRidePage = lazy(() => import('@/pages/admin/shared-ride/SharedRidePage').then(m => ({ default: m.SharedRidePage })));
+const DriverRidesPage = lazy(() => import('@/pages/driver/DriverRidesPage').then(m => ({ default: m.DriverRidesPage })));
 const BookingAnalyticsPage = lazy(() => import('@/pages/admin/BookingAnalyticsPage').then(m => ({ default: m.BookingAnalyticsPage })));
 
 const DashboardPage = lazy(() => import('@/pages/admin/DashboardPage').then(m => ({ default: m.DashboardPage })));
@@ -63,6 +67,9 @@ export const router = createBrowserRouter([
       { index: true, element: page(<HomePage />) },
       { path: 'book', element: page(<BookingRequestPage />) },
       { path: 'lookup', element: page(<BookingLookupPage />) },
+      // Shared Ride (Smart Mobility Phase B): public search, customer tickets.
+      { path: 'rides', element: page(<RideSearchPage />) },
+      { path: 'my-rides', element: <ProtectedRoute allowedRoles={['CUSTOMER']}>{page(<MyRidesPage />)}</ProtectedRoute> },
       // Customer booking tracking (TASK 20): the backend scopes data to the caller.
       { path: 'my-bookings', element: <ProtectedRoute allowedRoles={['CUSTOMER']}>{page(<MyBookingsPage />)}</ProtectedRoute> },
       { path: 'my-bookings/:bookingId', element: <ProtectedRoute allowedRoles={['CUSTOMER']}>{page(<MyBookingsPage />)}</ProtectedRoute> },
@@ -92,6 +99,7 @@ export const router = createBrowserRouter([
       { path: 'schedule', element: page(<SchedulePage />) },
       { path: 'routes', element: page(<DeferredPage title="Tuyến đường và nhiên liệu" />) },
       { path: 'trips', element: page(<TripsPage />) },
+      { path: 'shared-ride', element: page(<SharedRidePage />) },
       { path: 'finance', element: page(<FinancePage />) },
       { path: 'operations', element: page(<OperationsPage />) },
       { path: 'customers', element: page(<CustomersPage />) },
@@ -122,6 +130,7 @@ export const router = createBrowserRouter([
     children: [
       { index: true, element: <Navigate to="/driver/trips" replace /> },
       { path: 'trips', element: page(<DriverTripsPage />) },
+      { path: 'rides', element: page(<DriverRidesPage />) },
       { path: 'copilot', element: page(<CopilotPage />) },
     ],
   },

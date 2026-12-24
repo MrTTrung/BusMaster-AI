@@ -25,7 +25,7 @@ Môi trường kiểm thử: PostgreSQL 18 tạm (tmpfs, không volume), test ch
 | SM-B6 | Huỷ booking (nhân viên; khách theo cấu hình, mặc định tắt) | SM-B5 | DONE (backend) | Trả ghế; lý do bắt buộc; không hoàn tiền tự động; cấu hình trống → khách không tự huỷ được | `test_cancellation` (mặc định tắt → 403; trong hạn → 409; lý do bắt buộc; trả ghế; audit). | |
 | SM-B7 | Lên xe/xuống xe/vắng mặt, vòng đời chuyến | SM-B5 | DONE (backend) | Chỉ tài xế được giao; chỉ khi `IN_PROGRESS`; kết thúc chuyến khi còn khách trên xe → 409 | `test_driver_runs_the_trip`. | |
 | SM-B8 | Tìm chuyến công khai (điểm đi/đến, ghế trống theo chặng) | SM-B5 | DONE (backend) | Chỉ chuyến `OPEN` của công ty công khai; không lộ dữ liệu cá nhân, biển số, id người dùng | `test_public_search_is_an_allowlist`, `test_unauthenticated_access_is_limited_to_public`; chuyến `IN_PROGRESS` chỉ bán được khi điểm đón chưa qua. | |
-| SM-B9 | Giao diện Shared Ride: ADMIN/STAFF (điểm dừng, tuyến, giá, chuyến), khách (tìm và đặt chỗ), tài xế (danh sách khách, lên/xuống) | SM-B1..B8 | TODO | API thật, không mock; loading/empty/error; responsive | | |
+| SM-B9 | Giao diện Shared Ride: ADMIN/STAFF (điểm dừng, tuyến, giá, chuyến), khách (tìm và đặt chỗ), tài xế (danh sách khách, lên/xuống) | SM-B1..B8 | DONE (chờ kiểm trình duyệt ở SM-I) | API thật, không mock; loading/empty/error; responsive | `/admin/shared-ride` (tab Chuyến, Tuyến & giá, Điểm dừng; cấu hình tự huỷ cho ADMIN), `/rides` (tìm công khai, đặt ghế), `/my-rides`, `/driver/rides`; vitest `mobility.test.ts` + `SharedRidePages.test.tsx` 11 test (tổng 24); tsc và `vite build` đạt. Chưa chạy E2E trên trình duyệt | |
 
 ## Phase C — Live Trip
 
@@ -71,3 +71,4 @@ Môi trường kiểm thử: PostgreSQL 18 tạm (tmpfs, không volume), test ch
 | 2026-12-24 | Phase A: thiết kế, tách workstream và backlog | Tài liệu trong commit Phase A |
 | 2026-12-24 | SM-A2: STAFF gán chi nhánh, helper phạm vi chi nhánh | 7 test, suite 715 passed (runtime role) |
 | 2026-12-24 | Phase B backend: điểm dừng, tuyến, giá chặng, chuyến, đặt chỗ theo chặng, huỷ, tài xế, tìm công khai | 18 test, suite 733 passed (runtime role); migration từ đầu; 4 đột biến bị bắt |
+| 2026-12-24 | SM-B9 giao diện Shared Ride | vitest 24 passed, tsc, build |

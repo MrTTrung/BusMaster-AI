@@ -18,7 +18,7 @@ import {
   Sparkles,
   KeyRound,
   BarChart3,
-  IdCard, Activity, MessagesSquare, Building2 } from 'lucide-react';
+  IdCard, Activity, MessagesSquare, Building2, Waypoints } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { SimpleTooltip } from '@/components/ui/tooltip';
 import { AdminTriggerFace, adminTriggerClass } from './account-trigger';
@@ -104,6 +104,7 @@ export const AdminLayout: React.FC = () => {
         { title: 'Copilot vận hành', href: '/admin/ai-operations', icon: Activity },
         { title: 'Lịch điều hành', href: '/admin/schedule', icon: CalendarDays },
         { title: 'Chuyến đi', href: '/admin/trips', icon: Route },
+        { title: 'Đi chung theo tuyến', href: '/admin/shared-ride', icon: Waypoints },
       ],
     },
     {

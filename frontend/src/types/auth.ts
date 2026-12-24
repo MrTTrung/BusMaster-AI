@@ -4,6 +4,8 @@ export interface AuthUser {
   email: string;
   phone?: string | null;
   role: string;
+  /** STAFF branch (SM-A2): null = not assigned; undefined = not sent (older session). */
+  branchId?: string | null;
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
@@ -22,6 +24,7 @@ export interface AuthUserWire {
   email: string;
   phone?: string | null;
   role: string;
+  branch_id?: string | null;
   is_active: boolean;
   created_at: string;
   updated_at: string;
@@ -40,6 +43,7 @@ export const mapAuthUser = (wire: AuthUserWire): AuthUser => ({
   email: wire.email,
   phone: wire.phone,
   role: wire.role,
+  branchId: wire.branch_id,
   isActive: wire.is_active,
   createdAt: wire.created_at,
   updatedAt: wire.updated_at,

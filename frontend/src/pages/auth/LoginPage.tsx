@@ -36,7 +36,8 @@ const safeDestination = (role: string, redirect: string | null): string => {
   if (normalized === 'DRIVER' && redirect.startsWith('/driver')) return redirect;
   // Customers return to the booking page or their own bookings (TASK 20).
   if (normalized === 'CUSTOMER' && (redirect === '/book' || redirect === '/my-bookings' || redirect.startsWith('/my-bookings/')
-    || redirect === '/profile' || redirect === '/driver-application' || redirect === '/my-driver-application')) {
+    || redirect === '/profile' || redirect === '/driver-application' || redirect === '/my-driver-application'
+    || redirect === '/rides' || redirect === '/my-rides')) {
     return redirect;
   }
   return home;

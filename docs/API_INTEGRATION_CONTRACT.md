@@ -1173,7 +1173,7 @@ Prefix `/api/v1/mobility`. Branch scope as in §16.1 on every operations endpoin
   - `INACTIVE` → `409` while a scheduled, open or running trip uses the stop.
 
 **Routes** — ADMIN, STAFF.
-- `GET /routes?is_active&search`, `POST /routes` `{code, name, description?, stops:[{stop_id, minutes_from_start, allow_pickup?, allow_dropoff?}]}`.
+- `GET /routes?is_active&search`, `POST /routes` `{code, name, branch_id?, stops:[{stop_id, minutes_from_start, allow_pickup?, allow_dropoff?}]}`.
 - `GET /routes/{id}`, `PATCH /routes/{id}`, `PUT /routes/{id}/stops` `{stops}`.
 - Stop list rules:
   - ≥ 2 stops, no repeats (`422`);
