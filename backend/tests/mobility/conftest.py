@@ -136,6 +136,13 @@ class World:
             o.execute(text("DELETE FROM audit_logs WHERE organization_id = :ob OR actor_user_id = ANY(:u) "
                            "OR target_id = ANY(:s)"),
                       {"ob": self.org_b, "u": user_ids, "s": [str(u) for u in user_ids] + [str(b) for b in branch_ids]})
+            if o.execute(text("SELECT to_regclass('public.vehicle_profiles')")).scalar() is not None:
+                o.execute(text("DELETE FROM vehicle_profiles WHERE organization_id = :ob OR vehicle_id IN "
+                               "(SELECT id FROM vehicles WHERE license_plate LIKE 'PYM%')"), {"ob": self.org_b})
+                o.execute(text("DELETE FROM driver_profiles WHERE organization_id = :ob OR driver_id IN "
+                               "(SELECT id FROM drivers WHERE user_id = ANY(:u) OR license_number LIKE 'PYM%' "
+                               "OR user_id IN (SELECT id FROM users WHERE email LIKE :d))"),
+                          {"ob": self.org_b, "u": user_ids, "d": f"%@{DOMAIN}"})
             # Charter rows made by conflict tests (vehicles PYM..., customers of the world).
             o.execute(text("DELETE FROM schedules WHERE vehicle_id IN (SELECT id FROM vehicles WHERE license_plate "
                            "LIKE 'PYM%') OR organization_id = :ob"), {"ob": self.org_b})

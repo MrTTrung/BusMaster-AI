@@ -22,6 +22,8 @@ const RideSearchPage = lazy(() => import('@/pages/public/SharedRidePages').then(
 const MyRidesPage = lazy(() => import('@/pages/public/SharedRidePages').then(m => ({ default: m.MyRidesPage })));
 const SharedRidePage = lazy(() => import('@/pages/admin/shared-ride/SharedRidePage').then(m => ({ default: m.SharedRidePage })));
 const VehicleDocumentsPage = lazy(() => import('@/pages/admin/VehicleDocumentsPage').then(m => ({ default: m.VehicleDocumentsPage })));
+const ProfilesPage = lazy(() => import('@/pages/admin/ProfilesPage').then(m => ({ default: m.ProfilesPage })));
+const DriverProfilePage = lazy(() => import('@/pages/driver/DriverProfilePage').then(m => ({ default: m.DriverProfilePage })));
 const DriverRidesPage = lazy(() => import('@/pages/driver/DriverRidesPage').then(m => ({ default: m.DriverRidesPage })));
 const BookingAnalyticsPage = lazy(() => import('@/pages/admin/BookingAnalyticsPage').then(m => ({ default: m.BookingAnalyticsPage })));
 
@@ -95,6 +97,7 @@ export const router = createBrowserRouter([
       { path: 'dashboard', element: page(<DashboardPage />) },
       { path: 'vehicles', element: page(<VehiclesPage />) },
       { path: 'vehicle-documents', element: page(<VehicleDocumentsPage />) },
+      { path: 'profiles', element: page(<ProfilesPage />) },
       { path: 'drivers', element: page(<DriversPage />) },
       { path: 'bookings', element: page(<BookingsPage />) },
       { path: 'booking-analytics', element: page(<BookingAnalyticsPage />) },
@@ -133,6 +136,7 @@ export const router = createBrowserRouter([
       { index: true, element: <Navigate to="/driver/trips" replace /> },
       { path: 'trips', element: page(<DriverTripsPage />) },
       { path: 'rides', element: page(<DriverRidesPage />) },
+      { path: 'my-profile', element: page(<DriverProfilePage />) },
       { path: 'copilot', element: page(<CopilotPage />) },
     ],
   },

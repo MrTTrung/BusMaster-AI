@@ -42,7 +42,7 @@ Ghi chú kỹ thuật (không phải quy tắc nghiệp vụ): `LOCATION_STALE_S
 | TASK | Nội dung | Trạng thái | Ghi chú |
 |---|---|---|---|
 | SM-D1 | Giấy tờ xe + cảnh báo 30/15/7/1/quá hạn (trong hệ thống) | DONE | Migration `d1e3f5a7b9c1` (RLS FORCE, unique (xe, loại) trừ OTHER); `test_vehicle_documents.py` 13 test (gồm từng mốc 30/15/7/1/quá hạn); suite 752 passed bằng role runtime; 4 đột biến bị bắt; trang `/admin/vehicle-documents` (vitest 4 test); contract §16.4. Chưa upload tệp (Q-04) |
-| SM-D2 | Hồ sơ tài xế/xe mở rộng, gửi duyệt, duyệt lại khi đổi | TODO | |
+| SM-D2 | Hồ sơ tài xế/xe mở rộng, gửi duyệt, duyệt lại khi đổi | DONE | Migration `e3f5a7b9c1d3` (2 bảng, RLS FORCE, bản đã duyệt `published` tách riêng); `test_profiles.py` 4 test; suite 756 passed bằng role runtime; 4 đột biến bị bắt; `/admin/profiles`, `/driver/my-profile` (vitest 4 test); contract §16.5 |
 | SM-D3 | Thư viện ảnh xe | BLOCKED (một phần) | Lưu trữ tệp chưa duyệt (Q-04). Làm được: mô hình dữ liệu và luồng duyệt; upload chờ duyệt storage |
 | SM-E1 | Showcase xe công khai, lọc, chi tiết | TODO | Sau D2; DTO allowlist; biển số không công khai (D-13) |
 | SM-E2 | Đánh giá xe và tài xế | TODO | Chỉ booking `COMPLETED` |
@@ -77,3 +77,4 @@ Ghi chú kỹ thuật (không phải quy tắc nghiệp vụ): `LOCATION_STALE_S
 | 2026-12-24 | SM-B9 giao diện Shared Ride | vitest 24 passed, tsc, build |
 | 2026-12-24 | Phase C Live Trip (backend + giao diện) | 6 test backend, suite 739 passed (runtime role); migration chu kỳ; 6 đột biến bị bắt; vitest 29 passed |
 | 2026-12-24 | SM-D1 giấy tờ xe và cảnh báo hết hạn | 13 test backend, suite 752 passed; 4 đột biến bị bắt; vitest 33 passed |
+| 2026-12-24 | SM-D2 hồ sơ xe và tài xế có duyệt | 4 test backend, suite 756 passed; 4 đột biến bị bắt; vitest 37 passed |

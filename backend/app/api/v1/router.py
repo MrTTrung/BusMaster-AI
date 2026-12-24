@@ -16,6 +16,7 @@ from app.api.v1.endpoints import (
     organizations,
     payments,
     price_rules,
+    profiles,
     refunds,
     schedules,
     trips,
@@ -32,6 +33,7 @@ api_router.include_router(organizations.router, tags=["organizations"])
 api_router.include_router(audit_logs.router, prefix="/audit-logs", tags=["audit"])
 api_router.include_router(vehicles.router, prefix="/vehicles", tags=["vehicles"])
 api_router.include_router(vehicle_documents.router, prefix="/vehicle-documents", tags=["vehicle-documents"])
+api_router.include_router(profiles.router, prefix="/profiles", tags=["profiles"])
 api_router.include_router(drivers.router, prefix="/drivers", tags=["drivers"])
 api_router.include_router(
     driver_applications.router, prefix="/driver-applications", tags=["driver-applications"]

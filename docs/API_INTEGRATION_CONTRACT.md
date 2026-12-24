@@ -1300,3 +1300,35 @@ Prefix `/api/v1/vehicle-documents`. ADMIN and STAFF only; DRIVER, CUSTOMER and v
 - `alert`: `OVERDUE` (< 0), `D1` (≤ 1), `D7` (≤ 7), `D15` (≤ 15), `D30` (≤ 30), or null.
   - The alert is shown whatever the verification state.
   - Alerts are in the application only: no SMS or e-mail.
+
+### 16.5 Driver and vehicle public profiles (SM-D2, decision SM-04)
+
+Prefix `/api/v1/profiles`. Each profile has a working copy (`content`) and the last approved snapshot (`published`). The public will only ever read `published` (Phase E).
+
+**Workflow:** `DRAFT` → `PENDING_REVIEW` → `APPROVED` / `REJECTED`.
+- Saving changed content:
+  - `DRAFT`/`REJECTED` → `DRAFT`;
+  - `PENDING_REVIEW` stays under review;
+  - an `APPROVED` profile goes back to `PENDING_REVIEW`. Every public field counts as important, and the approved snapshot stays public meanwhile.
+- Saving unchanged content changes nothing.
+- Submit needs a `headline` (vehicle) or `display_name` (driver): `422` otherwise.
+- Approve copies the content into `published`.
+- Reject `{reason ≥ 5}` keeps the earlier `published`.
+- Every step is audited (`vehicle_profile.*`, `driver_profile.*`).
+
+**Endpoints.**
+- ADMIN/STAFF:
+  - `GET /vehicles|drivers?status`;
+  - `GET /vehicles|drivers/{subject_id}` (`404` "Profile not created yet");
+  - `PUT /vehicles/{vehicle_id}` `{headline?, description?, amenities[]}`;
+  - `PUT /drivers/{driver_id}` `{display_name?, bio?, years_experience 0–60?, languages[]}`;
+  - `POST /vehicles|drivers/{id}/submit`.
+- ADMIN only: `POST /vehicles|drivers/{id}/approve`, `POST /vehicles|drivers/{id}/reject`.
+- DRIVER, own profile only: `GET|PUT /me/driver`, `POST /me/driver/submit`.
+
+**Validation.**
+- Public text must not contain an e-mail address or a phone-like run of 9 or more digits (`422`).
+- Lists: amenities ≤ 20 × 60 characters, languages ≤ 10 × 40. Duplicates are dropped and empty items removed.
+- Unknown fields → `422`. This also refuses a plate or a photo URL: file storage is not approved (Q-04, SM-D3).
+
+**Response:** `{id, kind, subject_id, subject_label, content, status, published, published_at, submitted_at, reviewed_at, review_note, has_unpublished_changes, updated_at}`. `subject_label` (plate or account name) is for staff and the owner only.

@@ -19,6 +19,7 @@ from app.models.mobility import (
 )
 
 from app.models.vehicle_document import VehicleDocument
+from app.models.profile import DriverProfile, VehicleProfile
 
 __all__ = [
     "Organization",
@@ -45,6 +46,8 @@ __all__ = [
     "RideTrip",
     "RideTripLocation",
     "VehicleDocument",
+    "VehicleProfile",
+    "DriverProfile",
     "RideTripStop",
     "RideBooking",
     "RideSeatSegment",
