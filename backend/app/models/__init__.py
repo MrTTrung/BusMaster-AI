@@ -1,3 +1,4 @@
+from app.models.organization import Organization, Branch
 from app.models.user import User
 from app.models.vehicle import Vehicle
 from app.models.driver import Driver
@@ -15,6 +16,8 @@ from app.models.audit_log import AuditLog
 from app.models.driver_application import DriverApplication
 
 __all__ = [
+    "Organization",
+    "Branch",
     "User",
     "Vehicle",
     "Driver",

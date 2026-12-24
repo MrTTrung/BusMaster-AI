@@ -13,11 +13,12 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
+from app.db.tenant import TenantScoped
 
 APPLICATION_STATUSES = ("PENDING", "APPROVED", "REJECTED", "CANCELLED")
 
 
-class DriverApplication(Base):
+class DriverApplication(TenantScoped, Base):
     __tablename__ = "driver_applications"
     __table_args__ = (
         CheckConstraint(

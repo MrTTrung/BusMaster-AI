@@ -5,9 +5,10 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
+from app.db.tenant import TenantScoped
 
 
-class Customer(Base):
+class Customer(TenantScoped, Base):
     __tablename__ = "customers"
 
     id: Mapped[uuid.UUID] = mapped_column(

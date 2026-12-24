@@ -27,6 +27,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.core.security import BCRYPT_MAX_PASSWORD_BYTES, hash_password
+from app.core.tenancy import system_scope
 from app.models.user import User
 
 MIN_PASSWORD_LENGTH = 8
@@ -54,6 +55,13 @@ def reset_password(db: Session, *, email: str, password: str) -> User:
         raise PasswordResetError("Email không hợp lệ") from exc
     _validate_password(password)
 
+    # E-mail is unique across organizations; the account is looked up and
+    # updated without an organization filter (enterprise Q-01).
+    with system_scope(db):
+        return _reset(db, normalized_email, password)
+
+
+def _reset(db: Session, normalized_email: str, password: str) -> User:
     try:
         matches = (
             db.query(User)

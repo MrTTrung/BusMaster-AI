@@ -14,9 +14,10 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
+from app.db.tenant import TenantScoped
 
 
-class Refund(Base):
+class Refund(TenantScoped, Base):
     """Refund request belonging to a payment.
 
     The BA data model does not document a refund table, but the refund

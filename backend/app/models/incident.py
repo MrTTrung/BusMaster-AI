@@ -6,9 +6,10 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
+from app.db.tenant import TenantScoped
 
 
-class Incident(Base):
+class Incident(TenantScoped, Base):
     """Operational incident record.
 
     docs/DATABASE.md marks driver incident storage as OPEN Q19 ("trip-linked

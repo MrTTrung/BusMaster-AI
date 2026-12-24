@@ -7,9 +7,10 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
+from app.db.tenant import TenantScoped
 
 
-class TripStop(Base):
+class TripStop(TenantScoped, Base):
     """Recommended table per docs/DATABASE.md §4.2.
 
     Only the documented recommended columns are implemented. Stops are read

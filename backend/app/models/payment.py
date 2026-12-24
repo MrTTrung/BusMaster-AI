@@ -14,9 +14,10 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
+from app.db.tenant import TenantScoped
 
 
-class Payment(Base):
+class Payment(TenantScoped, Base):
     """Payment record per docs/DATABASE.md §3.6.
 
     The BA defines the documented columns but leaves `payments.status` values

@@ -126,6 +126,19 @@ def pytest_sessionstart(session):
     from app.services.audit import configure_audit
 
     configure_audit(engine, "test")
+
+    # Enterprise Q-01: data factories open SessionLocal() directly. Give those
+    # sessions the default organization; request sessions (get_db) clear it and
+    # take the organization from the signed-in account instead.
+    from app.core.tenancy import ORG_KEY, organization_id_for_code
+    from app.db.session import SessionLocal
+
+    with SessionLocal() as probe:
+        default_org = organization_id_for_code(probe, "default")
+    if default_org is None:
+        _abort("the test database has no 'default' organization; run alembic upgrade head")
+    SessionLocal.configure(info={ORG_KEY: default_org})
+    session.config._default_organization_id = default_org
     with engine.connect() as connection:
         session.config._audit_started_at = connection.execute(
             text("select clock_timestamp()")

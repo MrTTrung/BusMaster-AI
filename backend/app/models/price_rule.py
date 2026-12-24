@@ -7,9 +7,10 @@ from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
+from app.db.tenant import TenantScoped
 
 
-class PriceRule(Base):
+class PriceRule(TenantScoped, Base):
     """Price rule storage per docs/DATABASE.md §4.4.
 
     Only the documented Recommended columns are implemented. The price

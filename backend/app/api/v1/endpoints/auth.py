@@ -4,7 +4,9 @@ from sqlalchemy.orm import Session
 from app.schemas.account import ChangePasswordRequest, RegisterRequest
 from app.services.account import account_service, register_limiter
 
-from app.api.deps.auth import get_current_user
+from app.api.deps.auth import bind_organization, get_current_user
+from app.api.deps.tenant import get_public_db, public_organization_id
+from app.core.tenancy import set_organization, system_scope
 from app.api.deps.db import get_db
 from app.core.rate_limit import login_limiter
 from app.repositories.user import user_repo
@@ -31,12 +33,17 @@ def login(login_in: LoginRequest, request: Request, db: Session = Depends(get_db
             headers={"Retry-After": str(retry_after)},
         )
     try:
-        result = auth_service.login(db, login_in)
+        # E-mail is unique across organizations; the account decides the
+        # organization (enterprise Q-01).
+        with system_scope(db):
+            result = auth_service.login(db, login_in)
+            account = user_repo.get_by_email(db, login_in.email)
     except HTTPException as exc:
         if exc.status_code == status.HTTP_401_UNAUTHORIZED:
             login_limiter.record_failure(ip, login_in.email)
             _audit_login(db, "auth.login_failed", login_in.email)
         raise
+    bind_organization(db, account)
     login_limiter.reset(ip, login_in.email)
     audit.stage(
         db, result.user, "auth.login_success",
@@ -49,7 +56,12 @@ def login(login_in: LoginRequest, request: Request, db: Session = Depends(get_db
 def _audit_login(db: Session, action: str, email: str) -> None:
     """Failed/throttled login: the target is the account when it exists. The
     typed e-mail is not stored (no unnecessary personal data, D-16)."""
-    account = user_repo.get_by_email(db, email)
+    with system_scope(db):
+        account = user_repo.get_by_email(db, email)
+    organization_id = account.organization_id if account else public_organization_id(db)
+    if organization_id is None:  # no organization to file the event under
+        return
+    set_organization(db, organization_id)
     audit.stage(
         db, None, action,
         target_type="users", target_id=account.id if account else None,
@@ -65,7 +77,7 @@ def read_current_user(current_user: User = Depends(get_current_user)):
 
 
 @router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
-def register(register_in: RegisterRequest, request: Request, db: Session = Depends(get_db)):
+def register(register_in: RegisterRequest, request: Request, db: Session = Depends(get_public_db)):
     """Public sign-up (TASK 21). The account is always a CUSTOMER; a request
     that carries ``role`` or any other unknown field is refused (422)."""
     ip = request.client.host if request.client else "unknown"

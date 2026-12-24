@@ -13,9 +13,10 @@ from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
+from app.db.tenant import TenantScoped
 
 
-class AuditLog(Base):
+class AuditLog(TenantScoped, Base):
     __tablename__ = "audit_logs"
     # Mirrors the four indexes created by migration b9e3f1a7c5d2 (D-16) so that
     # `alembic check` sees no drift. Plain btree: not unique, not partial.

@@ -35,6 +35,9 @@ INSECURE_SECRET_KEY_VALUES = frozenset(
 class Settings(BaseSettings):
     APP_NAME: str = "AI Smart Bus"
     APP_ENV: str = "development"
+    # Enterprise Q-01: organization that public endpoints (sign-up) write to.
+    # Signed-in requests always use the account's own organization.
+    PUBLIC_ORGANIZATION_CODE: str = "default"
     API_V1_STR: str = "/api/v1"
     # Secrets (TASK 27): repr=False keeps them out of repr(settings) and logs.
     SECRET_KEY: str = Field(..., repr=False)

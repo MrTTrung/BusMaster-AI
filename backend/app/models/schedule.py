@@ -6,9 +6,10 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
+from app.db.tenant import TenantScoped
 
 
-class Schedule(Base):
+class Schedule(TenantScoped, Base):
     """Occupancy calendar row per docs/DATABASE.md §4.3.
 
     Only the documented Recommended columns are implemented. Overlap /

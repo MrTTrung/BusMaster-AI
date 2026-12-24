@@ -8,6 +8,8 @@ from sqlalchemy.orm import Session
 
 from app.api.deps.db import get_db
 from app.core.security import decode_access_token
+from app.core.tenancy import set_organization, system_scope
+from app.models.organization import Organization
 from app.models.user import User
 from app.repositories.user import user_repo
 
@@ -35,7 +37,9 @@ def get_current_user(
     except (InvalidTokenError, TypeError, ValueError):
         raise _UNAUTHORIZED
 
-    user = user_repo.get(db, user_id)
+    # The organization is not known until the account is read (enterprise Q-01).
+    with system_scope(db):
+        user = user_repo.get(db, user_id)
     if not user:
         raise _UNAUTHORIZED
     if not user.is_active:
@@ -43,7 +47,19 @@ def get_current_user(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Account is inactive",
         )
+    bind_organization(db, user)
     return user
+
+
+def bind_organization(db: Session, user: User) -> None:
+    """Scope the session to the account's organization; refuse a disabled one."""
+    organization = db.get(Organization, user.organization_id)
+    if organization is None or not organization.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Organization is inactive",
+        )
+    set_organization(db, user.organization_id)
 
 
 def require_roles(*roles: str) -> Callable[..., User]:

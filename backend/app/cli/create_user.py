@@ -10,6 +10,9 @@ Usage (cwd = backend, virtualenv active):
 
     python -m app.cli.create_user --email admin@example.com --full-name "Quản trị" --role ADMIN
 
+The account belongs to one organization (enterprise Q-01): --organization takes
+its code (default: "default"; create others with app.cli.create_organization).
+
 The password is read with a hidden prompt (asked twice), or from standard input
 with --password-stdin for automation. It is never accepted as an argument, so
 it does not end up in shell history or process listings, and it is never
@@ -28,6 +31,7 @@ from pydantic import BaseModel, EmailStr, ValidationError
 from sqlalchemy.orm import Session
 
 from app.core.security import hash_password
+from app.core.tenancy import organization_id_for_code, set_organization, system_scope
 from app.models.user import User
 from app.repositories.user import user_repo
 
@@ -51,6 +55,7 @@ def create_user(
     role: str,
     password: str,
     phone: Optional[str] = None,
+    organization_code: str = "default",
 ) -> User:
     try:
         normalized_email = str(_EmailCheck(email=email.strip()).email).lower()
@@ -67,8 +72,13 @@ def create_user(
     clean_phone = (phone or "").strip() or None
     if clean_phone and len(clean_phone) > 50:
         raise UserCreationError("Số điện thoại tối đa 50 ký tự")
-    if user_repo.get_by_email(db, normalized_email):
-        raise UserCreationError("Email đã được dùng cho một tài khoản khác")
+    organization_id = organization_id_for_code(db, (organization_code or "").strip())
+    if organization_id is None:
+        raise UserCreationError("Không có tổ chức đang hoạt động với mã này")
+    with system_scope(db):  # e-mail is unique across organizations
+        if user_repo.get_by_email(db, normalized_email):
+            raise UserCreationError("Email đã được dùng cho một tài khoản khác")
+    set_organization(db, organization_id)
 
     user = User(
         id=uuid.uuid4(),
@@ -104,6 +114,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--full-name", required=True)
     parser.add_argument("--role", required=True, choices=[r.lower() for r in ROLES] + list(ROLES))
     parser.add_argument("--phone")
+    parser.add_argument("--organization", default="default", help="mã tổ chức (mặc định: default)")
     parser.add_argument("--password-stdin", action="store_true", help="đọc mật khẩu từ một dòng stdin")
     args = parser.parse_args(argv)
 
@@ -119,6 +130,7 @@ def main(argv: Optional[list[str]] = None) -> int:
                 role=args.role,
                 password=password,
                 phone=args.phone,
+                organization_code=args.organization,
             )
     except UserCreationError as exc:
         print(f"Không tạo được tài khoản: {exc}", file=sys.stderr)
