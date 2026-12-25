@@ -10,6 +10,7 @@ import { getErrorMessage } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
 import { formatTime } from '@/services/mobility';
 import { bookingLink, socialService, type GpsStatus, type TripPost } from '@/services/social';
+import { DemoTag, OperatorLogo, VehiclePicture } from './demo-parts';
 import { RouteDiagram } from './route-progress';
 
 const GPS: Record<GpsStatus, { label: string; tone: 'success' | 'warning' | 'secondary'; icon: React.ComponentType<{ className?: string }> }> = {
@@ -42,9 +43,11 @@ export const PostActions: React.FC<{ post: TripPost; onChange: (post: TripPost) 
   const { toast } = useToast();
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
+  const locked = isAuthenticated && !post.interactive; // demo network: a trip of another company
   const viewer = post.viewer ?? { liked: false, saved: false, myBookingId: null };
 
   const flip = async (what: 'like' | 'save') => {
+    if (locked) { toast('info', `Tài khoản demo của bạn thuộc nhà xe khác. Đăng nhập bằng tài khoản của ${post.operator.name} để tương tác.`); return; }
     if (!isAuthenticated) { navigate(`/login?redirect=${encodeURIComponent(`/trips/${post.id}`)}`); return; }
     setBusy(true);
     try {
@@ -98,20 +101,22 @@ export const PostHeader: React.FC<{ post: TripPost; title: React.ReactNode }> = 
         <span className="flex items-center gap-2 text-xs font-bold tracking-wide">
           <span className="h-2 w-2 rounded-full bg-white motion-safe:animate-pulse" aria-hidden="true" /> ĐANG HOẠT ĐỘNG
         </span>
+        {post.operator.isDemo && <span className="rounded-full bg-amber-400 px-2 py-0.5 text-[11px] font-bold text-amber-950">HÀNH TRÌNH MÔ PHỎNG</span>}
         {post.actualStart && <span className="text-xs tabular-nums">Khởi hành {formatTime(post.actualStart)}</span>}
       </div>
     )}
     <div className="space-y-3 px-4 pt-4">
       <div className="flex items-start gap-3">
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-navy text-white"><Bus className="h-5 w-5" aria-hidden="true" /></span>
+        <OperatorLogo operator={post.operator} className="h-10 w-10"><Bus className="h-5 w-5" aria-hidden="true" /></OperatorLogo>
         <div className="min-w-0 flex-1">
-          <Link to="/operator" className="block truncate text-sm font-semibold hover:underline">{post.operator.name}</Link>
+          <Link to={post.operator.slug ? `/operators/${post.operator.slug}` : '/operator'} className="block truncate text-sm font-semibold hover:underline">{post.operator.name}</Link>
           <p className="text-xs tabular-nums text-muted-foreground">{post.actualStart ? 'Lịch khởi hành' : 'Khởi hành'} {formatTime(post.departureTime)}</p>
         </div>
         <TripStatusBadge status={post.status} />
       </div>
       {title}
       <div className="flex flex-wrap items-center gap-2">
+        {post.operator.isDemo && <DemoTag />}
         <GpsBadge post={post} />
         {post.delayMinutes ? (
           <Badge variant="outline">{post.delayMinutes > 0 ? `Trễ khoảng ${post.delayMinutes} phút` : `Sớm khoảng ${-post.delayMinutes} phút`}</Badge>
@@ -137,8 +142,11 @@ export const PostHeader: React.FC<{ post: TripPost; title: React.ReactNode }> = 
 );
 
 export const BookButton: React.FC<{ post: TripPost }> = ({ post }) => {
+  const { toast } = useToast();
   if (post.viewer?.myBookingId) return <Button asChild size="sm"><Link to="/my-rides">Xem vé của tôi</Link></Button>;
   if (!post.bookingHint) return null;
+  // The API answers 409 to any booking in a demo company; say so before the visitor fills a form.
+  if (post.operator.isDemo) return <Button size="sm" onClick={() => toast('info', 'Đây là dữ liệu demo: không thể đặt vé hay giao dịch.')}>Đặt chỗ</Button>;
   return <Button asChild size="sm"><Link to={bookingLink(post.bookingHint)}>Đặt chỗ</Link></Button>;
 };
 
@@ -148,7 +156,10 @@ export const TripPostCard: React.FC<{ post: TripPost; onChange: (post: TripPost)
       <h3 id={`post-${post.id}`} className="text-lg font-semibold leading-snug tracking-tight">
         <Link to={`/trips/${post.id}`} className="hover:underline">{post.route.name}</Link>
       </h3>} />
-    <div className="px-4 py-4"><RouteDiagram post={post} /></div>
+    <div className={cn('grid gap-4 px-4 py-4', post.operator.isDemo && 'sm:grid-cols-2')}>
+      <RouteDiagram post={post} />
+      {post.operator.isDemo && <VehiclePicture type={post.vehicle.vehicleType} seats={post.vehicle.seatCapacity} className="order-first aspect-[16/7] self-start rounded-xl sm:order-none" />}
+    </div>
     <div className="flex flex-wrap gap-2 px-4 pb-4">
       <BookButton post={post} />
       <Button asChild size="sm" variant="outline"><Link to={`/trips/${post.id}`}>Xem chi tiết</Link></Button>

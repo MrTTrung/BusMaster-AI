@@ -6,6 +6,9 @@ import { CoachIllustration } from '@/components/brand/coach-illustration';
 import { OperatorCard } from '@/components/social/operator-card';
 import { TripFeed } from '@/components/social/trip-feed';
 import { useAuth } from '@/context/AuthContext';
+import { OperatorLogo } from '@/components/social/demo-parts';
+import { siteService } from '@/services/site';
+import { socialService, type OperatorProfile } from '@/services/social';
 import { blogService, type PublicPost } from '@/services/blog';
 
 /*
@@ -72,6 +75,29 @@ const JournalLatest: React.FC = () => {
   );
 };
 
+/** Demo site only: its companies and fictional members. */
+const DemoDirectory: React.FC = () => {
+  const [operators, setOperators] = useState<OperatorProfile[]>([]);
+  useEffect(() => {
+    void siteService.isDemo().then((demo) => { if (demo) socialService.operators(false).then(setOperators).catch(() => setOperators([])); });
+  }, []);
+  if (operators.length < 2) return null;
+  return (
+    <section aria-labelledby="demo-operators" className="space-y-3 rounded-2xl border bg-card p-5">
+      <h2 id="demo-operators" className="text-base font-semibold">Khám phá nhà xe</h2>
+      <ul className="space-y-1">
+        {operators.map((o) => (
+          <li key={o.slug}><Link to={`/operators/${o.slug}`} className="-mx-2 flex items-center gap-3 rounded-lg p-2 hover:bg-muted">
+            <OperatorLogo operator={o} className="h-9 w-9">{null}</OperatorLogo>
+            <span className="min-w-0"><span className="block truncate text-sm font-medium">{o.name}</span><span className="text-xs text-muted-foreground">{o.followerCount} người theo dõi · {o.trips.running + o.trips.upcoming} chuyến sắp và đang chạy</span></span>
+          </Link></li>
+        ))}
+      </ul>
+      <p className="flex gap-4 text-sm"><Link to="/operators" className="text-primary hover:underline">Tất cả nhà xe</Link><Link to="/members" className="text-primary hover:underline">Thành viên</Link></p>
+    </section>
+  );
+};
+
 export const HomePage: React.FC = () => {
   const { user, isAuthenticated } = useAuth();
   const role = user?.role?.toUpperCase();
@@ -88,6 +114,7 @@ export const HomePage: React.FC = () => {
         </section>
         <aside aria-label="Nhà xe và bài viết" className="space-y-6">
           <OperatorCard><Button asChild size="sm" variant="outline"><Link to="/operator">Trang nhà xe</Link></Button></OperatorCard>
+          <DemoDirectory />
           <JournalLatest />
         </aside>
       </div>

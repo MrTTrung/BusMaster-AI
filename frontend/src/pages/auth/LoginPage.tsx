@@ -30,7 +30,7 @@ const safeDestination = (role: string, redirect: string | null): string => {
   const home = routeForRole(role);
   if (!redirect || !redirect.startsWith('/') || redirect.startsWith('//')) return home;
   // Social pages are open to every role; only these exact shapes are accepted.
-  if (/^\/(trips\/[\w-]+|operator|notifications|me\/activity)$/.test(redirect)) return redirect;
+  if (/^\/(trips\/[\w-]+|operators?(\/[\w-]+)?|members|notifications|me\/activity)$/.test(redirect)) return redirect;
   const normalized = role.trim().toUpperCase();
   if ((normalized === 'ADMIN' || normalized === 'STAFF') && redirect.startsWith('/admin')) {
     return redirect;

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Bell, Bookmark, MessageCircle } from 'lucide-react';
+import { Avatar, DemoTag, OperatorLogo, SimulationBar, VehiclePicture, useSimulation } from '@/components/social/demo-parts';
+import { ArrowLeft, Bell, Bookmark, Bus, MessageCircle, Users } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -19,7 +20,7 @@ import { useAuth } from '@/context/AuthContext';
 import { getErrorMessage } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
 import { formatTime, mobilityService } from '@/services/mobility';
-import { socialService, type AppNotification, type TripPost } from '@/services/social';
+import { socialService, type AppNotification, type Member, type OperatorDetail, type OperatorProfile, type TripPost } from '@/services/social';
 
 const back = (
   <Link to="/" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
@@ -56,6 +57,8 @@ export const TripPage: React.FC = () => {
   }, [running, load]);
 
   const bookingId = post?.viewer?.myBookingId;
+  const simulation = useSimulation(post?.stops.length ?? 1);
+  const demo = Boolean(post?.operator.isDemo);
   return (
     <div className="mx-auto max-w-2xl space-y-5 px-4 py-8">
       {back}
@@ -67,8 +70,10 @@ export const TripPage: React.FC = () => {
             <PostHeader post={post} title={<h1 className="text-2xl font-semibold tracking-tight">{post.route.name}</h1>} />
             <div className="space-y-4 px-4 py-4">
               {outdated && <p role="status" className="text-xs text-amber-700 dark:text-amber-300">Chưa cập nhật được trạng thái mới nhất, đang thử lại.</p>}
-              <RouteDiagram post={post} />
-              {running && <p className="text-xs text-muted-foreground">Tiến độ theo xác nhận của tài xế tại từng điểm dừng. Giờ dự kiến = lịch tuyến + độ trễ đo được.</p>}
+              {demo && <VehiclePicture type={post.vehicle.vehicleType} seats={post.vehicle.seatCapacity} className="aspect-[16/7] rounded-xl" />}
+              {demo && running && <SimulationBar running={simulation.running} onToggle={simulation.toggle} />}
+              <RouteDiagram post={post} simulatedAt={demo ? simulation.step : null} />
+              {running && !demo && <p className="text-xs text-muted-foreground">Tiến độ theo xác nhận của tài xế tại từng điểm dừng. Giờ dự kiến = lịch tuyến + độ trễ đo được.</p>}
               <div className="flex flex-wrap gap-2"><BookButton post={post} /><RouteFullscreen post={post} /></div>
               <p className="text-xs text-muted-foreground">Chỉ lên, xuống xe ở điểm dừng đã duyệt và khi có vé hợp lệ.</p>
             </div>
@@ -80,7 +85,7 @@ export const TripPage: React.FC = () => {
               <LiveTripPanel load={() => mobilityService.bookingLive(bookingId)} />
             </section>
           )}
-          <Comments tripId={post.id} onCount={() => void load()} />
+          <Comments tripId={post.id} readOnly={isAuthenticated && !post.interactive} onCount={() => void load()} />
         </>
       )}
     </div>
@@ -100,6 +105,106 @@ export const OperatorPage: React.FC = () => (
     </section>
   </div>
 );
+
+/** Every company of the demo site. On a real site there is one, so this shows that one. */
+export const OperatorsPage: React.FC = () => {
+  const { status, isAuthenticated } = useAuth();
+  const list = useList<OperatorProfile>(() => socialService.operators(isAuthenticated), 'Không tải được danh sách nhà xe.');
+  const { reload } = list;
+  useEffect(() => { if (status !== 'loading') void reload(); }, [status, reload]);
+  return (
+    <div className="mx-auto max-w-5xl space-y-6 px-4 py-8">
+      {back}
+      <h1 className="text-2xl font-semibold tracking-tight">Nhà xe</h1>
+      <LoadState {...list} onRetry={() => void reload()} empty={{ icon: Bus, title: 'Chưa có nhà xe' }}>
+        {(items) => <div className="grid gap-5 md:grid-cols-2">{items.map((o) => (
+          <OperatorCard key={o.slug ?? o.name} slug={o.slug ?? undefined}>
+            <Button asChild size="sm" variant="outline"><Link to={o.slug ? `/operators/${o.slug}` : '/operator'}>Xem trang nhà xe</Link></Button>
+          </OperatorCard>))}</div>}
+      </LoadState>
+    </div>
+  );
+};
+
+const fleetCard = 'flex items-center gap-3 rounded-xl border bg-card p-3 hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
+export const OperatorDetailPage: React.FC = () => {
+  const { slug = '' } = useParams();
+  const { status, isAuthenticated } = useAuth();
+  const [op, setOp] = useState<OperatorDetail | null>(null);
+  useEffect(() => {
+    if (status === 'loading') return;
+    setOp(null);
+    // The card above reports a failure; the fleet is simply absent then.
+    socialService.operatorDetail(slug, isAuthenticated).then(setOp).catch(() => setOp(null));
+  }, [slug, status, isAuthenticated]);
+  return (
+    <div className="mx-auto max-w-3xl space-y-6 px-4 py-8">
+      <Link to="/operators" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="h-4 w-4" aria-hidden="true" /> Tất cả nhà xe</Link>
+      <OperatorCard key={slug} titleAs="h1" slug={slug} />
+      {op && (
+        <>
+          <section aria-labelledby="op-vehicles" className="space-y-3">
+            <h2 id="op-vehicles" className="text-lg font-semibold">Đội xe</h2>
+            <ul className="grid gap-3 sm:grid-cols-2">{op.vehicles.map((v) => (
+              <li key={v.id}><Link to={`/fleet/vehicles/${v.id}`} className="block overflow-hidden rounded-xl border bg-card hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                {op.isDemo && <VehiclePicture type={v.vehicleType} seats={v.seatCapacity} className="aspect-[16/7]" />}
+                <span className="block p-3"><span className="block text-sm font-medium">{v.headline}</span><span className="text-xs text-muted-foreground">{v.vehicleType} · {v.amenities.join(', ')}</span></span>
+              </Link></li>))}</ul>
+          </section>
+          <section aria-labelledby="op-drivers" className="space-y-3">
+            <h2 id="op-drivers" className="text-lg font-semibold">Tài xế</h2>
+            <ul className="grid gap-3 sm:grid-cols-3">{op.drivers.map((d) => (
+              <li key={d.id}><Link to={`/fleet/drivers/${d.id}`} className={fleetCard}>
+                <Avatar id={null} label={d.displayName} />
+                <span><span className="block text-sm font-medium">{d.displayName}</span><span className="text-xs text-muted-foreground">{d.yearsExperience} năm kinh nghiệm</span></span>
+              </Link></li>))}</ul>
+          </section>
+        </>
+      )}
+      <section aria-labelledby="op-trips" className="space-y-4">
+        <h2 id="op-trips" className="text-lg font-semibold">Chuyến của nhà xe</h2>
+        <TripFeed key={slug} operator={slug} />
+      </section>
+    </div>
+  );
+};
+
+const ROLE: Record<Member['role'], string> = { ADMIN: 'Quản trị nhà xe', STAFF: 'Nhân viên nhà xe', DRIVER: 'Tài xế', CUSTOMER: 'Hành khách' };
+/** Fictional people of the demo site. A real site has none: public customer profiles are not approved (SOC-Q6). */
+export const MembersPage: React.FC = () => {
+  const list = useList<Member>(() => socialService.members(), 'Không tải được thành viên.');
+  const { reload } = list;
+  const [role, setRole] = useState<Member['role'] | ''>('');
+  useEffect(() => { void reload(); }, [reload]);
+  return (
+    <div className="mx-auto max-w-5xl space-y-6 px-4 py-8">
+      {back}
+      <header className="space-y-1">
+        <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight">Thành viên</h1>
+        <p className="text-sm text-muted-foreground">Nhân vật hư cấu của bản demo, không phải người thật.</p>
+      </header>
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Lọc theo vai trò">
+        {(['', 'CUSTOMER', 'DRIVER', 'STAFF', 'ADMIN'] as const).map((r) => (
+          <Button key={r} size="sm" variant={role === r ? 'default' : 'outline'} aria-pressed={role === r} onClick={() => setRole(r)}>{r ? ROLE[r] : 'Tất cả'}</Button>))}
+      </div>
+      <LoadState {...list} onRetry={() => void reload()} empty={{ icon: Users, title: 'Chưa có thành viên công khai' }}>
+        {(items) => <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{items.filter((m) => !role || m.role === role).map((m) => (
+          <li key={`${m.operator.slug}-${m.name}`} className="space-y-3 rounded-2xl border bg-card p-4">
+            <div className="flex items-center gap-3">
+              <Avatar id={m.avatar} label={m.name} className="h-12 w-12" />
+              <div className="min-w-0"><p className="truncate font-semibold">{m.name}</p><p className="text-xs text-muted-foreground">{ROLE[m.role]} · {m.area}</p></div>
+              <DemoTag className="ml-auto" />
+            </div>
+            <p className="text-sm">{m.bio}</p>
+            <Link to={`/operators/${m.operator.slug}`} className="flex items-center gap-2 text-xs text-muted-foreground hover:text-foreground">
+              <OperatorLogo operator={m.operator} className="h-5 w-5"><Bus className="h-3 w-3" aria-hidden="true" /></OperatorLogo>
+              {m.operator.name} · tham gia {new Date(m.joinedAt).toLocaleDateString('vi-VN', { month: '2-digit', year: 'numeric' })}
+            </Link>
+          </li>))}</ul>}
+      </LoadState>
+    </div>
+  );
+};
 
 const PAGE = 20;
 export const NotificationsPage: React.FC = () => {

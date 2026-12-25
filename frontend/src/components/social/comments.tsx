@@ -14,6 +14,7 @@ import { nativeSelect } from '@/components/domain/ride-parts';
 import { useAuth } from '@/context/AuthContext';
 import { getErrorMessage } from '@/lib/api-client';
 import { formatTime } from '@/services/mobility';
+import { AuthorAvatar } from './demo-parts';
 import { REPORT_REASON_LABELS, socialService, type CommentThread, type ReportReason, type SocialComment } from '@/services/social';
 
 /* Comments of one trip (SOC-A1..A5). Authors are shown by the label the API
@@ -70,6 +71,7 @@ const CommentItem: React.FC<{
   return (
     <div id={`comment-${c.id}`} className="scroll-mt-28 space-y-1.5">
       <div className="flex flex-wrap items-center gap-2">
+        {c.author.avatar && <AuthorAvatar author={c.author} />}
         <span className="text-sm font-semibold">{c.author.label}</span>
         {c.author.kind === 'OPERATOR' && <Badge variant="info">Nhà xe</Badge>}
         {c.author.kind === 'DRIVER' && <Badge variant="ai">Tài xế</Badge>}
@@ -145,8 +147,10 @@ const ReportDialog: React.FC<{ comment: SocialComment | null; onClose: () => voi
   );
 };
 
-export const Comments: React.FC<{ tripId: string; onCount?: () => void }> = ({ tripId, onCount }) => {
+/** `readOnly`: a trip of another demo company, where the account cannot act. */
+export const Comments: React.FC<{ tripId: string; onCount?: () => void; readOnly?: boolean }> = ({ tripId, onCount, readOnly = false }) => {
   const { status, isAuthenticated } = useAuth();
+  const canAct = isAuthenticated && !readOnly;
   const [threads, setThreads] = useState<CommentThread[] | null>(null);
   const [total, setTotal] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -189,9 +193,11 @@ export const Comments: React.FC<{ tripId: string; onCount?: () => void }> = ({ t
   return (
     <section id="comments" aria-labelledby="comments-title" className="scroll-mt-28 space-y-5 rounded-2xl border bg-card p-4 sm:p-5">
       <h2 id="comments-title" className="text-base font-semibold">Bình luận</h2>
-      {isAuthenticated ? (
+      {canAct ? (
         <CommentForm label="Viết bình luận hoặc hỏi nhà xe" submit="Gửi"
           onSubmit={async (body) => { await socialService.comment(tripId, body); await changed(); }} />
+      ) : isAuthenticated ? (
+        <p className="text-sm text-muted-foreground">Tài khoản demo của bạn thuộc nhà xe khác nên chỉ xem được bình luận ở chuyến này.</p>
       ) : ready && (
         <p className="text-sm text-muted-foreground">
           <Link className="text-primary underline-offset-4 hover:underline" to={`/login?redirect=${encodeURIComponent(`/trips/${tripId}`)}`}>Đăng nhập</Link> để bình luận.
@@ -204,10 +210,10 @@ export const Comments: React.FC<{ tripId: string; onCount?: () => void }> = ({ t
         <ul className="space-y-5">
           {threads.map((t) => (
             <li key={t.id} className="space-y-3">
-              <CommentItem comment={t} signedIn={isAuthenticated} onReply={() => setReplyTo(replyTo === t.id ? null : t.id)} onReport={setReporting} onChanged={changed} />
+              <CommentItem comment={t} signedIn={canAct} onReply={() => setReplyTo(replyTo === t.id ? null : t.id)} onReport={setReporting} onChanged={changed} />
               {(t.replies.length > 0 || replyTo === t.id) && (
                 <div className="ml-3 space-y-3 border-l-2 pl-4">
-                  {t.replies.map((r) => <CommentItem key={r.id} comment={r} signedIn={isAuthenticated} onReport={setReporting} onChanged={changed} />)}
+                  {t.replies.map((r) => <CommentItem key={r.id} comment={r} signedIn={canAct} onReport={setReporting} onChanged={changed} />)}
                   {replyTo === t.id && (
                     <CommentForm label={`Trả lời ${t.author.label}`} submit="Trả lời" autoFocus onCancel={() => setReplyTo(null)}
                       onSubmit={async (body) => { await socialService.comment(tripId, body, t.id); setReplyTo(null); await changed(); }} />

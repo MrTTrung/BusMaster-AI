@@ -1,5 +1,6 @@
 import { apiClient } from '@/lib/api-client';
 import type { RideTripStatus } from '@/services/mobility';
+import type { ShowcaseDriver, ShowcaseVehicle } from '@/services/showcase';
 
 /* Social Mobility (docs/enterprise/SOCIAL_MOBILITY_SPEC.md, contract §19).
  * A post is a real Shared Ride trip. Coordinates are never part of a post. */
@@ -18,9 +19,11 @@ export interface PostStop {
   stopOrder: number; stopId: string; name: string; address: string; plannedTime: string; allowPickup: boolean; allowDropoff: boolean;
   arrivedAt: string | null; departedAt: string | null; eta: string | null;
 }
+/** slug is set for demo companies only. */
+export interface PostOperator { name: string; slug: string | null; isDemo: boolean }
 export interface TripPost {
   id: string; status: RideTripStatus; departureTime: string; arrivalTime: string; actualStart: string | null; actualEnd: string | null;
-  operator: { name: string };
+  operator: PostOperator;
   route: { id: string; code: string; name: string };
   vehicle: { vehicleType: string; seatCapacity: number; profileId: string | null; headline: string | null };
   driver: { profileId: string; displayName: string } | null;
@@ -28,12 +31,14 @@ export interface TripPost {
   bookingHint: { fromStopId: string; toStopId: string; day: string } | null;
   gpsStatus: GpsStatus | null; lastPositionAt: string | null; likeCount: number; commentCount: number;
   viewer: { liked: boolean; saved: boolean; myBookingId: string | null } | null;
+  /** False on a trip of another demo company: an account acts in its own company only. */
+  interactive: boolean;
 }
 export interface Page<T> { items: T[]; total: number; skip: number; limit: number }
-export interface FeedFilters { routes: { id: string; code: string; name: string }[]; vehicleTypes: string[] }
-export interface FeedQuery { statuses?: FeedStatus[]; routeId?: string; vehicleType?: string; skip?: number; limit?: number }
+export interface FeedFilters { routes: { id: string; code: string; name: string }[]; vehicleTypes: string[]; operators: { slug: string; name: string }[] }
+export interface FeedQuery { statuses?: FeedStatus[]; routeId?: string; vehicleType?: string; operator?: string; skip?: number; limit?: number }
 export interface Toggle { active: boolean; count: number }
-export interface Author { label: string; kind: 'CUSTOMER' | 'DRIVER' | 'OPERATOR' }
+export interface Author { label: string; kind: 'CUSTOMER' | 'DRIVER' | 'OPERATOR'; avatar: string | null }
 export interface SocialComment {
   id: string; rideTripId: string; parentId: string | null; body: string | null; status: 'VISIBLE' | 'HIDDEN' | 'DELETED';
   author: Author; createdAt: string; editedAt: string | null; replyCount: number; isMine: boolean;
@@ -46,8 +51,12 @@ export interface CommentReport {
   trip: { id: string; departureTime: string; branchId: string };
 }
 export interface OperatorProfile {
-  name: string; isDemo: boolean; followerCount: number; vehicleCount: number; driverCount: number;
+  name: string; slug: string | null; isDemo: boolean; followerCount: number; vehicleCount: number; driverCount: number;
   trips: { upcoming: number; running: number; completed: number }; ratingAvg: number | null; ratingCount: number; isFollowing: boolean | null;
+}
+export interface OperatorDetail extends OperatorProfile { vehicles: ShowcaseVehicle[]; drivers: ShowcaseDriver[] }
+export interface Member {
+  name: string; role: 'ADMIN' | 'STAFF' | 'DRIVER' | 'CUSTOMER'; area: string; bio: string; avatar: string; operator: PostOperator; joinedAt: string;
 }
 export interface AppNotification {
   id: string; kind: string; title: string; body: string | null; link: string | null; rideTripId: string | null; createdAt: string; readAt: string | null;
@@ -76,6 +85,7 @@ export const socialService = {
     q.statuses?.forEach((s) => p.append('status', s));
     if (q.routeId) p.set('route_id', q.routeId);
     if (q.vehicleType) p.set('vehicle_type', q.vehicleType);
+    if (q.operator) p.set('operator', q.operator);
     p.set('skip', String(q.skip ?? 0));
     p.set('limit', String(q.limit ?? 10));
     return read<Page<TripPost>>(`/feed?${p.toString()}`, signedIn);
@@ -104,6 +114,10 @@ export const socialService = {
   async dismiss(reportId: string) { await apiClient.post(`${BASE}/moderation/reports/${enc(reportId)}/dismiss`, {}); },
   // operator
   operator: (signedIn: boolean) => read<OperatorProfile>('/operator', signedIn),
+  operators: (signedIn: boolean) => read<OperatorProfile[]>('/operators', signedIn),
+  operatorDetail: (slug: string, signedIn: boolean) => read<OperatorDetail>(`/operators/${enc(slug)}`, signedIn),
+  /** Fictional members of the demo site; empty on a real one. */
+  members: () => read<Member[]>('/members', false),
   follow: (on: boolean) => toggle('/operator/follow', on),
   // notifications
   async notifications(unreadOnly = false, skip = 0, limit = 20) {

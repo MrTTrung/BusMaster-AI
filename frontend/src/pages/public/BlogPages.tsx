@@ -9,6 +9,7 @@ import { useToast } from '@/components/ui/toast';
 import { useAuth } from '@/context/AuthContext';
 import { getErrorMessage } from '@/lib/api-client';
 import { LoadState, nativeSelect, useList } from '@/components/domain/ride-parts';
+import { DemoTag, JournalPicture } from '@/components/social/demo-parts';
 import { blogService, type PublicPost } from '@/services/blog';
 
 /* Public blog (SM-F1): published posts only, plain text, no author identity.
@@ -23,13 +24,16 @@ function useBookmarks(enabled: boolean) {
     if (!enabled) return;
     blogService.bookmarks().then((posts) => setIds(new Set(posts.map((p) => p.id)))).catch(() => setIds(new Set()));
   }, [enabled]);
-  const toggle = async (id: string) => {
-    const on = !ids.has(id);
+  const toggle = async (post: PublicPost) => {
+    const id = post.id, on = !ids.has(id);
     try {
       await blogService.bookmark(id, on);
       setIds((s) => { const n = new Set(s); if (on) n.add(id); else n.delete(id); return n; });
       toast('success', on ? 'Đã lưu bài viết.' : 'Đã bỏ lưu.');
-    } catch (err: unknown) { toast('error', getErrorMessage(err, 'Không lưu được bài viết.')); }
+    } catch (err: unknown) {
+      // Demo network: an account saves the posts of its own company only.
+      toast('error', post.operator ? `Tài khoản demo chỉ lưu được bài của nhà xe mình. Bài này của ${post.operator.name}.` : getErrorMessage(err, 'Không lưu được bài viết.'));
+    }
   };
   return { ids, toggle };
 }
@@ -77,14 +81,16 @@ export const BlogListPage: React.FC = () => {
         {(items: PublicPost[]) => (
           <ul className="space-y-3">
             {items.map((p) => (
-              <li key={p.id} className="rounded-2xl border bg-card p-5 shadow-xs transition hover:shadow-md">
-                <div className="flex items-start justify-between gap-3">
+              <li key={p.id} className="flex flex-col gap-4 rounded-2xl border bg-card p-5 shadow-xs transition hover:shadow-md sm:flex-row">
+                {p.operator && <JournalPicture category={p.category?.name} className="aspect-[8/3] rounded-xl sm:h-24 sm:w-44 sm:shrink-0" />}
+                <div className="flex min-w-0 flex-1 items-start justify-between gap-3">
                   <div className="min-w-0 space-y-1">
+                    {p.operator && <p className="flex items-center gap-2 text-xs"><DemoTag /><Link to={`/operators/${p.operator.slug}`} className="hover:underline">{p.operator.name}</Link></p>}
                     <p className="text-xs text-muted-foreground">{[p.category?.name, date(p.publishedAt)].filter(Boolean).join(' · ')}</p>
                     <Link to={`/blog/${p.id}`} className="block font-semibold hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{p.title}</Link>
                     {p.excerpt && <p className="line-clamp-2 text-sm text-muted-foreground">{p.excerpt}</p>}
                   </div>
-                  {isAuthenticated && <SaveButton saved={marks.ids.has(p.id)} onClick={() => void marks.toggle(p.id)} />}
+                  {isAuthenticated && <SaveButton saved={marks.ids.has(p.id)} onClick={() => void marks.toggle(p)} />}
                 </div>
               </li>
             ))}
@@ -116,12 +122,14 @@ export const BlogPostPage: React.FC = () => {
         : !p ? <div role="status" aria-label="Đang tải" className="space-y-3"><Skeleton className="h-10 w-2/3" /><Skeleton className="h-64 w-full" /></div>
           : (
             <article className="space-y-4 rounded-2xl border bg-card p-6 shadow-xs sm:p-8">
+              {p.operator && <JournalPicture category={p.category?.name} className="aspect-[8/3] rounded-xl" />}
+              {p.operator && <p className="flex items-center gap-2 text-sm"><DemoTag /><Link to={`/operators/${p.operator.slug}`} className="hover:underline">{p.operator.name}</Link></p>}
               <div className="flex items-start justify-between gap-3">
                 <div className="space-y-1">
                   <p className="text-xs text-muted-foreground">{[p.category?.name, date(p.publishedAt)].filter(Boolean).join(' · ')}</p>
                   <h1 className="text-2xl font-semibold tracking-tight">{p.title}</h1>
                 </div>
-                {isAuthenticated && <SaveButton saved={marks.ids.has(p.id)} onClick={() => void marks.toggle(p.id)} />}
+                {isAuthenticated && <SaveButton saved={marks.ids.has(p.id)} onClick={() => void marks.toggle(p)} />}
               </div>
               {p.excerpt && <p className="text-base text-muted-foreground">{p.excerpt}</p>}
               <div className="whitespace-pre-line leading-relaxed">{p.body}</div>

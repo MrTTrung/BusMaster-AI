@@ -34,11 +34,14 @@ export const FeedSkeleton = () => (
   </div>
 );
 
-export const TripFeed: React.FC = () => {
+/** `operator` pins the feed to one demo company (its page); otherwise a filter offers the companies. */
+export const TripFeed: React.FC<{ operator?: string }> = ({ operator: pinned }) => {
   const { status: authStatus, isAuthenticated } = useAuth();
   const [tab, setTab] = useState('all');
   const [routeId, setRouteId] = useState('');
   const [vehicleType, setVehicleType] = useState('');
+  const [chosen, setChosen] = useState('');
+  const operator = pinned ?? chosen;
   const [filters, setFilters] = useState<FeedFilters | null>(null);
   const [posts, setPosts] = useState<TripPost[] | null>(null);
   const [total, setTotal] = useState(0);
@@ -53,7 +56,7 @@ export const TripFeed: React.FC = () => {
     setLoading(true);
     setError(null);
     try {
-      const page = await socialService.feed({ statuses: TABS.find((t) => t.key === tab)?.statuses, routeId, vehicleType, skip, limit: PAGE }, isAuthenticated);
+      const page = await socialService.feed({ statuses: TABS.find((t) => t.key === tab)?.statuses, routeId, vehicleType, operator, skip, limit: PAGE }, isAuthenticated);
       if (mine !== request.current) return;
       setPosts((old) => {
         if (skip === 0 || !old) return page.items;
@@ -67,7 +70,7 @@ export const TripFeed: React.FC = () => {
     } finally {
       if (mine === request.current) setLoading(false);
     }
-  }, [tab, routeId, vehicleType, isAuthenticated]);
+  }, [tab, routeId, vehicleType, operator, isAuthenticated]);
 
   useEffect(() => { if (ready) { setPosts(null); void load(0); } }, [ready, load]);
   // The filters are optional: without them the feed still works.
@@ -90,7 +93,7 @@ export const TripFeed: React.FC = () => {
   }, [running, isAuthenticated]);
 
   const change = (next: TripPost) => setPosts((old) => old?.map((p) => (p.id === next.id ? next : p)) ?? old);
-  const filtered = tab !== 'all' || routeId || vehicleType;
+  const filtered = tab !== 'all' || routeId || vehicleType || chosen;
 
   return (
     <div className="space-y-4">
@@ -105,7 +108,13 @@ export const TripFeed: React.FC = () => {
           ))}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {filters && filters.routes.length > 0 && (
+          {!pinned && filters && (filters.operators?.length ?? 0) > 1 && (
+            <select aria-label="Lọc theo nhà xe" className={cn(nativeSelect, 'max-w-[14rem]')} value={chosen} onChange={(e) => setChosen(e.target.value)}>
+              <option value="">Mọi nhà xe</option>
+              {filters.operators.map((o) => <option key={o.slug} value={o.slug}>{o.name}</option>)}
+            </select>
+          )}
+          {!pinned && filters && filters.routes.length > 0 && (
             <select aria-label="Lọc theo tuyến" className={cn(nativeSelect, 'max-w-[14rem]')} value={routeId} onChange={(e) => setRouteId(e.target.value)}>
               <option value="">Mọi tuyến</option>
               {filters.routes.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}

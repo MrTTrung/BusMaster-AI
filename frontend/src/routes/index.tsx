@@ -34,6 +34,9 @@ const BlogPostPage = lazy(() => import('@/pages/public/BlogPages').then(m => ({ 
 const BlogPage = lazy(() => import('@/pages/admin/BlogPage').then(m => ({ default: m.BlogPage })));
 const TripPage = lazy(() => import('@/pages/public/SocialPages').then(m => ({ default: m.TripPage })));
 const OperatorPage = lazy(() => import('@/pages/public/SocialPages').then(m => ({ default: m.OperatorPage })));
+const OperatorsPage = lazy(() => import('@/pages/public/SocialPages').then(m => ({ default: m.OperatorsPage })));
+const OperatorDetailPage = lazy(() => import('@/pages/public/SocialPages').then(m => ({ default: m.OperatorDetailPage })));
+const MembersPage = lazy(() => import('@/pages/public/SocialPages').then(m => ({ default: m.MembersPage })));
 const NotificationsPage = lazy(() => import('@/pages/public/SocialPages').then(m => ({ default: m.NotificationsPage })));
 const ActivityPage = lazy(() => import('@/pages/public/SocialPages').then(m => ({ default: m.ActivityPage })));
 const SocialModerationPage = lazy(() => import('@/pages/admin/SocialModerationPage').then(m => ({ default: m.SocialModerationPage })));
@@ -98,6 +101,9 @@ export const router = createBrowserRouter([
       // Social Mobility: public trip posts and operator; notifications and activity need an account.
       { path: 'trips/:id', element: page(<TripPage />) },
       { path: 'operator', element: page(<OperatorPage />) },
+      { path: 'operators', element: page(<OperatorsPage />) },
+      { path: 'operators/:slug', element: page(<OperatorDetailPage />) },
+      { path: 'members', element: page(<MembersPage />) },
       { path: 'notifications', element: <ProtectedRoute>{page(<NotificationsPage />)}</ProtectedRoute> },
       { path: 'me/activity', element: <ProtectedRoute>{page(<ActivityPage />)}</ProtectedRoute> },
       // Customer booking tracking (TASK 20): the backend scopes data to the caller.

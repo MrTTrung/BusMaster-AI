@@ -28,7 +28,7 @@ const svc = vi.mocked(socialService);
 
 const post = (over: Partial<TripPost> = {}): TripPost => ({
   id: 't1', status: 'OPEN', departureTime: '2026-12-26T01:00:00Z', arrivalTime: '2026-12-26T03:00:00Z', actualStart: null, actualEnd: null,
-  operator: { name: 'Nhà xe Thử' }, route: { id: 'r1', code: 'R1', name: 'Tuyến biển' },
+  operator: { name: 'Nhà xe Thử', slug: null, isDemo: false }, interactive: true, route: { id: 'r1', code: 'R1', name: 'Tuyến biển' },
   vehicle: { vehicleType: 'Limousine', seatCapacity: 9, profileId: null, headline: null }, driver: null,
   stops: [0, 1].map((i) => ({ stopOrder: i, stopId: `s${i}`, name: `Bến ${i}`, address: '', plannedTime: '2026-12-26T01:00:00Z', allowPickup: true, allowDropoff: true, arrivedAt: null, departedAt: null, eta: null })),
   delayMinutes: null, seatsAvailable: 4, bookingHint: { fromStopId: 's0', toStopId: 's1', day: '2026-12-25T18:00:00Z' },
@@ -36,7 +36,7 @@ const post = (over: Partial<TripPost> = {}): TripPost => ({
 });
 const page = <T,>(items: T[], total = items.length) => ({ items, total, skip: 0, limit: 10 });
 const comment = (over: Partial<CommentThread> = {}): CommentThread => ({
-  id: 'c1', rideTripId: 't1', parentId: null, body: 'Có wifi không?', status: 'VISIBLE', author: { label: 'Khách hàng #A1B2C3', kind: 'CUSTOMER' },
+  id: 'c1', rideTripId: 't1', parentId: null, body: 'Có wifi không?', status: 'VISIBLE', author: { label: 'Khách hàng #A1B2C3', kind: 'CUSTOMER', avatar: null },
   createdAt: '2026-12-25T01:00:00Z', editedAt: null, replyCount: 0, isMine: false, replies: [], ...over,
 });
 const view = (ui: React.ReactElement, at = '/') => render(<MemoryRouter initialEntries={[at]}>{ui}</MemoryRouter>);
@@ -45,7 +45,7 @@ const tripPage = () => view(<Routes><Route path="/trips/:id" element={<TripPage 
 beforeEach(() => {
   role = 'CUSTOMER';
   vi.resetAllMocks();
-  svc.filters.mockResolvedValue({ routes: [{ id: 'r1', code: 'R1', name: 'Tuyến biển' }], vehicleTypes: ['Limousine'] });
+  svc.filters.mockResolvedValue({ routes: [{ id: 'r1', code: 'R1', name: 'Tuyến biển' }], vehicleTypes: ['Limousine'], operators: [] });
   svc.feed.mockResolvedValue(page([post()]));
   svc.trip.mockResolvedValue(post());
   svc.comments.mockResolvedValue(page<CommentThread>([]));
@@ -155,7 +155,7 @@ describe('TripPage', () => {
 
 describe('Operator, notifications, moderation', () => {
   it('follows the operator', async () => {
-    svc.operator.mockResolvedValue({ name: 'Nhà xe Thử', isDemo: false, followerCount: 1, vehicleCount: 2, driverCount: 3, trips: { upcoming: 1, running: 0, completed: 5 }, ratingAvg: null, ratingCount: 0, isFollowing: false });
+    svc.operator.mockResolvedValue({ name: 'Nhà xe Thử', slug: null, isDemo: false, followerCount: 1, vehicleCount: 2, driverCount: 3, trips: { upcoming: 1, running: 0, completed: 5 }, ratingAvg: null, ratingCount: 0, isFollowing: false });
     svc.follow.mockResolvedValue({ active: true, count: 2 });
     view(<OperatorPage />);
     fireEvent.click(await screen.findByRole('button', { name: 'Theo dõi nhà xe' }));

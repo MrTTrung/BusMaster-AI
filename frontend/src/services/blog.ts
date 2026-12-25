@@ -14,7 +14,7 @@ export interface Post {
   id: string; authorId: string; authorName: string; content: PostContent; status: PostStatus; published: PostContent | null;
   publishedAt: string | null; reviewNote: string | null; hasUnpublishedChanges: boolean; updatedAt: string;
 }
-export interface PublicPost { id: string; title: string; excerpt: string | null; category: Category | null; publishedAt: string; body?: string | null }
+export interface PublicPost { id: string; title: string; excerpt: string | null; category: Category | null; publishedAt: string; body?: string | null; operator?: { name: string; slug: string } | null }
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- wire objects mapped field by field */
 const category = (w: any): Category => ({ id: w.id, name: w.name, isActive: Boolean(w.is_active) });
@@ -26,6 +26,7 @@ const post = (w: any): Post => ({
 });
 const publicPost = (w: any): PublicPost => ({
   id: w.id, title: w.title, excerpt: w.excerpt ?? null, category: w.category ? category(w.category) : null, publishedAt: w.published_at,
+  operator: w.operator ? { name: w.operator.name, slug: w.operator.slug } : null, // demo network only
   ...(w.body !== undefined ? { body: w.body ?? null } : {}),
 });
 /* eslint-enable @typescript-eslint/no-explicit-any */
