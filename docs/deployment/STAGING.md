@@ -52,6 +52,25 @@ node tests/e2e/staging/staging_ui.mjs                 # sau staging_api_e2e.py
 - Đăng ký công khai bị giới hạn 10 lần/IP/giờ (trong bộ nhớ). Chạy bộ API nhiều lần liên tiếp sẽ gặp `429`; khởi động lại backend staging để xoá bộ đếm.
 - Kết quả và mật khẩu thử nằm trong `tests/e2e/out/` (git-ignored).
 
+### Dữ liệu trình diễn (DEMO)
+
+Tổ chức demo `demo-busmaster` ("[DEMO] Nhà xe BusMaster (minh hoạ)") chứa dữ liệu giả lập để trình diễn giao diện. Toàn bộ được tạo qua REST API bằng đúng tài khoản của vai trò (ADMIN, STAFF chi nhánh, DRIVER), không SQL, không tắt RBAC/RLS/validation.
+
+```bash
+python -I scripts/seed_staging_demo.py bootstrap --env-file <staging env>     # tổ chức demo + ADMIN (CLI có sẵn)
+python -I scripts/seed_staging_demo.py seed --ca <certs/fullchain.pem> --dry-run
+python -I scripts/seed_staging_demo.py seed --ca <certs/fullchain.pem>        # chạy lại an toàn: bản ghi có rồi thì bỏ qua
+python -I scripts/seed_staging_demo.py report --ca <certs/fullchain.pem>
+node tests/e2e/staging/demo_ui.mjs                                              # kiểm giao diện theo vai trò
+```
+
+- Script dừng nếu tổ chức đích không phải demo (`organization_is_demo`) hoặc sai mã. Production từ chối tổ chức demo (SM-K-Q3).
+- `PUBLIC_ORGANIZATION_CODE=demo-busmaster` trong file env staging cho trang công khai (và đăng ký khách) hiển thị công ty demo, có biểu ngữ DEMO. Chỉ `docker-compose.staging.yml` đọc biến này; production luôn phục vụ `default`; `check_prod_env.py` báo lỗi nếu biến khác `default` mà không phải staging.
+- Bộ `staging_api_e2e.py`/`staging_ui.mjs` giả định trang công khai là công ty `default` (đặt ghế bằng khách đăng ký công khai). Trước khi chạy hai bộ này: đặt `PUBLIC_ORGANIZATION_CODE=default` rồi `dcs up -d backend`; chạy xong đặt lại.
+- Không tạo được và không được bypass: đặt vé/đơn Charter, thanh toán, doanh thu, đánh giá (tổ chức demo bị chặn `DEMO_NOT_BOOKABLE`, đánh giá cần chuyến đã hoàn thành có vé). Không đặt giá Charter, chính sách huỷ/hoàn tiền (D-06, D-11). Không gửi vị trí GPS giả.
+- Căn cứ duyệt điểm dừng là chuỗi giữ chỗ ghi rõ "[DEMO] Không phải căn cứ pháp lý"; giấy tờ xe để "chờ xác minh"; giá chặng là số minh hoạ, không phải chính sách giá.
+- Mật khẩu chung của tài khoản demo nằm trong `tests/e2e/out/demo_seed_accounts.json` (git-ignored).
+
 ## 5. Sao lưu và khôi phục
 
 Dùng đúng các hàm `bus_backup`, `bus_restore`, `bus_verify_restore` của `PRODUCTION_DEPLOYMENT.md` mục 6, chỉ thay `dc` bằng `dcs`, thư mục sao lưu và file env. Sau khi khôi phục: `db_roles apply-grants`, `db_roles verify`, `schema_audit` (trước `apply-grants`, audit báo thiếu quyền: hệ thống đóng, không mở).

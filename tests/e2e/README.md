@@ -124,4 +124,6 @@ Thư mục `staging/` kiểm cả hệ thống trên stack staging thật (Nginx
 | `staging/staging_api_e2e.py` | **API** | 61 kiểm tra nghiệp vụ theo 4 vai trò: chi nhánh, ghế, đặt trùng song song, điểm dừng bị thu hồi, demo, blog, chéo công ty, riêng tư tài xế, GPS cũ/trực tiếp, chi phí xe, Charter |
 | `staging/staging_ui.mjs` | **Giao diện** | Chrome headless: 4 vai trò, desktop 1440 px và mobile 390 px, loading/empty/error, lỗi tiếng Việt, biểu ngữ DEMO, điều hướng responsive, đặt ghế trên trình duyệt |
 
-Kết quả ghi vào `out/staging_*.json` và ảnh chụp ở `out/shots/staging/`.
+| `staging/demo_ui.mjs` | **Giao diện DEMO** | Sau `scripts/seed_staging_demo.py`: trang công khai, ADMIN, STAFF từng chi nhánh, DRIVER, CUSTOMER của tổ chức `demo-busmaster`; desktop và mobile, không rò rỉ dữ liệu công ty khác |
+
+Kết quả ghi vào `out/staging_*.json` và ảnh chụp ở `out/shots/staging/` (bộ DEMO: `out/demo_ui_results.json`, `out/shots/demo/`).
