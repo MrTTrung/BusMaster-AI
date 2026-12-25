@@ -41,6 +41,10 @@ Sau ERP-1, mọi mục còn lại đều cần ít nhất một trong các thứ
 
 Công cụ đã xong, nhưng dữ liệu thật **đang chờ doanh nghiệp cung cấp**. Các công cụ gồm: seed BusMaster Journal (bài nháp), import CSV cho xe, điểm dừng, tuyến, giá và chuyến, và tổ chức demo không đặt được vé. Xem `docs/enterprise/SM_K_SEED_DATA_CONTENT_PLAN.md` (danh mục dữ liệu D1–D13, việc quản trị viên phải làm thủ công). Migration `c1d3e5f7a9b2` và `d3e5f7a9b1c4` mới chạy trên database test cô lập. Đã làm thêm SM-K-Q1 (căn cứ duyệt điểm dừng), SM-K-Q3 (`DEPLOYMENT_ENVIRONMENT`), biểu ngữ DEMO và lỗi 409/422 tiếng Việt.
 
+## Social Mobility (2026-12-25)
+
+Đã làm trên nhánh `feature/social-mobility-expansion`: bảng tin chuyến thật, theo dõi nhà xe, thích, lưu, bình luận, báo cáo, kiểm duyệt, thông báo trong ứng dụng. Migration `b2d4f6a8c0e2` mới chạy trên database test cô lập. Còn **BLOCKED**: SOC-Q1 đến SOC-Q7 (`SOCIAL_MOBILITY_SPEC.md` mục 3). Các giả định SOC-A1 đến SOC-A6 chờ chủ dự án duyệt.
+
 ## Quy tắc
 
 - Mục **BLOCKED** không được bắt đầu cho tới khi có quyết định bằng văn bản của chủ dự án.

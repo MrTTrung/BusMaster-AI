@@ -1,4 +1,4 @@
-"""Social Mobility API shapes (contract: API_INTEGRATION_CONTRACT.md §17).
+"""Social Mobility API shapes (contract: API_INTEGRATION_CONTRACT.md §19).
 Public shapes are allowlists: no coordinates, plate, phone, e-mail or user id."""
 
 from __future__ import annotations

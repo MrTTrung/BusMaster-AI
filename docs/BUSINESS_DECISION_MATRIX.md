@@ -322,3 +322,17 @@ Source: the project owner's "Master Execution Prompt — Smart Mobility Platform
 | SM-07 | Vehicle documents | `APPROVED` | Registration, insurance, inspection, badge, transport licence, other. Alerts at 30/15/7/1 days and while overdue; in-app only (no SMS/email yet); statuses valid / expiring / expired / pending verification; history and verifier recorded. |
 
 Still open (not invented; controlled configuration used meanwhile, see workstream "Quyết định còn thiếu"): segment pricing policy (D-06 → ADMIN-entered fare per stop pair), Shared Ride cancellation/refund (D-11 → staff cancel with reason; customer self-cancel off unless a company sets a cut-off), Shared Ride payment (Q-05), file storage for photos/documents (Q-04), stop approver (ADMIN, with the recorded basis of SM-K-Q1), seat choice (system assigns), booking code (D-05), GPS staleness threshold (technical setting, 120 s default).
+
+## 15. Social Mobility addendum (2026-12-25)
+
+Requested by the owner's Social Mobility prompt: feed of real trips, follow, likes, comments, saves, reports, in-app notifications. The assumptions below are `PENDING APPROVAL`; they are the narrowest working choice and can be changed without a data migration.
+
+| ID | Assumption in use | Status |
+|---|---|---|
+| SOC-A1 | Comments show at once; only ADMIN hides or restores, with a reason; STAFF reads the reports of its branch | `PENDING APPROVAL` |
+| SOC-A2 | Customers appear as "Khách hàng #XXXXXX"; staff as "Nhà xe · company"; drivers by approved display name only | `PENDING APPROVAL` |
+| SOC-A3, A4 | One reply level; authors edit or soft-delete their own visible comments | `PENDING APPROVAL` |
+| SOC-A5 | 10 comments per 5 minutes; same text refused within 60 s; one report per person and comment | `PENDING APPROVAL` (technical settings) |
+| SOC-A6 | Likes do not create notifications | `PENDING APPROVAL` |
+
+Not implemented, waiting for the owner (details: `docs/enterprise/SOCIAL_MOBILITY_SPEC.md` §3): SOC-Q1 several operators on one site, SOC-Q2 map service, SOC-Q3 vehicle photos, SOC-Q4 "departing soon" notification, SOC-Q5 posts written by customers, SOC-Q6 public customer profiles, SOC-Q7 approaching by distance.

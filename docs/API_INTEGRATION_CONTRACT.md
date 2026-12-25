@@ -1450,3 +1450,15 @@ No new endpoint. Details: `docs/enterprise/SM_K_SEED_DATA_CONTENT_PLAN.md`.
 - **401/403/404/429 envelope (full product integration, 2026-12-25).** The same three fields are added to 401, 403, 404 and 429: `code` such as `UNAUTHENTICATED`, `INVALID_CREDENTIALS`, `FORBIDDEN`, `OTHER_BRANCH`, `NO_ACCESS`, `<THING>_NOT_FOUND` (`VEHICLE_NOT_FOUND`, `STOP_NOT_FOUND`, …), `LOGIN_RATE_LIMITED`; untranslated texts get `UNAUTHENTICATED` / `FORBIDDEN` / `NOT_FOUND` / `TOO_MANY_REQUESTS` and a generic Vietnamese sentence; a detail already in Vietnamese is kept as `message`. A 404 message never says whether the record exists in another company or branch. Headers (`WWW-Authenticate`, `Retry-After`) are unchanged. Other statuses (400, 413, 5xx) stay `{"detail": ...}`.
 - **UI label.** The blog is shown as "BusMaster Journal". Routes and endpoints are unchanged (`/blog`, `/api/v1/blog`).
 - **CLIs** (server side, not HTTP): `app.cli.seed_journal`, `app.cli.import_data`. They call the same services as the endpoints, so the endpoint rules and audit apply.
+
+## 19. Social Mobility (2026-12-25)
+
+Base path `/api/v1/social`. Migration `b2d4f6a8c0e2`. Full endpoint table and events: `docs/enterprise/SOCIAL_MOBILITY_SPEC.md` §5–§6.
+
+- **A post is a Shared Ride trip.** There is no create-post endpoint. `/public/*` needs no account and reads the public company; every other endpoint needs an account and reads that account's company. No endpoint accepts a company or user id.
+- **`GET /public/feed`, `GET /feed`** `?status(repeatable)&route_id&vehicle_type&skip&limit ≤ 50` → `{items: TripPost[], total, skip, limit}`. `CANCELLED` trips are not in the feed; `GET /trips/{id}` still returns them for shared links.
+- **`TripPost`** has no coordinates, plate, phone, e-mail or user id. `gps_status` is `LIVE | STALE | NO_SIGNAL` and only set while `IN_PROGRESS`. `seats_available` is the lowest number of free seats over all segments. `booking_hint` `{from_stop_id, to_stop_id, day}` is null when the trip cannot be booked. `driver` and `vehicle.profile_id` appear only for approved profiles. `viewer` `{liked, saved, my_booking_id}` is null for visitors.
+- **Likes, saves, follow**: `PUT` / `DELETE`, idempotent → `{active, count}`.
+- **Comments**: `POST /trips/{id}/comments` `{body 1..1000, parent_id?}`; one reply level. Errors: `422 COMMENT_EMPTY | COMMENT_TOO_LONG | REPLY_DEPTH`, `409 DUPLICATE_COMMENT | COMMENT_NOT_VISIBLE`, `429 COMMENT_RATE_LIMITED` with `Retry-After`. Another author's comment → `404`. Delete is soft. `author` is `{label, kind}`, never a name of a customer.
+- **Moderation**: `GET /moderation/reports?status` ADMIN, STAFF (own branch). Hide `{reason ≥ 3}`, unhide, dismiss: ADMIN only, audited.
+- **Notifications**: own rows only; `GET /notifications?unread_only&skip&limit`, `/notifications/unread-count` → `{unread}`, `POST /notifications/{id}/read`, `POST /notifications/read-all` → `{updated}`. Written in the transaction of the event that causes them. In-app only.

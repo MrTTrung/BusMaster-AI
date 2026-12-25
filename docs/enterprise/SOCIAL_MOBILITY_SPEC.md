@@ -59,9 +59,9 @@ Nguyên tắc: **giữ toàn bộ hệ thống, chỉ thêm**. Không đổi b�
 |---|---|---|---|
 | SOC-Q1 | **Sàn nhiều nhà xe**: khách theo dõi và xem chuyến của nhiều công ty trên cùng một trang? Mô hình hiện tại (SM-02, BR-18) là một trang công khai ứng với một công ty, và tài khoản khách thuộc một công ty. Muốn làm sàn phải có tài khoản khách dùng chung giữa các công ty, tức là đổi mô hình cách ly | Bảng tin nhiều nhà xe, ưu tiên nhà xe đang theo dõi, bộ lọc "Nhà xe" | Làm trong phạm vi nhà xe của trang công khai. `operator_follows` khoá theo công ty, sẵn để mở rộng khi có quyết định |
 | SOC-Q2 | Bản đồ nền (dịch vụ bản đồ, Q-05). Gọi máy chủ bản đồ bên ngoài sẽ gửi toạ độ ra ngoài; prompt cấm làm vậy khi chưa được phép | Bản đồ có nền | Sơ đồ tuyến tự vẽ (các điểm theo thứ tự, tiến độ thật), mở toàn màn hình. Không gọi dịch vụ ngoài |
-| SOC-Q3 | Ảnh xe (lưu trữ tệp, Q-04 / SM-D3) | Ảnh trên thẻ chuyến | Biểu tượng loại xe, ghi rõ "chưa có ảnh". Không dùng ảnh minh hoạ thay ảnh thật (SM-04) |
+| SOC-Q3 | Ảnh xe (lưu trữ tệp, Q-04 / SM-D3) | Ảnh trên thẻ chuyến | Thẻ chuyến không có vùng ảnh. Không dùng ảnh minh hoạ thay ảnh thật (SM-04) |
 | SOC-Q4 | Thông báo "chuyến sắp khởi hành" cần job nền (Q-04) và mốc thời gian (bao nhiêu phút trước) | SOC-6 | Chưa làm. Thông báo hiện có đều sinh từ sự kiện, không cần job |
-| SOC-Q5 | Khách đăng bài cộng đồng (hỏi đáp, kinh nghiệm). SM-05 hiện chỉ cho khách đọc, lưu, chia sẻ | Community | Tab Cộng đồng dùng bài Journal đã xuất bản; khách bình luận trên chuyến |
+| SOC-Q5 | Khách đăng bài cộng đồng (hỏi đáp, kinh nghiệm). SM-05 hiện chỉ cho khách đọc, lưu, chia sẻ | Community | Khối "Từ Journal" trên trang chủ và trang Journal có sẵn; khách bình luận trên chuyến |
 | SOC-Q6 | Hồ sơ công khai của khách hàng | Public profiles | Không công khai. Mỗi người chỉ xem trang "Hoạt động của tôi" |
 | SOC-Q7 | "Xe sắp đến điểm đón" theo khoảng cách hoặc thời gian cần ngưỡng và dịch vụ bản đồ | SOC-6 | Thông báo theo sự kiện thật: xe đã rời điểm ngay trước điểm đón của khách |
 

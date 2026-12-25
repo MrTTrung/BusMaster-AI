@@ -1,5 +1,5 @@
 """Social Mobility API (docs/enterprise/SOCIAL_MOBILITY_SPEC.md §5,
-contract API_INTEGRATION_CONTRACT.md §17).
+contract API_INTEGRATION_CONTRACT.md §19).
 
 /public/* : no account, the public company's session (get_public_db).
 Others    : signed in, the account's company (tenancy + RLS). The company and
