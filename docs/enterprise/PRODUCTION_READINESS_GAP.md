@@ -7,7 +7,7 @@ Ngày 2026-12-25, cập nhật sau đợt tích hợp toàn bộ sản phẩm. B
 | # | Khoảng cách | Cần gì | Ai |
 |---|---|---|---|
 | G1 | Chưa có máy chủ, tên miền, chứng chỉ thật; staging chỉ chạy trên máy phát triển | Máy chủ (staging và production), DNS, chứng chỉ, tường lửa (`PRODUCTION_DEPLOYMENT.md` §1) | Chủ dự án (phát sinh chi phí: cần duyệt) |
-| G2 | `ai_smart_bus` thật ở revision cũ (trước tenancy); chưa migrate | Sao lưu → khôi phục vào bản sao → `alembic upgrade head` trên bản sao → so số dòng → `schema_audit` → duyệt → mới làm trên thật | Chủ dự án duyệt; kỹ thuật thực hiện |
+| G2 | `ai_smart_bus` thật ở revision cũ (trước tenancy); chưa migrate. **Diễn tập PASS 2026-12-25** (`G2_MIGRATION_REHEARSAL_REPORT.md`): sao lưu, khôi phục, migrate bản sao, RLS, API đều đạt. Trước khi chạy thật: đổi mật khẩu `postgres`, chuyển backend sang role runtime | Sao lưu → khôi phục vào bản sao → `alembic upgrade head` trên bản sao → so số dòng → `schema_audit` → duyệt → mới làm trên thật | Chủ dự án duyệt; kỹ thuật thực hiện |
 | G3 | Đã push `feature/sm-k-seed-data`, `integration/staging-validation`, `feature/staging-demo-data`. Chưa push `integration/full-product` (4 commit). `develop` chưa có trên remote; `main` chưa có lịch sử dự án | Duyệt push nhánh tích hợp; `develop` fast-forward tới nhánh tích hợp; chọn phương án `main` (`FULL_PRODUCT_INTEGRATION_PLAN.md` §4, khuyến nghị A) | Chủ dự án |
 | G4 | Sao lưu định kỳ, chép ra ngoài máy, thời gian lưu giữ, khôi phục thử hằng tháng | Quyết định tần suất, nơi lưu (có thể tốn phí) | Chủ dự án |
 | G5 | Giám sát và cảnh báo (uptime, lỗi 5xx, dung lượng đĩa, chứng chỉ sắp hết hạn) | Chọn công cụ | Chủ dự án |
