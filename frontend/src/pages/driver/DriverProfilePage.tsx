@@ -29,7 +29,11 @@ export const DriverProfilePage: React.FC = () => {
       const p = await profileService.myProfile();
       setProfile(p); setDraft(p.content); setState('ready');
     } catch (err: unknown) {
-      if (err instanceof ApiError && err.status === 404 && /not created/i.test(err.message)) {
+      // No profile yet: start from an empty form. Matched on the stable code (the message is
+      // Vietnamese since the 404 envelope), or on the unchanged English detail of an older API.
+      // DRIVER_PROFILE_NOT_FOUND (account not linked to a driver) stays an error.
+      if (err instanceof ApiError && err.status === 404
+          && (err.code === 'PROFILE_NOT_FOUND' || /not created/i.test(String(err.details ?? '')))) {
         setProfile(null); setDraft(EMPTY); setState('ready');
       } else {
         setLoadError(getErrorMessage(err, 'Không tải được hồ sơ.')); setState('error');
