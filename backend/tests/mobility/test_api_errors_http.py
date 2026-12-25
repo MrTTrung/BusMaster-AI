@@ -1,4 +1,4 @@
-"""SM-K: the 409/422 envelope as clients receive it. Runtime role."""
+"""The Vietnamese error envelope (SM-K 409/422, then 401/403/404/429) as clients receive it. Runtime role."""
 
 from __future__ import annotations
 
@@ -36,8 +36,26 @@ def test_validation_errors_keep_items_and_add_vietnamese(world):
     assert r.json()["message"].startswith("Dữ liệu gửi lên không hợp lệ: ")
 
 
-def test_other_statuses_are_unchanged(world):
+def test_401_403_404_carry_a_vietnamese_message_and_keep_detail(world):
     staff = world.user("STAFF", branch=world.branch("errors-404"))
     r = client.get(f"/api/v1/mobility/stops/{uuid.uuid4()}", headers=staff.headers)
-    assert r.status_code == 404 and set(r.json()) == {"detail"}
-    assert client.get("/api/v1/mobility/stops").json() == {"detail": "Not authenticated"}
+    assert r.status_code == 404 and r.json() == {
+        "detail": "Stop not found", "code": "STOP_NOT_FOUND",
+        "message": "Không tìm thấy điểm dừng, hoặc điểm dừng nằm ngoài phạm vi bạn được xem."}
+    assert client.get("/api/v1/mobility/stops").json() == {
+        "detail": "Not authenticated", "code": "UNAUTHENTICATED", "message": "Bạn cần đăng nhập để tiếp tục."}
+    r = client.get("/api/v1/users", headers=staff.headers)  # ADMIN only
+    assert r.status_code == 403 and r.json()["code"] == "FORBIDDEN"
+    assert r.json()["detail"] == "Insufficient permissions" and r.json()["message"] == "Bạn không có quyền thực hiện thao tác này."
+    wrong = client.post("/api/v1/auth/login", json={"email": "nobody-errors@example.com", "password": "wrong-password-1"})
+    assert wrong.status_code == 401 and wrong.json()["message"] == "Email hoặc mật khẩu không đúng."
+
+
+def test_translate_404_and_unknown_texts():
+    from app.core.errors import translate
+    assert translate(404, "Vehicles not found") == ("VEHICLE_NOT_FOUND", "Không tìm thấy xe, hoặc xe nằm ngoài phạm vi bạn được xem.")
+    assert translate(404, "Price rule not found")[0] == "PRICE_RULE_NOT_FOUND"
+    assert translate(404, "Spaceship not found")[0] == "NOT_FOUND"  # unknown thing: generic sentence
+    assert translate(404, "Không tìm thấy đơn") == ("NOT_FOUND", "Không tìm thấy đơn")  # already Vietnamese: kept
+    assert translate(403, "Some new English reason") == ("FORBIDDEN", "Bạn không có quyền thực hiện thao tác này.")
+    assert translate(429, "Bạn đã đăng ký quá nhiều lần. Vui lòng thử lại sau.")[1].startswith("Bạn đã đăng ký")

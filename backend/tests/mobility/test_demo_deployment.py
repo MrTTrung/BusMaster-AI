@@ -75,6 +75,8 @@ def test_on_production_real_bookings_go_through_and_demo_ones_never_reach_the_se
     _deploy(monkeypatch, "production")
     assert real.book(real_customer, 0, 2).status_code == 201  # the real business is not affected
     refused = demo.book(demo_customer, 0, 2)
-    assert refused.status_code == 403 and refused.json() == {"detail": "Demo organizations are not available on this deployment"}
+    assert refused.status_code == 403 and refused.json() == {
+        "detail": "Demo organizations are not available on this deployment", "code": "DEMO_NOT_HERE",
+        "message": "Tổ chức demo không được dùng trên môi trường này."}
     _deploy(monkeypatch, "staging")  # on staging the demo company works, but its data still cannot be booked
     assert demo.book(demo_customer, 0, 2).json()["code"] == "DEMO_NOT_BOOKABLE"

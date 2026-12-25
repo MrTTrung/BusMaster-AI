@@ -123,13 +123,14 @@ export class ApiError extends Error {
 
 export const getErrorMessage = (err: unknown, fallback: string): string => {
   if (err instanceof ApiError) {
+    // The API sends a Vietnamese `message` with a stable `code` for 401/403/404/409/422/429.
+    if (err.code && err.message) return err.message;
     if (err.isForbidden) {
       return err.message && !err.message.startsWith('Request failed')
         ? `Không đủ quyền thực hiện thao tác này (${err.message}).`
         : 'Bạn không có quyền thực hiện thao tác này (HTTP 403).';
     }
     if (err.isConflict) {
-      if (err.code) return err.message; // already a Vietnamese sentence from the API (SM-K)
       return err.message && !err.message.startsWith('Request failed')
         ? `Xung đột dữ liệu: ${err.message}`
         : 'Dữ liệu đang bị xung đột hoặc đã tồn tại (HTTP 409).';
@@ -214,7 +215,7 @@ export class ApiClient {
 
       const body = payload && typeof payload === 'object' ? (payload as Record<string, unknown>) : null;
       const detail = body && 'detail' in body ? body.detail : null;
-      // SM-K: 409/422 carry a Vietnamese `message` and a stable `code`; `detail` stays for debugging.
+      // 401/403/404/409/422/429 carry a Vietnamese `message` and a stable `code`; `detail` stays for debugging.
       const message = typeof body?.message === 'string' && body.message.trim() ? body.message.trim() : null;
       const code = typeof body?.code === 'string' ? body.code : null;
 

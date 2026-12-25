@@ -1,4 +1,7 @@
-"""Vietnamese messages for 409 and 422 responses (SM-K).
+"""Vietnamese messages for 401, 403, 404, 409, 422 and 429 responses.
+
+SM-K started with 409 and 422; full product integration (2026-12-25) extended the
+same envelope to 401/403/404/429 so no screen shows raw English to a user.
 
 The response keeps everything it had and gains two fields:
 
@@ -23,6 +26,10 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 GENERIC = {
+    401: ("UNAUTHENTICATED", "Phiên đăng nhập đã hết hạn hoặc không hợp lệ. Vui lòng đăng nhập lại."),
+    403: ("FORBIDDEN", "Bạn không có quyền thực hiện thao tác này."),
+    404: ("NOT_FOUND", "Không tìm thấy dữ liệu yêu cầu, hoặc dữ liệu nằm ngoài phạm vi bạn được xem."),
+    429: ("TOO_MANY_REQUESTS", "Bạn đã gửi quá nhiều yêu cầu. Vui lòng thử lại sau."),
     409: ("CONFLICT", "Yêu cầu xung đột với dữ liệu hiện tại. Vui lòng tải lại trang và thử lại."),
     422: ("UNPROCESSABLE", "Dữ liệu gửi lên không hợp lệ."),
 }
@@ -30,6 +37,22 @@ TRANSLATED_STATUSES = frozenset(GENERIC)
 
 # Exact English details -> (code, Vietnamese message).
 MESSAGES: dict[str, tuple[str, str]] = {
+    # 401 / 403 / 429: authentication, access, limits
+    "Not authenticated": ("UNAUTHENTICATED", "Bạn cần đăng nhập để tiếp tục."),
+    "Incorrect email or password": ("INVALID_CREDENTIALS", "Email hoặc mật khẩu không đúng."),
+    "Account is inactive": ("ACCOUNT_INACTIVE", "Tài khoản đã bị vô hiệu hoá. Vui lòng liên hệ quản trị viên."),
+    "Organization is inactive": ("ORGANIZATION_INACTIVE", "Công ty của tài khoản này đang tạm ngưng hoạt động."),
+    "Insufficient permissions": ("FORBIDDEN", "Bạn không có quyền thực hiện thao tác này."),
+    "STAFF can only use its own branch": ("OTHER_BRANCH", "Nhân viên chỉ thao tác được trên chi nhánh của mình."),
+    "You do not have access to this trip": ("NO_ACCESS", "Bạn không có quyền xem chuyến này."),
+    "You do not have access to this booking": ("NO_ACCESS", "Bạn không có quyền xem đơn này."),
+    "You cannot create a booking for another customer": ("NO_ACCESS", "Bạn không thể đặt vé thay cho khách hàng khác."),
+    "Customers cannot set booking prices": ("NO_ACCESS", "Khách hàng không tự đặt giá cho đơn."),
+    "Demo organizations are not available on this deployment": (
+        "DEMO_NOT_HERE", "Tổ chức demo không được dùng trên môi trường này."),
+    "Too many failed login attempts. Try again later.": (
+        "LOGIN_RATE_LIMITED", "Bạn đã đăng nhập sai quá nhiều lần. Vui lòng thử lại sau ít phút."),
+    "Profile not created yet": ("PROFILE_NOT_FOUND", "Hồ sơ chưa được tạo."),
     # duplicates / concurrent changes
     "Duplicate value": ("DUPLICATE", "Dữ liệu bị trùng với dữ liệu đã có."),
     "License plate already exists": ("DUPLICATE_PLATE", "Biển số xe đã tồn tại."),
@@ -190,6 +213,18 @@ PATTERNS: list[tuple[re.Pattern[str], str, str]] = [
 ]
 WHAT = {"booking": "đơn/vé", "trip": "chuyến", "post": "bài viết", "profile": "hồ sơ"}
 
+# "<Thing> not found" (404) -> the thing in Vietnamese; the code names it, e.g. VEHICLE_NOT_FOUND.
+_NOT_FOUND = re.compile(r"(?P<what>[A-Z][A-Za-z ]{1,40}?) not found")
+NOT_FOUND_WHAT = {
+    "vehicle": "xe", "vehicles": "xe", "trip": "chuyến", "booking": "đơn/vé", "user": "tài khoản",
+    "driver": "tài xế", "drivers": "tài xế", "post": "bài viết", "payment": "thanh toán",
+    "customer": "khách hàng", "schedule": "lịch điều hành", "price rule": "quy tắc giá",
+    "refund": "yêu cầu hoàn tiền", "category": "danh mục", "incident": "sự cố",
+    "maintenance record": "lịch bảo dưỡng", "driver profile": "hồ sơ tài xế", "review": "đánh giá",
+    "branch": "chi nhánh", "cost": "khoản chi phí", "document": "giấy tờ", "organization": "công ty",
+    "route": "tuyến", "stop": "điểm dừng",
+}
+
 _VIETNAMESE = re.compile(r"[ăâđêôơưáàảãạấầẩẫậắằẳẵặéèẻẽẹếềểễệíìỉĩịóòỏõọốồổỗộớờởỡợúùủũụứừửữựýỳỷỹỵ]", re.IGNORECASE)
 
 # pydantic error type -> Vietnamese (ctx values are filled in when present).
@@ -228,7 +263,7 @@ VALIDATION = {
 
 
 def translate(status_code: int, detail: Any) -> tuple[str, str]:
-    """(code, Vietnamese message) for a 409/422 detail."""
+    """(code, Vietnamese message) for a 401/403/404/409/422/429 detail."""
     generic_code, generic_message = GENERIC.get(status_code, GENERIC[409])
     if isinstance(detail, dict):
         code = str(detail.get("code") or generic_code).upper()
@@ -239,6 +274,14 @@ def translate(status_code: int, detail: Any) -> tuple[str, str]:
     text = detail.strip()
     if text in MESSAGES:
         return MESSAGES[text]
+    if status_code == 404:
+        match = _NOT_FOUND.fullmatch(text)
+        key = match.group("what").lower() if match else ""
+        key = {"vehicles": "vehicle", "drivers": "driver"}.get(key, key)  # profile kinds are plural
+        what = NOT_FOUND_WHAT.get(key)
+        if what:
+            code = key.upper().replace(" ", "_") + "_NOT_FOUND"
+            return code, f"Không tìm thấy {what}, hoặc {what} nằm ngoài phạm vi bạn được xem."
     for pattern, code, template in PATTERNS:
         match = pattern.fullmatch(text)
         if match:

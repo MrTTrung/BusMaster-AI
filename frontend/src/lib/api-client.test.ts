@@ -42,6 +42,24 @@ describe('API errors (SM-K)', () => {
   });
 });
 
+describe('401/403/404 envelope (full product integration)', () => {
+  it('shows the Vietnamese message of a 404 and of a 403, keeping detail for debugging', async () => {
+    reply(404, { detail: 'Vehicle not found', code: 'VEHICLE_NOT_FOUND', message: 'Không tìm thấy xe, hoặc xe nằm ngoài phạm vi bạn được xem.' });
+    const err = (await apiClient.get('/api/v1/vehicles/x', { auth: false }).catch((e: ApiError) => e)) as ApiError;
+    expect(getErrorMessage(err, 'x')).toBe('Không tìm thấy xe, hoặc xe nằm ngoài phạm vi bạn được xem.');
+    expect(err.details).toBe('Vehicle not found');
+    reply(403, { detail: 'Insufficient permissions', code: 'FORBIDDEN', message: 'Bạn không có quyền thực hiện thao tác này.' });
+    const denied = await apiClient.get('/api/v1/users', { auth: false }).catch((e: ApiError) => e);
+    expect(getErrorMessage(denied, 'x')).toBe('Bạn không có quyền thực hiện thao tác này.');
+  });
+
+  it('still explains a 403 from an older API without code', async () => {
+    reply(403, { detail: 'Insufficient permissions' });
+    const err = await apiClient.get('/api/v1/users', { auth: false }).catch((e: ApiError) => e);
+    expect(getErrorMessage(err, 'x')).toBe('Không đủ quyền thực hiện thao tác này (Insufficient permissions).');
+  });
+});
+
 describe('No HTTP answer (staging validation)', () => {
   it('turns the browser "Failed to fetch" into a Vietnamese message, keeping the original', async () => {
     vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'));
