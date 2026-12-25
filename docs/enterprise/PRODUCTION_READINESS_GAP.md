@@ -7,7 +7,7 @@ Ngày 2026-12-25, cập nhật sau đợt tích hợp toàn bộ sản phẩm. B
 | # | Khoảng cách | Cần gì | Ai |
 |---|---|---|---|
 | G1 | Chưa có máy chủ, tên miền, chứng chỉ thật; staging chỉ chạy trên máy phát triển | Máy chủ (staging và production), DNS, chứng chỉ, tường lửa (`PRODUCTION_DEPLOYMENT.md` §1) | Chủ dự án (phát sinh chi phí: cần duyệt) |
-| G2 | `ai_smart_bus` thật ở revision cũ (trước tenancy); chưa migrate. **Diễn tập PASS 2026-12-25** (`G2_MIGRATION_REHEARSAL_REPORT.md`): sao lưu, khôi phục, migrate bản sao, RLS, API đều đạt. Trước khi chạy thật: đổi mật khẩu `postgres`, chuyển backend sang role runtime | Sao lưu → khôi phục vào bản sao → `alembic upgrade head` trên bản sao → so số dòng → `schema_audit` → duyệt → mới làm trên thật | Chủ dự án duyệt; kỹ thuật thực hiện |
+| G2 | **XONG 2026-12-25** (`G2_PRODUCTION_MIGRATION_REPORT.md`). `ai_smart_bus` thật đã lên `d3e5f7a9b1c4` bằng `bus_migrator` (không superuser); dữ liệu cũ không đổi (md5 15 bảng); backend chạy bằng `bus_app` (không SUPERUSER/BYPASSRLS, không sở hữu đối tượng); RLS và API 22/22 kiểm bằng role runtime. Mật khẩu `postgres` giữ nguyên theo quyết định chủ dự án. Diễn tập: `G2_MIGRATION_REHEARSAL_REPORT.md` | Còn lại: xoá `POSTGRES_USER`/`POSTGRES_PASSWORD` khỏi `backend/.env` (cần duyệt); sao lưu ngoài máy (G4) | Chủ dự án |
 | G3 | Đã push `feature/sm-k-seed-data`, `integration/staging-validation`, `feature/staging-demo-data`. Chưa push `integration/full-product` (4 commit). `develop` chưa có trên remote; `main` chưa có lịch sử dự án | Duyệt push nhánh tích hợp; `develop` fast-forward tới nhánh tích hợp; chọn phương án `main` (`FULL_PRODUCT_INTEGRATION_PLAN.md` §4, khuyến nghị A) | Chủ dự án |
 | G4 | Sao lưu định kỳ, chép ra ngoài máy, thời gian lưu giữ, khôi phục thử hằng tháng | Quyết định tần suất, nơi lưu (có thể tốn phí) | Chủ dự án |
 | G5 | Giám sát và cảnh báo (uptime, lỗi 5xx, dung lượng đĩa, chứng chỉ sắp hết hạn) | Chọn công cụ | Chủ dự án |
@@ -76,7 +76,7 @@ Cột "Nhập bằng" là công cụ đã có và đã kiểm trên staging. D�
 
 ## 5. Điều kiện để nhập dữ liệu thật
 
-1. Duyệt G3 (push, merge) và G2 (migrate bản sao rồi bản thật, có sao lưu).
+1. Duyệt G3 (push, merge). G2 đã xong 2026-12-25.
 2. Chạy lại `schema_audit` và bộ E2E staging trên đúng phiên bản sẽ triển khai.
 3. Có ít nhất D1, D2, D3, D7, D8 (kèm căn cứ), D9, D10 và quyết định về huỷ vé (D-11).
 4. Dữ liệu cá nhân (D4, D5) chỉ do ADMIN nhập và xác minh trong ứng dụng.
@@ -90,7 +90,7 @@ Staging đạt **không** có nghĩa Production sẵn sàng. Trạng thái từn
 | 1 | Máy chủ | Compose production, kiểm cấu hình 63 mục | Máy chủ staging và production thật | BLOCKED-INFRA (G1, cần duyệt chi phí) |
 | 2 | Tên miền, HTTPS | Nginx TLS 1.2/1.3, HSTS, chặn SNI lạ (kiểm trên staging với chứng chỉ tự ký) | Tên miền, chứng chỉ thật, gia hạn tự động | BLOCKED-INFRA |
 | 3 | Reverse proxy | Nginx đã kiểm: 444/301, header bảo mật, 413, ẩn tài liệu API | Chạy trên máy chủ thật | PASS (staging) |
-| 4 | Database production | Owner tách runtime, FORCE RLS, `schema_audit` 0 lỗi | Migrate `ai_smart_bus` thật theo G2 | NEEDS APPROVAL |
+| 4 | Database production | Owner tách runtime, FORCE RLS, `schema_audit` 0 lỗi | Database production trên máy chủ thật (G1). `ai_smart_bus` cục bộ đã migrate, chạy bằng role runtime | PASS (cục bộ, G2) |
 | 5 | Sao lưu ngoài máy chủ | Hàm sao lưu có SHA-256, đếm dòng, revision | Nơi lưu ngoài máy, lịch, thời hạn giữ (G4) | BLOCKED-BD/INFRA |
 | 6 | Khôi phục thử | Đạt trên staging (35 bảng khớp, database tạm) | Lịch khôi phục thử hằng tháng trên máy chủ thật | PASS (staging) |
 | 7 | Giám sát | Healthcheck container, `/health` | Uptime, lỗi 5xx, đĩa, chứng chỉ (G5) | BLOCKED-INFRA |
