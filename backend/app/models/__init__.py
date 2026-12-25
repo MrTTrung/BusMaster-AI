@@ -23,6 +23,9 @@ from app.models.profile import DriverProfile, VehicleProfile
 from app.models.review import Review
 from app.models.blog import BlogBookmark, BlogCategory, BlogPost
 from app.models.vehicle_cost import VehicleCost
+from app.models.social import (
+    Comment, CommentReport, Notification, OperatorFollow, TripLike, TripSave,
+)
 
 __all__ = [
     "Organization",
@@ -56,6 +59,12 @@ __all__ = [
     "BlogPost",
     "BlogBookmark",
     "VehicleCost",
+    "Comment",
+    "CommentReport",
+    "Notification",
+    "OperatorFollow",
+    "TripLike",
+    "TripSave",
     "RideTripStop",
     "RideBooking",
     "RideSeatSegment",

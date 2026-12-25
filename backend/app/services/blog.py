@@ -199,6 +199,7 @@ def review(db: Session, user: User, post_id: uuid.UUID, approve: bool, reason: O
     if approve:
         _refuse_editor_notes(db, post)
     post.reviewed_by, post.reviewed_at, post.updated_at = user.id, _now(), func.now()
+    first_publication = approve and post.published is None
     if approve:
         post.status, post.review_note = "PUBLISHED", None
         post.published, post.published_at = audit.snapshot(post, BlogPost.CONTENT), _now()
@@ -206,6 +207,9 @@ def review(db: Session, user: User, post_id: uuid.UUID, approve: bool, reason: O
         post.status, post.review_note = "REJECTED", reason
     audit.stage(db, user, f"blog_post.{'publish' if approve else 'reject'}", target=post,
                 after={"status": post.status, **({"reason": reason} if reason else {})})
+    if first_publication:  # Social Mobility SOC-6: followers hear about a new post once
+        from app.services.social import notify
+        notify.stage_journal_post(db, post.id, post.title, user)
     _commit(db, "Post was changed at the same time, retry")
     db.refresh(post)
     return post

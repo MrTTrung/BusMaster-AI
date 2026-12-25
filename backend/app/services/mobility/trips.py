@@ -199,6 +199,8 @@ def _set_status(db: Session, user: User, trip: RideTrip, status: str, action: st
     trip.status = status
     trip.updated_at = func.now()
     audit.stage(db, user, action, target=trip, before=before, after={"status": status}, **extra)
+    from app.services.social import notify  # Social Mobility SOC-6: same transaction as the change
+    notify.stage_trip_status(db, trip, status, user)
     commit(db)
 
 

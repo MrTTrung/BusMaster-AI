@@ -56,9 +56,11 @@ PROFILE_TABLES = ("vehicle_profiles", "driver_profiles")  # migration e3f5a7b9c1
 REVIEW_TABLES = ("reviews",)  # migration f5a7b9c1d3e5 (SM-E2)
 BLOG_TABLES = ("blog_categories", "blog_posts", "blog_bookmarks")  # migration a7b9c1d3e5f7 (SM-F1)
 VEHICLE_COST_TABLES = ("vehicle_costs",)  # migration b9c1d3e5f7a9 (ERP-1)
+SOCIAL_TABLES = ("operator_follows", "social_trip_likes", "social_trip_saves", "social_comments",
+                 "social_reports", "notifications")  # migration b2d4f6a8c0e2 (Social Mobility)
 TENANT_TABLES = (CORE_TENANT_TABLES + SHARED_RIDE_TABLES + LIVE_TRIP_TABLES + FLEET_DOCUMENT_TABLES
                  + PROFILE_TABLES + REVIEW_TABLES + BLOG_TABLES
-                 + VEHICLE_COST_TABLES)
+                 + VEHICLE_COST_TABLES + SOCIAL_TABLES)
 # Columns of organizations the runtime role may update (company settings).
 CORE_ORGANIZATION_UPDATE_COLUMNS = ("name", "updated_at")
 ORGANIZATION_UPDATE_COLUMNS = CORE_ORGANIZATION_UPDATE_COLUMNS + ("ride_customer_cancel_cutoff_minutes",)

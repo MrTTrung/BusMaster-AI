@@ -79,6 +79,9 @@ def stop_event(db: Session, user: User, trip_id: uuid.UUID, stop_order: int, eve
         stop.departed_at = now()
     audit.stage(db, user, f"ride_trip.stop_{event}", target=trip, before=None,
                 after={"stop_order": stop_order, "stop_id": str(stop.stop_id)})
+    if event == "depart":  # Social Mobility SOC-6: real event, same transaction
+        from app.services.social import notify
+        notify.stage_departed(db, trip, stop_order, stop.stop.name)
     commit(db)
     return load_trip(db, trip.id)
 

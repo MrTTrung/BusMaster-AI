@@ -125,6 +125,23 @@ class World:
         branch_ids = list(self.branches.values())
         user_ids = [a.id for a in self.accounts]
         with self.owner.begin() as o:
+            if o.execute(text("SELECT to_regclass('public.notifications')")).scalar() is not None:
+                # Social Mobility rows of the world's users, trips (pytest branches) or company B, children first
+                mine = "(SELECT id FROM users WHERE email LIKE :d)"
+                trips = "(SELECT id FROM ride_trips WHERE branch_id IN (SELECT id FROM branches WHERE code LIKE 'PYM%'))"
+                comments = f"(SELECT id FROM social_comments WHERE author_id IN {mine} OR ride_trip_id IN {trips})"
+                p = {"ob": self.org_b, "d": f"%@{DOMAIN}"}
+                o.execute(text(f"DELETE FROM notifications WHERE organization_id = :ob OR user_id IN {mine} "
+                               f"OR ride_trip_id IN {trips} OR comment_id IN {comments}"), p)
+                o.execute(text(f"DELETE FROM social_reports WHERE organization_id = :ob OR reporter_id IN {mine} "
+                               f"OR comment_id IN {comments}"), p)
+                o.execute(text(f"UPDATE social_comments SET parent_id = NULL WHERE organization_id = :ob "
+                               f"OR id IN {comments}"), p)
+                o.execute(text(f"DELETE FROM social_comments WHERE organization_id = :ob OR id IN {comments}"), p)
+                for table in ("social_trip_likes", "social_trip_saves"):
+                    o.execute(text(f"DELETE FROM {table} WHERE organization_id = :ob OR user_id IN {mine} "
+                                   f"OR ride_trip_id IN {trips}"), p)
+                o.execute(text(f"DELETE FROM operator_follows WHERE organization_id = :ob OR user_id IN {mine}"), p)
             if o.execute(text("SELECT to_regclass('public.reviews')")).scalar() is not None:
                 o.execute(text("DELETE FROM reviews WHERE organization_id = :ob OR customer_id IN "
                                "(SELECT id FROM customers WHERE user_id IN (SELECT id FROM users WHERE email LIKE :d))"),

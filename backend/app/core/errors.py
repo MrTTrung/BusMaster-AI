@@ -53,6 +53,18 @@ MESSAGES: dict[str, tuple[str, str]] = {
     "Too many failed login attempts. Try again later.": (
         "LOGIN_RATE_LIMITED", "Bạn đã đăng nhập sai quá nhiều lần. Vui lòng thử lại sau ít phút."),
     "Profile not created yet": ("PROFILE_NOT_FOUND", "Hồ sơ chưa được tạo."),
+    "Too many comments, try again later": ("COMMENT_RATE_LIMITED", "Bạn bình luận quá nhanh. Vui lòng thử lại sau ít phút."),
+    # Social Mobility (SOC-5)
+    "Comment is empty": ("COMMENT_EMPTY", "Bình luận không được để trống."),
+    "Comment is too long": ("COMMENT_TOO_LONG", "Bình luận quá dài (tối đa 1000 ký tự)."),
+    "Reply to the original comment": ("REPLY_DEPTH", "Chỉ trả lời được bình luận gốc."),
+    "This comment is no longer visible": ("COMMENT_NOT_VISIBLE", "Bình luận này không còn hiển thị."),
+    "Duplicate comment": ("DUPLICATE_COMMENT", "Bạn vừa gửi bình luận giống hệt."),
+    "Only a visible comment can be changed": ("COMMENT_NOT_EDITABLE", "Chỉ sửa hoặc xoá được bình luận đang hiển thị."),
+    "You cannot report your own comment": ("REPORT_OWN", "Bạn không thể báo cáo bình luận của chính mình."),
+    "You already reported this comment": ("DUPLICATE_REPORT", "Bạn đã báo cáo bình luận này."),
+    "Only a hidden comment can be shown again": ("COMMENT_NOT_HIDDEN", "Chỉ hiện lại được bình luận đang bị ẩn."),
+    "The report is already handled": ("REPORT_HANDLED", "Báo cáo này đã được xử lý."),
     # duplicates / concurrent changes
     "Duplicate value": ("DUPLICATE", "Dữ liệu bị trùng với dữ liệu đã có."),
     "License plate already exists": ("DUPLICATE_PLATE", "Biển số xe đã tồn tại."),
@@ -195,7 +207,7 @@ PATTERNS: list[tuple[re.Pattern[str], str, str]] = [
      "Không đủ ghế trên chặng này: còn {x} ghế."),
     (re.compile(r"Only a SCHEDULED trip can be opened \(it is (?P<x>\w+)\)"), "TRIP_NOT_SCHEDULED",
      "Chỉ mở bán được chuyến đang lên lịch (chuyến đang ở trạng thái {x})."),
-    (re.compile(r"A (?P<x>\w+) (?P<what>booking|trip|post|profile) cannot (?:be [a-z ]+|change to \w+)"),
+    (re.compile(r"A (?P<x>\w+) (?P<what>booking|trip|post|profile|comment) cannot (?:be [a-z ]+|change to \w+)"),
      "STATUS_TRANSITION", "Không thể thực hiện thao tác này với {what} ở trạng thái {x}."),
     (re.compile(r"This driver still has (?P<x>\d+) unfinished trip\(s\); reassign or complete them first"),
      "DRIVER_HAS_TRIPS", "Tài xế còn {x} chuyến chưa xong: hãy phân công lại hoặc hoàn thành trước."),
@@ -211,7 +223,7 @@ PATTERNS: list[tuple[re.Pattern[str], str, str]] = [
     (re.compile(r"(?P<x>\w+) cannot be null"), "NULL_FIELD", "Trường {x} không được để trống."),
     (re.compile(r"Status must be one of: .*"), "STATUS_INVALID", "Trạng thái không hợp lệ."),
 ]
-WHAT = {"booking": "đơn/vé", "trip": "chuyến", "post": "bài viết", "profile": "hồ sơ"}
+WHAT = {"booking": "đơn/vé", "trip": "chuyến", "post": "bài viết", "profile": "hồ sơ", "comment": "bình luận"}
 
 # "<Thing> not found" (404) -> the thing in Vietnamese; the code names it, e.g. VEHICLE_NOT_FOUND.
 _NOT_FOUND = re.compile(r"(?P<what>[A-Z][A-Za-z ]{1,40}?) not found")
@@ -222,7 +234,8 @@ NOT_FOUND_WHAT = {
     "refund": "yêu cầu hoàn tiền", "category": "danh mục", "incident": "sự cố",
     "maintenance record": "lịch bảo dưỡng", "driver profile": "hồ sơ tài xế", "review": "đánh giá",
     "branch": "chi nhánh", "cost": "khoản chi phí", "document": "giấy tờ", "organization": "công ty",
-    "route": "tuyến", "stop": "điểm dừng",
+    "route": "tuyến", "stop": "điểm dừng", "comment": "bình luận", "notification": "thông báo",
+    "report": "báo cáo", "operator": "nhà xe",
 }
 
 _VIETNAMESE = re.compile(r"[ăâđêôơưáàảãạấầẩẫậắằẳẵặéèẻẽẹếềểễệíìỉĩịóòỏõọốồổỗộớờởỡợúùủũụứừửữựýỳỷỹỵ]", re.IGNORECASE)

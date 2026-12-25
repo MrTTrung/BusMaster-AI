@@ -61,6 +61,9 @@ class Settings(BaseSettings):
     # clock up to LOCATION_FUTURE_TOLERANCE_SECONDS ahead of the server is accepted.
     LOCATION_STALE_SECONDS: int = 120
     LOCATION_FUTURE_TOLERANCE_SECONDS: int = 30
+    # Social Mobility anti-spam (technical settings, SOC-A5; not business rules).
+    SOCIAL_COMMENT_MAX_PER_WINDOW: int = 10
+    SOCIAL_COMMENT_WINDOW_SECONDS: int = 300
 
     POSTGRES_SERVER: str = "localhost"
     POSTGRES_USER: str = "postgres"

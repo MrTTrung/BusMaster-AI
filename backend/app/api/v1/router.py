@@ -22,6 +22,7 @@ from app.api.v1.endpoints import (
     reviews,
     schedules,
     showcase,
+    social,
     trips,
     users,
     vehicle_costs,
@@ -67,5 +68,6 @@ api_router.include_router(
 api_router.include_router(incidents.router, tags=["incidents"])
 api_router.include_router(maintenance.router, tags=["maintenance"])
 api_router.include_router(mobility.router, prefix="/mobility", tags=["mobility"])
+api_router.include_router(social.router, prefix="/social", tags=["social"])
 api_router.include_router(ai.router, prefix="/ai", tags=["ai"])
 api_router.include_router(ai_copilot.router, prefix="/ai", tags=["ai-copilot"])
