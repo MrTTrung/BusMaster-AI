@@ -77,6 +77,9 @@ check("staging: keeps APP_ENV, runtime role and images of the base file",
       and not any("image" in s or "build" in s for s in ssvc.values()))
 check("staging: proxy only on 127.0.0.1", ssvc["proxy"]["ports"] and all(p.startswith("127.0.0.1:") for p in ssvc["proxy"]["ports"]))
 check("staging: only backend/migrate/proxy adjusted", set(ssvc) == {"backend", "migrate", "proxy"})
+check("public company selectable on staging only (production always serves default)",
+      ssvc["backend"]["environment"].get("PUBLIC_ORGANIZATION_CODE") == "${PUBLIC_ORGANIZATION_CODE:-default}"
+      and not any("PUBLIC_ORGANIZATION_CODE" in svc[n].get("environment", {}) for n in svc))
 s_sub = ipaddress.ip_network("172.31.0.0/24"); s_pip = ipaddress.ip_address("172.31.0.10")
 check("staging: own subnet, proxy address inside it and trusted by backend",
       s_pip in s_sub and not s_sub.overlaps(sub)

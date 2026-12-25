@@ -31,7 +31,7 @@ REQUIRED = [
 KNOWN = set(REQUIRED) | {
     "HTTP_PORT", "HTTPS_PORT", "HSTS_MAX_AGE", "APP_VERSION", "BACKPLANE_SUBNET", "PROXY_IP",
     "AI_PROVIDER", "AI_API_KEY", "AI_MODEL", "VITE_SUPPORT_PHONE", "VITE_SUPPORT_ZALO_URL",
-    "DEPLOYMENT_ENVIRONMENT",
+    "DEPLOYMENT_ENVIRONMENT", "PUBLIC_ORGANIZATION_CODE",
 }
 SECRETS = ["SECRET_KEY", "POSTGRES_PASSWORD", "APP_DB_PASSWORD", "AI_API_KEY"]
 WEAK = {"", "postgres", "password", "changeme", "change-me", "admin", "root", "secret", "123456",
@@ -152,6 +152,11 @@ def main(argv: list[str]) -> int:
         errors.append("DEPLOYMENT_ENVIRONMENT: must be production or staging")
     elif deployment == "staging":
         warnings.append("DEPLOYMENT_ENVIRONMENT=staging: demo organizations are allowed - never use it for the real business")
+    public = get("PUBLIC_ORGANIZATION_CODE").strip()
+    if public and public != "default" and deployment != "staging":
+        errors.append("PUBLIC_ORGANIZATION_CODE: only staging may serve another company on the public pages")
+    elif public.startswith("demo-"):
+        warnings.append(f"PUBLIC_ORGANIZATION_CODE={public}: the public pages show a demo organization")
 
     # The image tag is what an application rollback goes back to: an empty or
     # generic tag makes every build overwrite the previous version's images.

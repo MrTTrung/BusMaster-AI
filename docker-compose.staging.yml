@@ -14,6 +14,7 @@
 #     staging stack can never present itself as production by mistake. APP_ENV stays
 #     "production" (from the base file): same strict start-up checks, and demo
 #     organizations are allowed (decision SM-K-Q3);
+#   * PUBLIC_ORGANIZATION_CODE may name a demo organization for the public pages;
 #   * the proxy is published on 127.0.0.1 only, on high ports;
 #   * its own backplane subnet and proxy address, so both stacks can run side by side.
 #
@@ -27,6 +28,10 @@ services:
     environment:
       DEPLOYMENT_ENVIRONMENT: staging
       FORWARDED_ALLOW_IPS: ${PROXY_IP:-172.31.0.10}
+      # Company served by the public pages and public registration. Staging may point
+      # it at a demo organization to show the demo site (with the DEMO banner);
+      # production never sets it and always serves "default".
+      PUBLIC_ORGANIZATION_CODE: ${PUBLIC_ORGANIZATION_CODE:-default}
 
   migrate:
     environment:
