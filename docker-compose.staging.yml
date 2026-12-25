@@ -32,6 +32,9 @@ services:
       # it at a demo organization to show the demo site (with the DEMO banner);
       # production never sets it and always serves "default".
       PUBLIC_ORGANIZATION_CODE: ${PUBLIC_ORGANIZATION_CODE:-default}
+      # Demo companies shown together on the demo site (docs/enterprise/SOCIAL_DEMO.md). Read-only;
+      # empty: off. The backend ignores real companies in this list and ignores it on production.
+      DEMO_NETWORK_ORGANIZATION_CODES: ${DEMO_NETWORK_ORGANIZATION_CODES:-}
 
   migrate:
     environment:

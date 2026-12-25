@@ -71,6 +71,10 @@ node tests/e2e/staging/demo_ui.mjs                                              
 - Căn cứ duyệt điểm dừng là chuỗi giữ chỗ ghi rõ "[DEMO] Không phải căn cứ pháp lý"; giấy tờ xe để "chờ xác minh"; giá chặng là số minh hoạ, không phải chính sách giá.
 - Mật khẩu chung của tài khoản demo nằm trong `tests/e2e/out/demo_seed_accounts.json` (git-ignored).
 
+### Demo mạng xã hội nhiều nhà xe
+
+Sáu nhà xe demo khác, cùng hiện trên một trang: xem `docs/enterprise/SOCIAL_DEMO.md` (lệnh `scripts/social_demo.sh`, biến `DEMO_NETWORK_ORGANIZATION_CODES`). Bộ `demo-busmaster` ở trên giữ nguyên.
+
 ## 5. Sao lưu và khôi phục
 
 Dùng đúng các hàm `bus_backup`, `bus_restore`, `bus_verify_restore` của `PRODUCTION_DEPLOYMENT.md` mục 6, chỉ thay `dc` bằng `dcs`, thư mục sao lưu và file env. Sau khi khôi phục: `db_roles apply-grants`, `db_roles verify`, `schema_audit` (trước `apply-grants`, audit báo thiếu quyền: hệ thống đóng, không mở).

@@ -80,6 +80,9 @@ check("staging: only backend/migrate/proxy adjusted", set(ssvc) == {"backend", "
 check("public company selectable on staging only (production always serves default)",
       ssvc["backend"]["environment"].get("PUBLIC_ORGANIZATION_CODE") == "${PUBLIC_ORGANIZATION_CODE:-default}"
       and not any("PUBLIC_ORGANIZATION_CODE" in svc[n].get("environment", {}) for n in svc))
+check("demo network selectable on staging only",
+      ssvc["backend"]["environment"].get("DEMO_NETWORK_ORGANIZATION_CODES") == "${DEMO_NETWORK_ORGANIZATION_CODES:-}"
+      and not any("DEMO_NETWORK_ORGANIZATION_CODES" in svc[n].get("environment", {}) for n in svc))
 s_sub = ipaddress.ip_network("172.31.0.0/24"); s_pip = ipaddress.ip_address("172.31.0.10")
 check("staging: own subnet, proxy address inside it and trusted by backend",
       s_pip in s_sub and not s_sub.overlaps(sub)

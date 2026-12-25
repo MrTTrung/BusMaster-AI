@@ -37,3 +37,7 @@ Quay lui: chạy lại backend cũ là đủ, 6 bảng mới không ảnh hưở
 - Bộ đếm chống spam nằm trong bộ nhớ của từng tiến trình backend. Chạy nhiều tiến trình thì giới hạn thực tế nhân lên theo số tiến trình.
 - Bảng thông báo chưa có chính sách xoá dữ liệu cũ.
 - Phần chờ quyết định: xem `SOCIAL_MOBILITY_SPEC.md` mục 3.
+
+## Bổ sung: dữ liệu DEMO
+
+Bộ dữ liệu 6 nhà xe hư cấu, lệnh seed/report/reset, trang `/operators`, `/operators/:slug`, `/members` và chế độ DEMO SIMULATION. Hướng dẫn, cách đăng nhập và giới hạn: `SOCIAL_DEMO.md`. Không có migration mới. Mặc định tắt: khi không đặt `DEMO_NETWORK_ORGANIZATION_CODES`, trang của công ty thật giữ nguyên hành vi.
