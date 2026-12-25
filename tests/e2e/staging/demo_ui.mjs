@@ -157,6 +157,11 @@ try {
   check('Dashboard has data (6 vehicles, 5 drivers, 18 customers)', /\b6\b/.test(dash) && /\b5\b/.test(dash) && /\b18\b/.test(dash), dash.slice(0, 400));
   check('Dashboard shows no revenue invented for the demo', !/[1-9][\d.,]*\s*(₫|đ|VND)/.test(dash.replace(/0\s*(₫|đ|VND)/g, '')), dash.slice(0, 400));
   check('Dashboard: no error, no cross-company data', !(await errorShown()) && (await leakFree()));
+  check('Dashboard counts Shared Ride separately (5 open, 1 running, 3 scheduled)', await ev(`(() => {
+    const g = document.querySelector('[aria-label="Chỉ số đi chung theo tuyến"]'); if (!g) return false;
+    const t = g.innerText; return /Chuyến đang mở bán\\s*5/.test(t) && /Chuyến đang chạy\\s*1/.test(t) && /Chuyến đã lên lịch\\s*3/.test(t); })()`),
+    await ev(`document.querySelector('[aria-label="Chỉ số đi chung theo tuyến"]')?.innerText || 'strip missing'`));
+  check('Dashboard system data lists 11 Shared Ride trips', /Chuyến đi chung\s*11/.test(await text()));
   await shot('10-admin-dashboard-desktop');
   await pageOk('/admin/vehicles', ['DEMO-29B01', 'DEMO-45C01'], 'Vehicles list shows the 6 demo vehicles');
   await shot('11-admin-vehicles-desktop');
@@ -206,6 +211,9 @@ try {
   const cusBad = await mobilePass([['/profile', 'profile'], ['/my-rides', 'my-rides']], '41-customer');
   check('Customer pages on mobile: no horizontal scroll, no error', cusBad.length === 0, cusBad.join(', '));
 
+  await goto('/fleet/vehicles/00000000-0000-0000-0000-000000000000');
+  await sleep(1500);
+  check('Unknown vehicle page: Vietnamese message, no raw English "not found"', !/not found/i.test(await text()), (await text()).slice(0, 200));
   check('No 5xx response during the run', serverErrors.length === 0, serverErrors.join(' | '));
   check('No uncaught browser error', consoleErrors.length === 0, consoleErrors.join(' | '));
   check('No CSP violation', cspViolations.length === 0, cspViolations.join(' | '));

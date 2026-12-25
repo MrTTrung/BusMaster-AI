@@ -45,7 +45,7 @@ class RecordingLLM:
 
 
 def _result(n_vehicles: int = 3, n_drivers: int = 2, *, excluded: bool = True) -> AvailabilityResult:
-    start = datetime.now(VN_TZ) + timedelta(days=2)
+    start = (datetime.now(VN_TZ) + timedelta(days=2)).replace(minute=0, second=0, microsecond=0)  # same window for two calls
     vehicles = []
     for i in range(n_vehicles):
         v = VehicleOption(uuid.uuid4(), f"29B-{i:03d}.{i:02d}", "Xe khách", 29 + i, "AVAILABLE", None, None)
