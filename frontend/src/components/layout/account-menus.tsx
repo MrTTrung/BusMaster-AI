@@ -1,6 +1,6 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bus, ClipboardList, ExternalLink, IdCard, LayoutDashboard, LogOut, MessagesSquare, UserRound } from 'lucide-react';
+import { Activity, Bus, ClipboardList, ExternalLink, IdCard, LayoutDashboard, LogOut, MessagesSquare, UserRound } from 'lucide-react';
 import { AdminTriggerFace, PublicTriggerFace, adminTriggerClass, publicTriggerClass } from './account-trigger';
 import {
   DropdownMenu,
@@ -72,6 +72,9 @@ export const PublicAccountMenu: React.FC<AccountMenuProps> = (props) => {
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={() => navigate('/profile')}>
           <UserRound aria-hidden="true" /> Hồ sơ cá nhân
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => navigate('/me/activity')}>
+          <Activity aria-hidden="true" /> Hoạt động của tôi
         </DropdownMenuItem>
         {role === 'CUSTOMER' && (
           <DropdownMenuItem onSelect={() => navigate('/my-bookings')}>

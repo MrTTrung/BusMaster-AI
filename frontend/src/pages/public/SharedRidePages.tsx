@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowRight, Bus, MapPin, Ticket } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -35,9 +35,12 @@ export const RideSearchPage: React.FC = () => {
   }, []);
   useEffect(() => { loadStops(); }, [loadStops]);
 
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
-  const [day, setDay] = useState(today());
+  // A trip post links here with its stops and day already chosen.
+  const [params] = useSearchParams();
+  const preset = { from: params.get('from') ?? '', to: params.get('to') ?? '', day: params.get('day') ?? '' };
+  const [from, setFrom] = useState(preset.from);
+  const [to, setTo] = useState(preset.to);
+  const [day, setDay] = useState(/^\d{4}-\d{2}-\d{2}$/.test(preset.day) ? preset.day : today());
   const [query, setQuery] = useState<{ from: string; to: string; day: string } | null>(null);
   const [trips, setTrips] = useState<PublicTrip[] | null>(null);
   const [searching, setSearching] = useState(false);
@@ -52,6 +55,14 @@ export const RideSearchPage: React.FC = () => {
       setSearchError(getErrorMessage(err, 'Không tìm được chuyến.'));
     } finally { setSearching(false); }
   }, []);
+
+  const presetSearch = React.useRef(Boolean(preset.from && preset.to));
+  useEffect(() => {
+    if (!stops || !presetSearch.current) return;
+    presetSearch.current = false;
+    const known = (id: string) => stops.some((s) => s.id === id);
+    if (known(from) && known(to) && from !== to) { const q = { from, to, day }; setQuery(q); void search(q); }
+  }, [stops, from, to, day, search]);
 
   const formError = !from || !to ? 'Chọn điểm đón và điểm đến.' : from === to ? 'Điểm đón và điểm đến phải khác nhau.' : null;
   const stopName = (id: string) => stops?.find((s) => s.id === id)?.name ?? '';
@@ -119,7 +130,7 @@ export const RideSearchPage: React.FC = () => {
                         {t.availableSeats > 0 ? `Còn ${t.availableSeats} ghế` : 'Hết ghế'}
                       </span>
                       <Button size="sm" disabled={t.availableSeats < 1 || t.farePerSeat == null}
-                        onClick={() => (isCustomer ? setSelected(t) : navigate('/login?redirect=%2Frides'))}>
+                        onClick={() => (isCustomer ? setSelected(t) : navigate(`/login?redirect=${encodeURIComponent(query && preset.from ? `/rides?${new URLSearchParams(query).toString()}` : '/rides')}`))}>
                         {t.farePerSeat == null ? 'Chưa có giá' : isCustomer ? 'Đặt ghế' : 'Đăng nhập để đặt'}
                       </Button>
                     </div>

@@ -4,6 +4,7 @@ import { Bus, PhoneCall, MessageCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { PublicTriggerFace, publicTriggerClass } from './account-trigger';
 import { useAuth } from '@/context/AuthContext';
+import { NotificationBell } from '@/components/social/notification-bell';
 import { DemoBanner } from '@/components/layout/DemoBanner';
 import { supportContact, hasSupportContact } from '@/lib/support-contact';
 import { ROLE_LABELS } from '@/services/users';
@@ -59,10 +60,6 @@ export const PublicLayout: React.FC = () => {
             <NavLink to="/fleet" className={navClass}>Đội xe</NavLink>
             <NavLink to="/blog" className={navClass}>Journal</NavLink>
             <NavLink to="/lookup" className={navClass}>Tra cứu đơn</NavLink>
-            {isCustomer && <NavLink to="/my-bookings" className={navClass}>Đơn thuê xe</NavLink>}
-            {isCustomer && <NavLink to="/my-rides" className={navClass}>Vé đi chung</NavLink>}
-            {isCustomer && <NavLink to="/my-reviews" className={navClass}>Đánh giá</NavLink>}
-            {isCustomer && <NavLink to="/copilot" className={navClass}>Trợ lý AI</NavLink>}
           </nav>
 
           <div className="flex items-center gap-2">
@@ -71,6 +68,7 @@ export const PublicLayout: React.FC = () => {
               Đặt xe
             </Button>
 
+            {isAuthenticated && <NotificationBell />}
             {isAuthenticated ? (
               <Suspense
                 fallback={
@@ -94,15 +92,18 @@ export const PublicLayout: React.FC = () => {
           </div>
         </div>
 
-        {/* Compact secondary navigation below lg (the main nav is hidden there). */}
-        <nav aria-label="Điều hướng nhanh" className="lg:hidden border-t">
+        {/* Secondary navigation: every link below lg (the main nav is hidden there); from lg on only a
+            customer's own links, because all ten links plus the bell do not fit on one row. */}
+        <nav aria-label="Điều hướng nhanh" className={cn('border-t', !isCustomer && 'lg:hidden')}>
           <div className="max-w-7xl mx-auto flex gap-5 overflow-x-auto px-4 sm:px-6 py-2 text-sm font-medium whitespace-nowrap">
-            <NavLink to="/" end className={navClass}>Trang chủ</NavLink>
-            <NavLink to="/book" className={navClass}>Đặt xe</NavLink>
-            <NavLink to="/rides" className={navClass}>Đi chung</NavLink>
-            <NavLink to="/fleet" className={navClass}>Đội xe</NavLink>
-            <NavLink to="/blog" className={navClass}>Journal</NavLink>
-            <NavLink to="/lookup" className={navClass}>Tra cứu</NavLink>
+            <div className="contents lg:hidden">
+              <NavLink to="/" end className={navClass}>Trang chủ</NavLink>
+              <NavLink to="/book" className={navClass}>Đặt xe</NavLink>
+              <NavLink to="/rides" className={navClass}>Đi chung</NavLink>
+              <NavLink to="/fleet" className={navClass}>Đội xe</NavLink>
+              <NavLink to="/blog" className={navClass}>Journal</NavLink>
+              <NavLink to="/lookup" className={navClass}>Tra cứu</NavLink>
+            </div>
             {isCustomer && <NavLink to="/my-bookings" className={navClass}>Đơn thuê xe</NavLink>}
             {isCustomer && <NavLink to="/my-rides" className={navClass}>Vé đi chung</NavLink>}
             {isCustomer && <NavLink to="/my-reviews" className={navClass}>Đánh giá</NavLink>}

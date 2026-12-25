@@ -29,6 +29,8 @@ const routeForRole = (role: string): string => {
 const safeDestination = (role: string, redirect: string | null): string => {
   const home = routeForRole(role);
   if (!redirect || !redirect.startsWith('/') || redirect.startsWith('//')) return home;
+  // Social pages are open to every role; only these exact shapes are accepted.
+  if (/^\/(trips\/[\w-]+|operator|notifications|me\/activity)$/.test(redirect)) return redirect;
   const normalized = role.trim().toUpperCase();
   if ((normalized === 'ADMIN' || normalized === 'STAFF') && redirect.startsWith('/admin')) {
     return redirect;
@@ -37,7 +39,7 @@ const safeDestination = (role: string, redirect: string | null): string => {
   // Customers return to the booking page or their own bookings (TASK 20).
   if (normalized === 'CUSTOMER' && (redirect === '/book' || redirect === '/my-bookings' || redirect.startsWith('/my-bookings/')
     || redirect === '/profile' || redirect === '/driver-application' || redirect === '/my-driver-application'
-    || redirect === '/rides' || redirect === '/my-rides' || redirect === '/my-reviews')) {
+    || redirect === '/rides' || redirect.startsWith('/rides?') || redirect === '/my-rides' || redirect === '/my-reviews')) {
     return redirect;
   }
   return home;

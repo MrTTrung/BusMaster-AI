@@ -1,9 +1,12 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, CalendarCheck2, ClipboardCheck, IdCard, LogIn, ShieldCheck, Sparkles, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { CoachIllustration } from '@/components/brand/coach-illustration';
+import { OperatorCard } from '@/components/social/operator-card';
+import { TripFeed } from '@/components/social/trip-feed';
 import { useAuth } from '@/context/AuthContext';
+import { blogService, type PublicPost } from '@/services/blog';
 
 /*
  * Landing page. Every statement describes what the platform actually does
@@ -48,6 +51,27 @@ const PRINCIPLES = [
   },
 ];
 
+/** Newest Journal posts; optional content, so the block is simply absent when there is nothing to show. */
+const JournalLatest: React.FC = () => {
+  const [posts, setPosts] = useState<PublicPost[]>([]);
+  useEffect(() => { blogService.publicPosts().then((p) => setPosts(p.slice(0, 3))).catch(() => setPosts([])); }, []);
+  if (posts.length === 0) return null;
+  return (
+    <section aria-labelledby="journal-latest" className="space-y-3 rounded-2xl border bg-card p-5">
+      <h2 id="journal-latest" className="text-base font-semibold">Từ Journal</h2>
+      <ul className="space-y-3">
+        {posts.map((p) => (
+          <li key={p.id}>
+            <Link to={`/blog/${p.id}`} className="text-sm font-medium hover:underline">{p.title}</Link>
+            {p.excerpt && <p className="line-clamp-2 text-sm text-muted-foreground">{p.excerpt}</p>}
+          </li>
+        ))}
+      </ul>
+      <Link to="/blog" className="inline-block text-sm text-primary hover:underline">Xem tất cả bài viết</Link>
+    </section>
+  );
+};
+
 export const HomePage: React.FC = () => {
   const { user, isAuthenticated } = useAuth();
   const role = user?.role?.toUpperCase();
@@ -56,6 +80,18 @@ export const HomePage: React.FC = () => {
 
   return (
     <div className="pb-20">
+      {/* Social feed of real trips (Social Mobility), then the landing sections */}
+      <div className="mx-auto grid max-w-6xl gap-6 px-4 py-8 sm:px-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:px-8">
+        <section aria-labelledby="feed-title" className="min-w-0 space-y-4">
+          <h2 id="feed-title" className="text-2xl font-semibold tracking-tight text-foreground">Bảng tin chuyến đi</h2>
+          <TripFeed />
+        </section>
+        <aside aria-label="Nhà xe và bài viết" className="space-y-6">
+          <OperatorCard><Button asChild size="sm" variant="outline"><Link to="/operator">Trang nhà xe</Link></Button></OperatorCard>
+          <JournalLatest />
+        </aside>
+      </div>
+
       {/* Hero */}
       <section className="relative overflow-hidden bg-brand-navy text-white">
         <div

@@ -32,6 +32,11 @@ const ShowcaseDriverPage = lazy(() => import('@/pages/public/ShowcasePages').the
 const BlogListPage = lazy(() => import('@/pages/public/BlogPages').then(m => ({ default: m.BlogListPage })));
 const BlogPostPage = lazy(() => import('@/pages/public/BlogPages').then(m => ({ default: m.BlogPostPage })));
 const BlogPage = lazy(() => import('@/pages/admin/BlogPage').then(m => ({ default: m.BlogPage })));
+const TripPage = lazy(() => import('@/pages/public/SocialPages').then(m => ({ default: m.TripPage })));
+const OperatorPage = lazy(() => import('@/pages/public/SocialPages').then(m => ({ default: m.OperatorPage })));
+const NotificationsPage = lazy(() => import('@/pages/public/SocialPages').then(m => ({ default: m.NotificationsPage })));
+const ActivityPage = lazy(() => import('@/pages/public/SocialPages').then(m => ({ default: m.ActivityPage })));
+const SocialModerationPage = lazy(() => import('@/pages/admin/SocialModerationPage').then(m => ({ default: m.SocialModerationPage })));
 const VehicleCostsPage = lazy(() => import('@/pages/admin/VehicleCostsPage').then(m => ({ default: m.VehicleCostsPage })));
 const DriverBlogPage = lazy(() => import('@/pages/driver/DriverBlogPage').then(m => ({ default: m.DriverBlogPage })));
 const DriverRidesPage = lazy(() => import('@/pages/driver/DriverRidesPage').then(m => ({ default: m.DriverRidesPage })));
@@ -90,6 +95,11 @@ export const router = createBrowserRouter([
       { path: 'fleet/drivers/:id', element: page(<ShowcaseDriverPage />) },
       { path: 'blog', element: page(<BlogListPage />) },
       { path: 'blog/:id', element: page(<BlogPostPage />) },
+      // Social Mobility: public trip posts and operator; notifications and activity need an account.
+      { path: 'trips/:id', element: page(<TripPage />) },
+      { path: 'operator', element: page(<OperatorPage />) },
+      { path: 'notifications', element: <ProtectedRoute>{page(<NotificationsPage />)}</ProtectedRoute> },
+      { path: 'me/activity', element: <ProtectedRoute>{page(<ActivityPage />)}</ProtectedRoute> },
       // Customer booking tracking (TASK 20): the backend scopes data to the caller.
       { path: 'my-bookings', element: <ProtectedRoute allowedRoles={['CUSTOMER']}>{page(<MyBookingsPage />)}</ProtectedRoute> },
       { path: 'my-bookings/:bookingId', element: <ProtectedRoute allowedRoles={['CUSTOMER']}>{page(<MyBookingsPage />)}</ProtectedRoute> },
@@ -117,6 +127,7 @@ export const router = createBrowserRouter([
       { path: 'vehicle-costs', element: page(<VehicleCostsPage />) },
       { path: 'profiles', element: page(<ProfilesPage />) },
       { path: 'reviews', element: page(<ReviewsPage />) },
+      { path: 'social', element: page(<SocialModerationPage />) },
       { path: 'blog', element: page(<BlogPage />) },
       { path: 'drivers', element: page(<DriversPage />) },
       { path: 'bookings', element: page(<BookingsPage />) },
