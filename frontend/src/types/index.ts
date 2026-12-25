@@ -51,8 +51,6 @@ export interface Driver {
   status: string;
   createdAt?: string;
   updatedAt?: string;
-  // No API provides this yet; only legacy mock data sets it.
-  completedTripsCount?: number;
 }
 
 // Mirrors BookingResponse. The API has no booking code: the id is the only
@@ -77,8 +75,6 @@ export interface Booking {
   notes: string | null;
   createdAt: string;
   updatedAt: string;
-  // Legacy mock data only; never derived from API data.
-  bookingCode?: string;
 }
 
 // Mirrors TripResponse. A trip always belongs to one booking (booking_id is
