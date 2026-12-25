@@ -216,8 +216,8 @@ export const mobilityService = {
     return ((await apiClient.put(`${BASE}/routes/${id(routeId)}/fares`, body)) as unknown[]).map(fare);
   },
   // trips
-  async listTrips(params: { status?: RideTripStatus } = {}) {
-    return page(await apiClient.get(`${BASE}/trips${qs({ ...params, limit: 200 })}`), trip);
+  async listTrips(params: { status?: RideTripStatus; limit?: number } = {}) {
+    return page(await apiClient.get(`${BASE}/trips${qs({ ...params, limit: params.limit ?? 200 })}`), trip);
   },
   async createTrip(input: TripInput) {
     return trip(await apiClient.post(`${BASE}/trips`, {

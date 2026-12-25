@@ -10,6 +10,8 @@ import {
   Inbox,
   PlayCircle,
   RefreshCw,
+  Route,
+  Ticket,
 } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { KpiStrip } from '@/components/domain/kpi-strip';
@@ -23,6 +25,7 @@ import { driverService } from '@/services/drivers';
 import { customerService } from '@/services/customers';
 import { bookingService } from '@/services/bookings';
 import { tripService } from '@/services/trips';
+import { mobilityService } from '@/services/mobility';
 import { bookingAnalyticsService, type BookingAnalytics } from '@/services/booking-analytics';
 import { getErrorMessage } from '@/lib/api-client';
 import { cn, formatDateTime } from '@/lib/utils';
@@ -31,18 +34,22 @@ import type { Booking } from '@/types';
 /*
  * Every number is either a list `total` returned by the backend for a filter it
  * supports, or a field of GET /bookings/analytics (ADMIN/STAFF). Nothing is
- * computed from a partial page and nothing is invented. Revenue is not shown:
+ * computed from a partial page and nothing is invented. Charter (bookings, trips) and
+ * Shared Ride (ride trips, seat bookings) are counted separately, never added up.
+ * Revenue is not shown:
  * whether "confirmed price sum" counts as revenue is an open business decision.
  */
 
 type CountKey =
   | 'vehicles' | 'drivers' | 'customers' | 'bookings' | 'trips'
-  | 'pendingBookings' | 'plannedTrips' | 'startedTrips' | 'atPickupTrips' | 'incidentTrips';
+  | 'pendingBookings' | 'plannedTrips' | 'startedTrips' | 'atPickupTrips' | 'incidentTrips'
+  | 'rideTrips' | 'rideOpen' | 'rideRunning' | 'rideScheduled' | 'rideBookings';
 type Counts = Record<CountKey, number | null | undefined>;
 
 const LOADING_COUNTS: Counts = {
   vehicles: undefined, drivers: undefined, customers: undefined, bookings: undefined, trips: undefined,
   pendingBookings: undefined, plannedTrips: undefined, startedTrips: undefined, atPickupTrips: undefined, incidentTrips: undefined,
+  rideTrips: undefined, rideOpen: undefined, rideRunning: undefined, rideScheduled: undefined, rideBookings: undefined,
 };
 
 const RECENT_LIMIT = 5;
@@ -93,6 +100,11 @@ export const DashboardPage: React.FC = () => {
       count('startedTrips', 'chuyến đang chạy', () => tripService.getTrips({ status: 'STARTED', limit: 1 })),
       count('atPickupTrips', 'chuyến đến điểm đón', () => tripService.getTrips({ status: 'ARRIVED_PICKUP', limit: 1 })),
       count('incidentTrips', 'chuyến sự cố', () => tripService.getTrips({ status: 'INCIDENT', limit: 1 })),
+      count('rideTrips', 'chuyến đi chung', () => mobilityService.listTrips({ limit: 1 })),
+      count('rideOpen', 'chuyến đi chung đang mở bán', () => mobilityService.listTrips({ status: 'OPEN', limit: 1 })),
+      count('rideRunning', 'chuyến đi chung đang chạy', () => mobilityService.listTrips({ status: 'IN_PROGRESS', limit: 1 })),
+      count('rideScheduled', 'chuyến đi chung đã lên lịch', () => mobilityService.listTrips({ status: 'SCHEDULED', limit: 1 })),
+      count('rideBookings', 'vé đi chung', () => mobilityService.listBookings({ limit: 1 })),
     ]);
     if (isCancelled()) return;
     setCounts(next);
@@ -196,13 +208,24 @@ export const DashboardPage: React.FC = () => {
 
       <section aria-labelledby="dash-ops" className="space-y-3">
         <h2 id="dash-ops" className="text-sm font-semibold text-foreground">Cần xử lý</h2>
+        <h3 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Thuê nguyên xe</h3>
         <KpiStrip
-          label="Chỉ số vận hành"
+          label="Chỉ số thuê nguyên xe"
           items={[
             { label: 'Đơn chờ xác nhận', value: counts.pendingBookings, icon: Inbox, tone: counts.pendingBookings ? 'warning' : 'default', to: '/admin/bookings', hint: 'Trạng thái Chờ xác nhận' },
             { label: 'Chuyến đang chạy', value: running, icon: PlayCircle, tone: 'success', to: '/admin/trips', hint: 'Đang chạy + đã đến điểm đón' },
             { label: 'Chuyến có sự cố', value: counts.incidentTrips, icon: AlertOctagon, tone: counts.incidentTrips ? 'danger' : 'default', to: '/admin/trips' },
             { label: 'Chuyến đã lên lịch', value: counts.plannedTrips, icon: CalendarClock, to: '/admin/trips' },
+          ]}
+        />
+        <h3 className="pt-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">Đi chung theo tuyến</h3>
+        <KpiStrip
+          label="Chỉ số đi chung theo tuyến"
+          items={[
+            { label: 'Chuyến đang mở bán', value: counts.rideOpen, icon: Ticket, to: '/admin/shared-ride', hint: 'Đang nhận đặt ghế' },
+            { label: 'Chuyến đang chạy', value: counts.rideRunning, icon: PlayCircle, tone: 'success', to: '/admin/shared-ride' },
+            { label: 'Chuyến đã lên lịch', value: counts.rideScheduled, icon: CalendarClock, to: '/admin/shared-ride', hint: 'Chưa mở bán' },
+            { label: 'Vé đi chung', value: counts.rideBookings, icon: Route, to: '/admin/shared-ride', hint: 'Mọi trạng thái' },
           ]}
         />
       </section>
@@ -348,8 +371,10 @@ export const DashboardPage: React.FC = () => {
               ['Xe', counts.vehicles, '/admin/vehicles'],
               ['Tài xế', counts.drivers, '/admin/drivers'],
               ['Khách hàng', counts.customers, '/admin/customers'],
-              ['Đơn đặt', counts.bookings, '/admin/bookings'],
-              ['Chuyến đi', counts.trips, '/admin/trips'],
+              ['Đơn thuê xe', counts.bookings, '/admin/bookings'],
+              ['Chuyến thuê xe', counts.trips, '/admin/trips'],
+              ['Chuyến đi chung', counts.rideTrips, '/admin/shared-ride'],
+              ['Vé đi chung', counts.rideBookings, '/admin/shared-ride'],
             ] as const).map(([label, value, to]) => (
               <div key={label} className="flex items-center justify-between py-2">
                 <dt><Link to={to} className="text-muted-foreground hover:text-foreground hover:underline">{label}</Link></dt>
