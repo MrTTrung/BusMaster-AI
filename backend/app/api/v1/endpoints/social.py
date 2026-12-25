@@ -20,11 +20,11 @@ from app.api.deps.db import get_db
 from app.api.deps.tenant import get_public_db
 from app.models.user import User
 from app.schemas.social import (
-    CommentEdit, CommentIn, CommentOut, CommentPage, FeedFilters, FeedPage, FeedStatus, HideIn, ModerationResult,
-    MyComment, NotificationOut, NotificationPage, OperatorProfile, ReportIn, ReportOut, ReportStatus, Toggle, TripPost,
+    CommentEdit, CommentIn, CommentOut, CommentPage, FeedFilters, FeedPage, FeedStatus, HideIn, Member, ModerationResult,
+    MyComment, NotificationOut, NotificationPage, OperatorDetail, OperatorProfile, ReportIn, ReportOut, ReportStatus, Toggle, TripPost,
     UnreadCount,
 )
-from app.services.social import feed, interactions, notify
+from app.services.social import feed, interactions, network, notify
 
 router = APIRouter()
 ADMIN = require_roles("ADMIN")
@@ -37,25 +37,37 @@ def _feed_args(status: Optional[list[FeedStatus]] = Query(None), route_id: Optio
     return {"statuses": status, "route_id": route_id, "vehicle_type": vehicle_type, "skip": skip, "limit": limit}
 
 
+# DEMO network: when the session's company is one of the configured demo companies, the
+# reads below cover all of them (app/services/social/network.py). `operator` only filters
+# that server-side list; it never selects a company context.
 # ---- public ---------------------------------------------------------------------
 @router.get("/public/feed", response_model=FeedPage)
-def public_feed(args: dict = Depends(_feed_args), db: Session = Depends(get_public_db)):
+def public_feed(args: dict = Depends(_feed_args), operator: Optional[str] = Query(None, max_length=50), 
+                db: Session = Depends(get_public_db)):
+    if net := network.companies(db):
+        return network.trip_feed(net, **args, operator=operator)
     return feed.feed(db, **args)
 
 
 @router.get("/public/filters", response_model=FeedFilters)
 def public_filters(db: Session = Depends(get_public_db)):
+    if net := network.companies(db):
+        return network.filters(net)
     return feed.filters(db)
 
 
 @router.get("/public/trips/{trip_id}", response_model=TripPost)
 def public_trip(trip_id: UUID, db: Session = Depends(get_public_db)):
+    if net := network.companies(db):
+        return network.trip(net, trip_id)
     return feed.trip_post(db, trip_id)
 
 
 @router.get("/public/trips/{trip_id}/comments", response_model=CommentPage)
 def public_comments(trip_id: UUID, skip: int = Query(0, ge=0), limit: int = Query(20, ge=1, le=50),
                     db: Session = Depends(get_public_db)):
+    if net := network.companies(db):
+        return network.comments(net, trip_id, viewer=None, skip=skip, limit=limit)
     return interactions.list_comments(db, trip_id, viewer=None, skip=skip, limit=limit)
 
 
@@ -64,19 +76,44 @@ def public_operator(db: Session = Depends(get_public_db)):
     return interactions.operator_profile(db)
 
 
+@router.get("/public/operators", response_model=list[OperatorProfile])
+def public_operators(db: Session = Depends(get_public_db)):
+    """Demo network: every demo company. Otherwise the public company alone."""
+    net = network.companies(db)
+    return network.operators(net) if net else [interactions.operator_profile(db)]
+
+
+@router.get("/public/operators/{slug}", response_model=OperatorDetail)
+def public_operator_detail(slug: str, db: Session = Depends(get_public_db)):
+    return network.operator(network.companies(db), slug)
+
+
+@router.get("/public/members", response_model=list[Member])
+def public_members(db: Session = Depends(get_public_db)):
+    """Fictional members of the demo network; always empty on a real site."""
+    return network.members(network.companies(db))
+
+
 # ---- signed in: feed and trips ----------------------------------------------------
 @router.get("/feed", response_model=FeedPage)
-def my_feed(args: dict = Depends(_feed_args), db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+def my_feed(args: dict = Depends(_feed_args), operator: Optional[str] = Query(None, max_length=50), 
+            db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    if net := network.companies(db):
+        return network.trip_feed(net, **args, operator=operator, viewer=user)
     return feed.feed(db, **args, viewer=user)
 
 
 @router.get("/filters", response_model=FeedFilters)
 def my_filters(db: Session = Depends(get_db), _: User = Depends(get_current_user)):
+    if net := network.companies(db):
+        return network.filters(net)
     return feed.filters(db)
 
 
 @router.get("/trips/{trip_id}", response_model=TripPost)
 def trip(trip_id: UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    if net := network.companies(db):
+        return network.trip(net, trip_id, user)
     return feed.trip_post(db, trip_id, viewer=user)
 
 
@@ -109,6 +146,8 @@ def my_saved(db: Session = Depends(get_db), user: User = Depends(get_current_use
 @router.get("/trips/{trip_id}/comments", response_model=CommentPage)
 def comments(trip_id: UUID, skip: int = Query(0, ge=0), limit: int = Query(20, ge=1, le=50),
              db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    if net := network.companies(db):
+        return network.comments(net, trip_id, viewer=user, skip=skip, limit=limit)
     return interactions.list_comments(db, trip_id, viewer=user, skip=skip, limit=limit)
 
 
@@ -163,6 +202,17 @@ def dismiss(report_id: UUID, db: Session = Depends(get_db), user: User = Depends
 @router.get("/operator", response_model=OperatorProfile)
 def operator(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     return interactions.operator_profile(db, viewer=user)
+
+
+@router.get("/operators", response_model=list[OperatorProfile])
+def operators(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    net = network.companies(db)
+    return network.operators(net, user) if net else [interactions.operator_profile(db, viewer=user)]
+
+
+@router.get("/operators/{slug}", response_model=OperatorDetail)
+def operator_detail(slug: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    return network.operator(network.companies(db), slug, user)
 
 
 @router.put("/operator/follow", response_model=Toggle)

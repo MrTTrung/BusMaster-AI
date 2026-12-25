@@ -38,7 +38,7 @@ from app.models.vehicle import Vehicle
 from app.services import audit
 from app.services.ai.guard import AIRequestLimiter
 from app.services.mobility.common import commit, conflict, fail, not_found, now, unprocessable
-from app.services.social import notify
+from app.services.social import demo_dataset, notify
 
 comment_limiter = AIRequestLimiter(settings.SOCIAL_COMMENT_MAX_PER_WINDOW, settings.SOCIAL_COMMENT_WINDOW_SECONDS)
 DUPLICATE_WINDOW = timedelta(seconds=60)
@@ -108,6 +108,12 @@ def _labels(db: Session, author_ids: set[uuid.UUID]) -> dict:
             out[uid] = {"label": driver_names.get(uid) or "Tài xế", "kind": "DRIVER"}
         else:
             out[uid] = {"label": f"Khách hàng #{_handle(uid)}", "kind": "CUSTOMER"}
+        # Seeded people of a demo company are fictional: their invented name and picture may be shown.
+        if org is not None and org.is_demo and uid in users and users[uid].email.endswith("@" + demo_dataset.DOMAIN):
+            if out[uid]["kind"] != "OPERATOR":  # staff answer for the company, not as a person
+                out[uid]["avatar"] = demo_dataset.avatar(users[uid].email)
+            if role == "CUSTOMER":
+                out[uid]["label"] = users[uid].full_name
     return out
 
 
@@ -315,7 +321,7 @@ def operator_profile(db: Session, viewer: Optional[User] = None) -> dict:
     rating = db.query(func.avg(Review.rating), func.count()).filter(Review.status == "VISIBLE").one()
     followers = db.query(func.count()).select_from(OperatorFollow).scalar() or 0
     return {
-        "name": org.name, "is_demo": bool(org.is_demo), "follower_count": int(followers),
+        "name": org.name, "slug": org.code if org.is_demo else None, "is_demo": bool(org.is_demo), "follower_count": int(followers),
         "vehicle_count": int(vehicles), "driver_count": int(drivers),
         "trips": {"upcoming": int(trips.get("SCHEDULED", 0) + trips.get("OPEN", 0)),
                   "running": int(trips.get("IN_PROGRESS", 0)), "completed": int(trips.get("COMPLETED", 0))},

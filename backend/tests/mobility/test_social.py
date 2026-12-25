@@ -160,7 +160,7 @@ def test_comments_replies_labels_edit_and_soft_delete(world):
     reply = client.post(url, headers=net.staff.headers, json={"body": "Có ạ.", "parent_id": c["id"]}).json()
     assert reply["author"]["kind"] == "OPERATOR" and reply["author"]["label"].startswith("Nhà xe")
     d = client.post(url, headers=net.driver_account.headers, json={"body": "Tài xế xin chào", "parent_id": c["id"]}).json()
-    assert d["author"] == {"label": "Tài xế", "kind": "DRIVER"}
+    assert d["author"] == {"label": "Tài xế", "kind": "DRIVER", "avatar": None}  # pictures: seeded demo accounts only
     assert client.post(url, headers=customer.headers, json={"body": "x", "parent_id": reply["id"]}).status_code == 422
     assert client.post(url, headers=customer.headers, json={"body": "   "}).status_code == 422
     assert client.post(url, headers=customer.headers, json={"body": "a" * 1001}).status_code == 422

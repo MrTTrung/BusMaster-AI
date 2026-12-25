@@ -22,6 +22,7 @@ from app.schemas.blog import (
     CategoryIn, CategoryResponse, PostIn, PostResponse, PostStatus, PublicPost, PublicPostDetail, ReasonIn,
 )
 from app.services import blog as service
+from app.services.social import network
 
 router = APIRouter()
 AUTHOR = require_roles("ADMIN", "STAFF", "DRIVER")
@@ -32,17 +33,23 @@ ADMIN = require_roles("ADMIN")
 # ---- public ---------------------------------------------------------------------
 @router.get("/public/categories", response_model=list[CategoryResponse])
 def public_categories(db: Session = Depends(get_public_db)):
+    if net := network.companies(db):
+        return network.categories(net)
     return service.categories(db, active_only=True)
 
 
 @router.get("/public/posts", response_model=list[PublicPost])
 def public_posts(category_id: Optional[UUID] = None, q: Optional[str] = Query(None, max_length=100),
                  db: Session = Depends(get_public_db)):
+    if net := network.companies(db):
+        return network.journal(net, category_id=category_id, q=q)
     return service.public_posts(db, category_id=category_id, q=q)
 
 
 @router.get("/public/posts/{post_id}", response_model=PublicPostDetail)
 def public_post(post_id: UUID, db: Session = Depends(get_public_db)):
+    if net := network.companies(db):
+        return network.article(net, post_id)
     return service.public_post(db, post_id)
 
 

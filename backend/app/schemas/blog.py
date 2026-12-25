@@ -61,6 +61,12 @@ class PostResponse(BaseModel):
     updated_at: datetime
 
 
+class PostOperator(BaseModel):
+    name: str
+    slug: str
+    is_demo: bool = True
+
+
 class PublicPost(BaseModel):
     """Public allowlist: the published snapshot only, no author identity."""
 
@@ -69,6 +75,7 @@ class PublicPost(BaseModel):
     excerpt: Optional[str] = None
     category: Optional[CategoryResponse] = None
     published_at: datetime
+    operator: Optional[PostOperator] = None  # demo network only
 
 
 class PublicPostDetail(PublicPost):

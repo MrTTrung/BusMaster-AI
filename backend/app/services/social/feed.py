@@ -52,14 +52,26 @@ def _order():
     return [rank, case((RideTrip.status == "COMPLETED", -epoch), else_=epoch), RideTrip.id]
 
 
-def feed(db: Session, *, statuses: Optional[list[str]], route_id: Optional[uuid.UUID],
-         vehicle_type: Optional[str], skip: int, limit: int, viewer: Optional[User] = None) -> dict:
+def _matching(db: Session, statuses: Optional[list[str]], route_id: Optional[uuid.UUID], vehicle_type: Optional[str]):
     wanted = [s for s in (statuses or FEED_STATUSES) if s in FEED_STATUSES] or list(FEED_STATUSES)
     query = db.query(RideTrip.id).filter(RideTrip.status.in_(wanted))
     if route_id is not None:
         query = query.filter(RideTrip.route_id == route_id)
     if vehicle_type:
         query = query.join(Vehicle, Vehicle.id == RideTrip.vehicle_id).filter(Vehicle.vehicle_type == vehicle_type)
+    return query
+
+
+def sort_keys(db: Session, *, statuses, route_id, vehicle_type) -> list[tuple]:
+    """((rank, time), trip id) of every match, in the order of _order(); used to merge demo companies."""
+    rows = _matching(db, statuses, route_id, vehicle_type).with_entities(RideTrip.id, RideTrip.status, RideTrip.departure_time)
+    rank = {"IN_PROGRESS": 0, "OPEN": 1, "SCHEDULED": 1}
+    return [((rank.get(s, 2), -at.timestamp() if s == "COMPLETED" else at.timestamp()), i) for i, s, at in rows]
+
+
+def feed(db: Session, *, statuses: Optional[list[str]], route_id: Optional[uuid.UUID],
+         vehicle_type: Optional[str], skip: int, limit: int, viewer: Optional[User] = None) -> dict:
+    query = _matching(db, statuses, route_id, vehicle_type)
     total = query.count()
     limit = max(1, min(limit, MAX_LIMIT))
     ids = [r[0] for r in query.order_by(*_order()).offset(max(0, skip)).limit(limit).all()]
@@ -143,8 +155,9 @@ def _viewer_state(db: Session, viewer: User, ids: list[uuid.UUID]) -> dict:
     return {i: {"liked": i in liked, "saved": i in saved, "my_booking_id": bookings.get(i)} for i in ids}
 
 
-def _gps(trip: RideTrip, last: Optional[datetime], current: datetime) -> dict:
-    if trip.status != "IN_PROGRESS":
+def _gps(trip: RideTrip, last: Optional[datetime], current: datetime, demo: bool = False) -> dict:
+    # A demo trip is an illustration: it never shows a GPS state, even if a position was sent.
+    if trip.status != "IN_PROGRESS" or demo:
         return {"gps_status": None, "last_position_at": None}  # never infer anything from an old position
     if last is None:
         return {"gps_status": "NO_SIGNAL", "last_position_at": None}
@@ -194,6 +207,8 @@ def posts(db: Session, trips: Iterable[RideTrip], viewer: Optional[User] = None)
     drivers, vehicles = _profiles(db, trips)
     state = _viewer_state(db, viewer, ids) if viewer is not None else {}
     current = now()
+    demo = bool(org is not None and org.is_demo)
+    operator = {"name": org.name if org else "", "slug": org.code if demo else None, "is_demo": demo}
     out = []
     for t in trips:
         stops, delay = _stops(t)
@@ -202,7 +217,7 @@ def posts(db: Session, trips: Iterable[RideTrip], viewer: Optional[User] = None)
         out.append({
             "id": t.id, "status": t.status, "departure_time": t.departure_time, "arrival_time": t.arrival_time,
             "actual_start": t.actual_start, "actual_end": t.actual_end,
-            "operator": {"name": org.name if org else ""},
+            "operator": operator,
             "route": {"id": t.route.id, "code": t.route.code, "name": t.route.name},
             "vehicle": {"vehicle_type": t.vehicle.vehicle_type, "seat_capacity": t.seat_capacity,
                         "profile_id": vp.id if vp else None,
@@ -211,7 +226,7 @@ def posts(db: Session, trips: Iterable[RideTrip], viewer: Optional[User] = None)
             "stops": stops, "delay_minutes": delay,
             "seats_available": max(0, t.seat_capacity - loads.get(t.id, 0)) if seats_open else None,
             "booking_hint": _booking_hint(t, stops),
-            **_gps(t, positions.get(t.id), current),
+            **_gps(t, positions.get(t.id), current, demo),
             "like_count": likes.get(t.id, 0), "comment_count": comments.get(t.id, 0),
             "viewer": state.get(t.id),
         })

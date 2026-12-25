@@ -9,6 +9,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.schemas.showcase import ShowcaseDriver, ShowcaseVehicle
+
 FeedStatus = Literal["SCHEDULED", "OPEN", "IN_PROGRESS", "COMPLETED"]
 GpsStatus = Literal["LIVE", "STALE", "NO_SIGNAL"]
 ReportReason = Literal["SPAM", "ABUSE", "PRIVACY", "IMPERSONATION", "OTHER"]
@@ -64,6 +66,8 @@ class ViewerState(_Out):
 
 class Operator(_Out):
     name: str
+    slug: Optional[str] = None  # demo companies only
+    is_demo: bool = False
 
 
 class TripPost(_Out):
@@ -86,6 +90,7 @@ class TripPost(_Out):
     like_count: int
     comment_count: int
     viewer: Optional[ViewerState] = None
+    interactive: bool = True  # demo network: False on a trip of another demo company
 
 
 class FeedPage(_Out):
@@ -101,9 +106,15 @@ class FilterRoute(_Out):
     name: str
 
 
+class FilterOperator(_Out):
+    slug: str
+    name: str
+
+
 class FeedFilters(_Out):
     routes: list[FilterRoute]
     vehicle_types: list[str]
+    operators: list[FilterOperator] = []  # demo network only
 
 
 class Toggle(_Out):
@@ -114,6 +125,7 @@ class Toggle(_Out):
 class Author(_Out):
     label: str
     kind: Literal["CUSTOMER", "DRIVER", "OPERATOR"]
+    avatar: Optional[str] = None  # seeded demo accounts only
 
 
 class CommentOut(_Out):
@@ -217,6 +229,7 @@ class TripCounts(_Out):
 
 class OperatorProfile(_Out):
     name: str
+    slug: Optional[str] = None  # demo companies only
     is_demo: bool
     follower_count: int
     vehicle_count: int
@@ -225,6 +238,21 @@ class OperatorProfile(_Out):
     rating_avg: Optional[float] = None
     rating_count: int
     is_following: Optional[bool] = None
+
+
+class OperatorDetail(OperatorProfile):
+    vehicles: list[ShowcaseVehicle]
+    drivers: list[ShowcaseDriver]
+
+
+class Member(_Out):
+    name: str
+    role: Literal["ADMIN", "STAFF", "DRIVER", "CUSTOMER"]
+    area: str
+    bio: str
+    avatar: str
+    operator: Operator
+    joined_at: datetime
 
 
 class NotificationOut(_Out):

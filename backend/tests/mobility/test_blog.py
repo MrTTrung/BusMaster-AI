@@ -37,7 +37,8 @@ def test_driver_submits_staff_publishes_and_only_the_snapshot_is_public(world):
     published = client.post(f"{API}/posts/{post}/approve", headers=staff.headers).json()
     assert published["status"] == "PUBLISHED" and published["published"]["title"] == "Kinh nghiệm đi đêm"
     detail = client.get(f"{API}/public/posts/{post}").json()
-    assert set(detail) == {"id", "title", "excerpt", "category", "published_at", "body"}  # no author identity
+    assert set(detail) == {"id", "title", "excerpt", "category", "published_at", "body", "operator"}  # no author identity
+    assert detail["operator"] is None  # names a company on the demo network only
     assert detail["category"]["id"] == category and detail["body"] == "Nội dung bài"
     assert post in _public_ids(category_id=category) and post in _public_ids(q="đi đêm")
     assert post not in _public_ids(q="không có")
