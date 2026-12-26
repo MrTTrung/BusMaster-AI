@@ -87,7 +87,7 @@ def _mark(items: list[dict], viewer: Optional[User], organization_id: uuid.UUID)
 
 
 # ---- trips ----------------------------------------------------------------------
-def trip_feed(net: list[Company], *, statuses, route_id, vehicle_type, skip: int, limit: int,
+def trip_feed(net: list[Company], *, statuses, route_id, vehicle_type, driver_id=None, skip: int, limit: int,
               operator: Optional[str] = None, viewer: Optional[User] = None) -> dict:
     keys = []
     for organization_id, slug in net:
@@ -95,7 +95,7 @@ def trip_feed(net: list[Company], *, statuses, route_id, vehicle_type, skip: int
             continue
         with _scoped(organization_id) as db:
             keys += [(key, organization_id, trip_id) for key, trip_id in
-                     feed.sort_keys(db, statuses=statuses, route_id=route_id, vehicle_type=vehicle_type)]
+                     feed.sort_keys(db, statuses=statuses, route_id=route_id, vehicle_type=vehicle_type, driver_id=driver_id)]
     keys.sort(key=lambda k: (k[0], str(k[2])))
     page = keys[skip:skip + limit]
     found = {}

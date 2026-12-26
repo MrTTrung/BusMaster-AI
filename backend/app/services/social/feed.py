@@ -48,30 +48,35 @@ def _base(db: Session):
 def _order():
     rank = case((RideTrip.status == "IN_PROGRESS", 0), (RideTrip.status.in_(("OPEN", "SCHEDULED")), 1), else_=2)
     epoch = func.extract("epoch", RideTrip.departure_time)
-    # running and upcoming: soonest first; completed: most recent first
-    return [rank, case((RideTrip.status == "COMPLETED", -epoch), else_=epoch), RideTrip.id]
+    # upcoming: soonest first; running and completed: most recent departure first
+    return [rank, case((RideTrip.status.in_(("IN_PROGRESS", "COMPLETED")), -epoch), else_=epoch), RideTrip.id]
 
 
-def _matching(db: Session, statuses: Optional[list[str]], route_id: Optional[uuid.UUID], vehicle_type: Optional[str]):
+def _matching(db: Session, statuses: Optional[list[str]], route_id: Optional[uuid.UUID], vehicle_type: Optional[str],
+              driver_id: Optional[uuid.UUID] = None):
     wanted = [s for s in (statuses or FEED_STATUSES) if s in FEED_STATUSES] or list(FEED_STATUSES)
     query = db.query(RideTrip.id).filter(RideTrip.status.in_(wanted))
     if route_id is not None:
         query = query.filter(RideTrip.route_id == route_id)
+    if driver_id is not None:  # a published driver profile, the only driver id the public ever sees
+        query = query.join(DriverProfile, DriverProfile.driver_id == RideTrip.driver_id).filter(
+            DriverProfile.id == driver_id, DriverProfile.published.isnot(None))
     if vehicle_type:
         query = query.join(Vehicle, Vehicle.id == RideTrip.vehicle_id).filter(Vehicle.vehicle_type == vehicle_type)
     return query
 
 
-def sort_keys(db: Session, *, statuses, route_id, vehicle_type) -> list[tuple]:
+def sort_keys(db: Session, *, statuses, route_id, vehicle_type, driver_id=None) -> list[tuple]:
     """((rank, time), trip id) of every match, in the order of _order(); used to merge demo companies."""
-    rows = _matching(db, statuses, route_id, vehicle_type).with_entities(RideTrip.id, RideTrip.status, RideTrip.departure_time)
+    rows = _matching(db, statuses, route_id, vehicle_type, driver_id).with_entities(RideTrip.id, RideTrip.status, RideTrip.departure_time)
     rank = {"IN_PROGRESS": 0, "OPEN": 1, "SCHEDULED": 1}
-    return [((rank.get(s, 2), -at.timestamp() if s == "COMPLETED" else at.timestamp()), i) for i, s, at in rows]
+    return [((rank.get(s, 2), -at.timestamp() if s in ("IN_PROGRESS", "COMPLETED") else at.timestamp()), i) for i, s, at in rows]
 
 
 def feed(db: Session, *, statuses: Optional[list[str]], route_id: Optional[uuid.UUID],
-         vehicle_type: Optional[str], skip: int, limit: int, viewer: Optional[User] = None) -> dict:
-    query = _matching(db, statuses, route_id, vehicle_type)
+         vehicle_type: Optional[str], driver_id: Optional[uuid.UUID] = None, skip: int, limit: int,
+         viewer: Optional[User] = None) -> dict:
+    query = _matching(db, statuses, route_id, vehicle_type, driver_id)
     total = query.count()
     limit = max(1, min(limit, MAX_LIMIT))
     ids = [r[0] for r in query.order_by(*_order()).offset(max(0, skip)).limit(limit).all()]

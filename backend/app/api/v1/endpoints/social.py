@@ -32,9 +32,9 @@ MODERATORS = require_roles("ADMIN", "STAFF")
 
 
 def _feed_args(status: Optional[list[FeedStatus]] = Query(None), route_id: Optional[UUID] = None,
-               vehicle_type: Optional[str] = Query(None, max_length=100), skip: int = Query(0, ge=0),
+               vehicle_type: Optional[str] = Query(None, max_length=100), driver_id: Optional[UUID] = None, skip: int = Query(0, ge=0),
                limit: int = Query(20, ge=1, le=50)) -> dict:
-    return {"statuses": status, "route_id": route_id, "vehicle_type": vehicle_type, "skip": skip, "limit": limit}
+    return {"statuses": status, "route_id": route_id, "vehicle_type": vehicle_type, "driver_id": driver_id, "skip": skip, "limit": limit}
 
 
 # DEMO network: when the session's company is one of the configured demo companies, the
@@ -42,7 +42,7 @@ def _feed_args(status: Optional[list[FeedStatus]] = Query(None), route_id: Optio
 # that server-side list; it never selects a company context.
 # ---- public ---------------------------------------------------------------------
 @router.get("/public/feed", response_model=FeedPage)
-def public_feed(args: dict = Depends(_feed_args), operator: Optional[str] = Query(None, max_length=50), 
+def public_feed(args: dict = Depends(_feed_args), operator: Optional[str] = Query(None, max_length=50),
                 db: Session = Depends(get_public_db)):
     if net := network.companies(db):
         return network.trip_feed(net, **args, operator=operator)
@@ -96,7 +96,7 @@ def public_members(db: Session = Depends(get_public_db)):
 
 # ---- signed in: feed and trips ----------------------------------------------------
 @router.get("/feed", response_model=FeedPage)
-def my_feed(args: dict = Depends(_feed_args), operator: Optional[str] = Query(None, max_length=50), 
+def my_feed(args: dict = Depends(_feed_args), operator: Optional[str] = Query(None, max_length=50),
             db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     if net := network.companies(db):
         return network.trip_feed(net, **args, operator=operator, viewer=user)

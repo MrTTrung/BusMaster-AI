@@ -10,7 +10,7 @@ from tests.mobility.test_reviews import _completed_ride, _review
 API = "/api/v1/showcase"
 PROFILES = "/api/v1/profiles"
 VEHICLE_KEYS = {"id", "headline", "description", "amenities", "vehicle_type", "seat_capacity", "brand", "model",
-                "manufacture_year", "rating_avg", "rating_count", "published_at"}
+                "manufacture_year", "rating_avg", "rating_count", "published_at", "is_demo"}
 
 
 def _approve_vehicle(world, vehicle, headline="Limousine 9 chỗ"):
@@ -71,7 +71,8 @@ def test_ratings_and_public_reviews_carry_no_identity(world):
     d = client.get(f"{API}/drivers/{driver_profile}").json()
     assert d["display_name"] == "Anh Minh" and d["rating_avg"] == 4.0
     assert set(d) == {"id", "display_name", "bio", "years_experience", "languages", "rating_avg", "rating_count",
-                      "published_at", "reviews"}
+                      "published_at", "reviews", "is_demo", "avatar"}
+    assert d["is_demo"] is False and d["avatar"] is None  # drawings belong to demo companies only
     # a hidden review leaves the average
     review_id = client.get("/api/v1/reviews/mine", headers=customer.headers).json()
     vehicle_review = next(r["id"] for r in review_id if r["subject_type"] == "VEHICLE")

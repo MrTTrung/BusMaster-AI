@@ -147,7 +147,7 @@ def test_seed_refuses_a_real_company_that_uses_a_demo_code(demo):
 def test_network_feed_merges_companies_filters_and_marks_demo(network):
     f = _get(f"{SOCIAL}/public/feed", limit=50)
     assert f["total"] == len(f["items"]) == 42  # 48 trips without the 6 cancelled ones
-    assert {p["operator"]["slug"] for p in f["items"]} == set(BY_SLUG)
+    assert {p["operator"]["slug"] for p in f["items"]} == {op.slug for op in OPERATORS}
     assert all(p["operator"]["is_demo"] and p["operator"]["name"].startswith("[DEMO]") for p in f["items"])
     assert all(p["gps_status"] is None and p["last_position_at"] is None for p in f["items"])  # never a GPS claim
     assert not FORBIDDEN_KEYS & _keys(f)
@@ -229,3 +229,59 @@ def test_network_is_off_without_configuration_and_on_production(demo, monkeypatc
     monkeypatch.setattr(settings, "DEPLOYMENT_ENVIRONMENT", "production")
     assert client.get(f"{SOCIAL}/public/feed").status_code == 403
     assert client.get(f"{SOCIAL}/feed", headers=_headers(demo, "demo-may-tra", "khach1")).status_code == 403
+
+
+# ---- demo-busmaster -------------------------------------------------------------------
+def test_busmaster_volumes_idempotency_rules_and_scoped_reset(demo):
+    """demo-busmaster also holds rows of another seed: they must survive the reset."""
+    bus, code = (cli.BUSMASTER,), {"c": ["demo-busmaster"]}
+    owner = demo["owner"]
+    with owner.begin() as o:
+        org = o.execute(text("INSERT INTO organizations (id, code, name, is_active, is_demo) VALUES "
+                             "(gen_random_uuid(), 'demo-busmaster', '[DEMO] BusMaster', true, true) RETURNING id")).scalar()
+        o.execute(text("SELECT set_config('app.organization_id', :o, true)"), {"o": str(org)})
+        o.execute(text("INSERT INTO blog_categories (id, organization_id, name) VALUES (gen_random_uuid(), :o, 'Tin vận hành')"), {"o": org})
+        o.execute(text("INSERT INTO vehicles (id, organization_id, license_plate, vehicle_type, seat_capacity, status, is_active) "
+                       "VALUES (gen_random_uuid(), :o, 'DEMO-OLD-1', 'Xe 16 chỗ', 16, 'AVAILABLE', true)"), {"o": org})
+    try:
+        n = cli.seed("pytest-demo-password", bus)["created"]
+        # added to the 1 ADMIN, 2 STAFF, 5 DRIVER, 8 CUSTOMER and 6 vehicles of the first seed
+        assert (n["users"], n["drivers"], n["customers"], n["vehicles"]) == (34, 10, 22, 14)
+        assert n["ride_trips"] == 40 and n["blog_posts"] == 20 and n["operator_follows"] == 30
+        assert n["social_trip_saves"] == 30 and n["notifications"] == 20 and n["social_reports"] == 7
+        assert 100 <= n["social_trip_likes"] <= 200 and 50 <= n["social_comments"] <= 80
+        assert "blog_categories" not in n or n["blog_categories"] == 3  # reuses the existing one
+        assert cli.report(bus)["trips_by_status"] == {"SCHEDULED": 10, "OPEN": 10, "IN_PROGRESS": 8, "COMPLETED": 8, "CANCELLED": 4}
+        assert cli.seed("another-password", bus)["created"] == {}
+        with owner.connect() as o:
+            for column in ("vehicle_id", "driver_id"):
+                assert o.execute(text(
+                    f"SELECT count(*) FROM ride_trips a JOIN ride_trips b ON a.{column} = b.{column} AND a.id < b.id "
+                    "AND a.departure_time < b.arrival_time AND b.departure_time < a.arrival_time "
+                    f"WHERE a.status <> 'CANCELLED' AND b.status <> 'CANCELLED' AND a.{IN_DEMO}"), code).scalar() == 0
+            # a running trip has left its first stop and has not reached its last one
+            assert o.execute(text(
+                "SELECT count(*) FROM ride_trips t WHERE t.status = 'IN_PROGRESS' AND t." + IN_DEMO + " AND "
+                "((SELECT departed_at FROM ride_trip_stops s WHERE s.ride_trip_id = t.id AND s.stop_order = 0) IS NULL OR "
+                "(SELECT arrived_at FROM ride_trip_stops s WHERE s.ride_trip_id = t.id ORDER BY stop_order DESC LIMIT 1) IS NOT NULL)"), code).scalar() == 0
+            assert o.execute(text(f"SELECT count(*) FROM ride_trip_locations WHERE {IN_DEMO}"), code).scalar() == 0
+        assert cli.reset(bus, dry_run=True)["deleted"]["ride_trips"] == 40
+        assert cli.report(bus)["rows"]["ride_trips"] == 40
+        cli.reset(bus)
+        left = cli.report(bus)["rows"]
+        assert {k: v for k, v in left.items() if k != "audit_logs"} == {"vehicles": 1, "blog_categories": 1}
+        cli.seed("pytest-demo-password", bus)  # and it can be seeded again
+    finally:
+        cli.reset(bus)
+        with owner.begin() as o:
+            o.execute(text("SELECT set_config('app.organization_id', :o, true)"), {"o": str(org)})
+            for table in ("vehicles", "blog_categories", "audit_logs"):
+                o.execute(text(f"DELETE FROM {table} WHERE organization_id = :o"), {"o": org})
+            o.execute(text("DELETE FROM organizations WHERE id = :o"), {"o": org})
+
+
+def test_driver_filter_and_avatar_of_a_demo_driver(network):
+    d = _get(f"{SOCIAL}/public/operators/demo-may-tra")["drivers"][0]
+    assert d["is_demo"] and d["avatar"]
+    f = _get(f"{SOCIAL}/public/feed", driver_id=d["id"], limit=50)
+    assert f["total"] > 0 and {p["driver"]["display_name"] for p in f["items"]} == {d["display_name"]}

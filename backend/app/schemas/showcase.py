@@ -25,6 +25,7 @@ class ShowcaseVehicle(BaseModel):
     rating_avg: Optional[float] = None
     rating_count: int
     published_at: datetime
+    is_demo: bool = False
 
 
 class ShowcaseVehicleDetail(ShowcaseVehicle):
@@ -40,6 +41,8 @@ class ShowcaseDriver(BaseModel):
     rating_avg: Optional[float] = None
     rating_count: int
     published_at: datetime
+    is_demo: bool = False
+    avatar: Optional[str] = None  # drawing number of a fictional demo driver
 
 
 class ShowcaseDriverDetail(ShowcaseDriver):

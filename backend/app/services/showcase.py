@@ -14,10 +14,28 @@ from typing import Optional
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
+from app.core.tenancy import current_organization
 from app.models.driver import Driver
+from app.models.organization import Organization
 from app.models.profile import DriverProfile, VehicleProfile
+from app.models.user import User
 from app.models.vehicle import Vehicle
 from app.services import reviews
+from app.services.social import demo_dataset
+
+
+def _is_demo(db: Session) -> bool:
+    org = db.get(Organization, current_organization(db))
+    return bool(org is not None and org.is_demo)
+
+
+def _faces(db: Session, drivers: list[Driver]) -> dict:
+    """Demo marks per driver id: a real company's driver gets none."""
+    if not drivers or not _is_demo(db):
+        return {}
+    emails = dict(db.query(User.id, User.email).filter(User.id.in_([d.user_id for d in drivers])).all())
+    return {d.id: {"is_demo": True, "avatar": demo_dataset.avatar(emails[d.user_id])
+                   if demo_dataset.is_fictional(emails.get(d.user_id, "")) else None} for d in drivers}
 
 
 def _vehicle_rows(db: Session):
@@ -49,7 +67,8 @@ def vehicles(db: Session, *, seats_min: Optional[int], vehicle_type: Optional[st
             [p.published.get("headline") or "", p.published.get("description") or "", *(p.published.get("amenities") or []),
              v.vehicle_type, v.brand or "", v.model or ""]).lower()]
     ratings = reviews.summary(db, vehicle_ids=[v.id for _, v in rows])
-    return [_vehicle(p, v, ratings.get(v.id)) for p, v in rows]
+    demo = _is_demo(db)
+    return [{**_vehicle(p, v, ratings.get(v.id)), "is_demo": demo} for p, v in rows]
 
 
 def vehicle(db: Session, profile_id: uuid.UUID) -> dict:
@@ -58,7 +77,7 @@ def vehicle(db: Session, profile_id: uuid.UUID) -> dict:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Vehicle not found")
     p, v = row
     return {**_vehicle(p, v, reviews.summary(db, vehicle_ids=[v.id]).get(v.id)),
-            "reviews": reviews.public_reviews(db, vehicle_id=v.id)}
+            "is_demo": _is_demo(db), "reviews": reviews.public_reviews(db, vehicle_id=v.id)}
 
 
 def _driver_rows(db: Session):
@@ -79,7 +98,8 @@ def _driver(profile: DriverProfile, rating) -> dict:
 def drivers(db: Session) -> list[dict]:
     rows = _driver_rows(db).order_by(DriverProfile.published_at.desc()).limit(200).all()
     ratings = reviews.summary(db, driver_ids=[d.id for _, d in rows])
-    return [_driver(p, ratings.get(d.id)) for p, d in rows]
+    faces = _faces(db, [d for _, d in rows])
+    return [{**_driver(p, ratings.get(d.id)), **faces.get(d.id, {})} for p, d in rows]
 
 
 def driver(db: Session, profile_id: uuid.UUID) -> dict:
@@ -88,4 +108,4 @@ def driver(db: Session, profile_id: uuid.UUID) -> dict:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Driver not found")
     p, d = row
     return {**_driver(p, reviews.summary(db, driver_ids=[d.id]).get(d.id)),
-            "reviews": reviews.public_reviews(db, driver_id=d.id)}
+            **_faces(db, [d]).get(d.id, {}), "reviews": reviews.public_reviews(db, driver_id=d.id)}

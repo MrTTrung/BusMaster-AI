@@ -109,7 +109,7 @@ def _labels(db: Session, author_ids: set[uuid.UUID]) -> dict:
         else:
             out[uid] = {"label": f"Khách hàng #{_handle(uid)}", "kind": "CUSTOMER"}
         # Seeded people of a demo company are fictional: their invented name and picture may be shown.
-        if org is not None and org.is_demo and uid in users and users[uid].email.endswith("@" + demo_dataset.DOMAIN):
+        if org is not None and org.is_demo and uid in users and demo_dataset.is_fictional(users[uid].email):
             if out[uid]["kind"] != "OPERATOR":  # staff answer for the company, not as a person
                 out[uid]["avatar"] = demo_dataset.avatar(users[uid].email)
             if role == "CUSTOMER":
