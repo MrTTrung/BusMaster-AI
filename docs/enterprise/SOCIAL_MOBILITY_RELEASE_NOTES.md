@@ -47,3 +47,10 @@ Bộ dữ liệu 6 nhà xe hư cấu, lệnh seed/report/reset, trang `/operator
 - **Nguyên nhân.** Backend của nhánh này được khởi động với database chưa chạy migration `b2d4f6a8c0e2`. Truy vấn báo cáo gặp `UndefinedTable: relation "social_reports" does not exist`. Quyền, RLS và cách giao diện đọc phản hồi không có lỗi.
 - **Cách sửa đúng.** Chạy migration cho database đó (database thật cần backup và phê duyệt riêng).
 - **Thay đổi trong code.** Khi khởi động, backend so bảng và cột cần có với database: production từ chối chạy, môi trường phát triển ghi lỗi nêu tên bảng thiếu. Yêu cầu chạm vào bảng thiếu trả `503 DATABASE_NOT_MIGRATED` kèm câu giải thích tiếng Việt; traceback vẫn nằm trong log.
+
+## Dữ liệu DEMO tích lũy lâu dài
+
+- Lệnh mới `activity`: hoàn thành chuyến quá giờ theo đúng vòng đời, tạo thêm chuyến tương lai, không xóa gì.
+- Dịch vụ `demo-activity` chỉ có trên staging, mặc định tắt, có giới hạn số lượng.
+- `reset` cần `--delete-history`; `refresh` đã bị bỏ.
+- Không có migration và không đổi API. Chi tiết: `SOCIAL_DEMO.md` §4.

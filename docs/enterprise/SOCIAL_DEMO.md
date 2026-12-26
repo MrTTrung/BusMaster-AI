@@ -42,7 +42,7 @@ Email: `<vai trò>.<đuôi email>@demo.example.com`, nhà xe chính dùng đuôi
 | Tài xế | `taixe1` đến `taixe10` (đối tác: đến `taixe3`) | `taixe1.busmaster@demo.example.com` | `/driver/rides` |
 | Hành khách | `khach1` đến `khach22` (đối tác: đến `khach5`) | `khach1.busmaster@demo.example.com` | `/`, `/notifications`, `/me/activity` |
 
-Mật khẩu nằm trong `tests/e2e/out/social-demo.password` trên máy đã chạy seed. Thư mục này bị Git bỏ qua, lệnh seed không in mật khẩu. Đổi mật khẩu: xóa tệp đó rồi chạy `refresh` cho cả hai nhóm công ty.
+Mật khẩu nằm trong `tests/e2e/out/social-demo.password` trên máy đã chạy seed. Thư mục này bị Git bỏ qua, lệnh seed không in mật khẩu. Chạy lại seed không đổi mật khẩu của tài khoản đã có, vì vậy giữ tệp này cẩn thận.
 
 Trang không cần đăng nhập: `/` (bảng tin), `/operators`, `/operators/<mã>`, `/members`, `/blog`, `/fleet`.
 
@@ -54,11 +54,12 @@ Staging, chạy trong thư mục gốc của dự án:
 python -I scripts/seed_social_demo.py --env-file <staging env> seed --dry-run   # làm thử rồi hoàn tác
 python -I scripts/seed_social_demo.py --env-file <staging env> seed --report    # số lượng trước và sau
 python -I scripts/seed_social_demo.py --env-file <staging env> report
-python -I scripts/seed_social_demo.py --env-file <staging env> reset [--dry-run]
-python -I scripts/seed_social_demo.py --env-file <staging env> refresh          # reset rồi seed
+python -I scripts/seed_social_demo.py --env-file <staging env> activity --dry-run  # sẽ làm gì, không ghi
+python -I scripts/seed_social_demo.py --env-file <staging env> activity            # đưa chuyến đi tiếp, thêm chuyến mới
+python -I scripts/seed_social_demo.py --env-file <staging env> history             # lịch sử đã tích lũy
 ```
 
-Mặc định chỉ chạm vào `demo-busmaster`. Thêm `--company partners` để làm việc với sáu nhà xe đối tác.
+`seed` và `report` mặc định chỉ chạm vào `demo-busmaster`; thêm `--company partners` để làm việc với sáu nhà xe đối tác. `activity` và `history` luôn gồm cả bảy nhà xe.
 
 Bật trang demo trong file env staging:
 
@@ -71,32 +72,67 @@ rồi `dcs up -d backend` và **`dcs restart proxy`**. Nginx giữ địa chỉ 
 
 Local, trên database thử (role chủ sở hữu, thư mục `backend`): đặt `DEPLOYMENT_ENVIRONMENT=local` và `DATABASE_URL`, rồi `python -m app.cli.seed_social_demo seed --confirm-database <tên database> --credentials-file <tệp ngoài Git>`.
 
-**Giờ chuyến được tính lúc seed.** Sau hai đến ba giờ, chuyến "đang chạy" sẽ quá giờ đến; sau vài ngày, chuyến mở bán đã qua giờ. Chạy lại `seed` không đổi bản ghi cũ. Muốn làm mới trước buổi trình diễn: `refresh`.
+Kiểm tra theo vai trò: `python -I tests/e2e/staging/social_demo_api.py <fullchain.pem>`. Mỗi lần chạy để lại một bình luận đã ẩn và một báo cáo trong `demo-busmaster`.
 
-**`reset` xóa gì.** Với `demo-busmaster`: các dòng do bộ seed này tạo và toàn bộ tương tác mạng xã hội của tổ chức (thích, bình luận, lưu, theo dõi, báo cáo, thông báo); dữ liệu của `seed_staging_demo.py` được giữ. Nếu có dữ liệu khác đang dựa vào dòng demo, lệnh dừng và không xóa gì. Với nhóm đối tác: toàn bộ nội dung của sáu tổ chức đó.
+## 4. Lịch sử tích lũy và chuyến mới
 
-Kiểm tra theo vai trò: `python -I tests/e2e/staging/social_demo_api.py <fullchain.pem>`, sau đó chạy `refresh`.
+Dữ liệu demo được giữ lâu dài. Dùng `activity` để làm mới; không dùng `reset`.
 
-## 4. Các lớp an toàn
+**Vòng đời.** Hệ thống không tự đổi trạng thái chuyến. `activity` thay tài xế demo được phân công thực hiện từng bước bằng đúng các hàm nghiệp vụ mà API dùng: bắt đầu, ghi đến và rời từng điểm dừng, cho khách lên, đánh dấu không có mặt, cho khách xuống, rồi hoàn thành. Một chuyến chỉ thành COMPLETED khi:
+
+1. đang IN_PROGRESS;
+2. mọi điểm dừng đã được ghi, theo thứ tự, và giờ kế hoạch của các điểm đó đã qua;
+3. không còn vé BOOKED hoặc BOARDED.
+
+Chuyến không đủ điều kiện giữ nguyên và hiện trong mục `blocked` của kết quả. Ví dụ: chuyến có vé của người không phải khách demo phải do người xử lý vé đó trước. Chỉ chuyến có tài xế là tài khoản demo hư cấu mới được xử lý.
+
+Giờ ghi trên chuyến và điểm dừng là giờ mô phỏng: giờ kế hoạch cộng 0 đến 4 phút. Nhật ký kiểm toán ghi giờ thật. Không ghi tọa độ GPS, thanh toán hay hóa đơn.
+
+**Chuyến mới.** Với mỗi ngày trong khoảng cấu hình, lệnh đếm mọi chuyến đã có của ngày đó, rồi chỉ tạo phần còn thiếu qua `create_trip`: điểm dừng đã duyệt, xe và tài xế không trùng lịch. Chuyến khởi hành trong 36 giờ tới được mở bán, kèm vài vé minh họa, lượt thích và câu hỏi. Chạy hai lần liền nhau, lần hai không tạo gì.
+
+**Không mất dữ liệu.** Lệnh không xóa chuyến, bài đăng hay tương tác, và không hủy chuyến hay vé. Chuyến đã hoàn thành vẫn ở trên bảng tin cùng bình luận và lượt thích của nó. Chạy lại `seed` cũng chỉ thêm dòng còn thiếu; lượt thích, lưu hoặc theo dõi mà người dùng đã bỏ không bị thêm lại.
+
+**Lịch tự động.** Dịch vụ `demo-activity` chỉ có trong `docker-compose.staging.yml`, không chạy cùng `dcs up -d` và **mặc định tắt**. Để bật, đặt trong file env staging:
+
+| Biến | Mặc định | Giới hạn | Ý nghĩa |
+|---|---|---|---|
+| `DEMO_ACTIVITY_ENABLED` | `false` | | Bật hoặc tắt |
+| `DEMO_ACTIVITY_INTERVAL_SECONDS` | 600 | 60 đến 86400 | Khoảng cách giữa hai lần chạy |
+| `DEMO_ACTIVITY_HORIZON_DAYS` | 3 | 1 đến 7 | Số ngày tới cần có chuyến |
+| `DEMO_ACTIVITY_TRIPS_PER_DAY` | 6 | 1 đến 12 | Số chuyến mỗi ngày của `demo-busmaster` |
+| `DEMO_ACTIVITY_PARTNER_TRIPS_PER_DAY` | 2 | 1 đến 6 | Số chuyến mỗi ngày của từng đối tác |
+| `DEMO_ACTIVITY_MAX_NEW_TRIPS` | 12 | 1 đến 50 | Chuyến mới tối đa mỗi nhà xe trong một lần chạy |
+
+```bash
+dcs --profile demo-activity up -d --no-deps demo-activity   # bật, hoặc áp dụng cấu hình mới
+dcs --profile demo-activity logs demo-activity              # kết quả từng lần chạy
+dcs --profile demo-activity stop demo-activity              # tắt
+```
+
+Dịch vụ từ chối chạy khi môi trường không phải staging. Hai lần chạy không thể chồng lên nhau (khóa trong database).
+
+**`reset` là lệnh phá hủy.** Lệnh bị từ chối nếu thiếu `--delete-history`; `reset --dry-run` chỉ đếm. Với `demo-busmaster`, lệnh xóa các dòng do bộ seed mạng xã hội tạo và toàn bộ tương tác, giữ dữ liệu của `seed_staging_demo.py`; nếu dữ liệu khác, gồm vé và đánh giá do `activity` thêm, đang dựa vào dòng demo thì lệnh dừng và không xóa gì. Với nhóm đối tác, lệnh xóa toàn bộ nội dung của sáu tổ chức. Lệnh `refresh` cũ đã bị bỏ.
+
+## 5. Các lớp an toàn
 
 - Seed, report và reset đều từ chối khi `DEPLOYMENT_ENVIRONMENT` không được đặt rõ là `local` hoặc `staging`, hoặc khi `--confirm-database` khác tên database đang nối.
 - Chỉ ghi và xóa trong các tổ chức có mã trong bộ dữ liệu, mỗi tổ chức được kiểm tra `is_demo` trước. Một công ty thật trùng mã làm lệnh dừng.
-- ID cố định: chạy lại không tạo bản ghi trùng.
+- Seed dùng ID cố định: chạy lại không tạo bản ghi trùng. `activity` chạy bằng role runtime, chịu RLS như API.
 - Tài khoản demo chịu RLS như mọi tài khoản: chỉ đọc và ghi trong tổ chức của mình.
 - Đặt vé trong tổ chức demo vẫn bị `409 DEMO_NOT_BOOKABLE`. Vé minh họa được CLI ghi thẳng, không qua API; không có thanh toán, hóa đơn hay hoàn tiền.
 - Email dùng tên miền dành riêng `example.com`, số điện thoại đầu `0000`, biển số `DEMO-...`. Tranh tự vẽ bằng `scripts/generate_demo_assets.py`, không có ảnh người thật. Tệp tĩnh trong `frontend/public/demo/`, không dùng dịch vụ lưu trữ (Q-04 vẫn mở).
 
-## 5. Mạng demo nhiều nhà xe
+## 6. Mạng demo nhiều nhà xe
 
 `DEMO_NETWORK_ORGANIZATION_CODES` cho trang demo **đọc** gộp các tổ chức demo trong danh sách của máy chủ. Mỗi tổ chức được đọc trong phiên và ngữ cảnh RLS riêng. Backend bỏ qua tổ chức thật có trong danh sách, và tắt hẳn trên production.
 
 Đây không phải quyết định SOC-Q1 (sàn nhiều nhà xe thật), câu hỏi đó vẫn chờ chủ dự án. Vì vậy tài khoản demo chỉ thích, bình luận, lưu, theo dõi được ở nhà xe của mình; ở nhà xe khác giao diện giải thích lý do. Trang `/members` chỉ liệt kê nhân vật hư cấu; hồ sơ công khai của khách thật (SOC-Q6) vẫn chưa làm.
 
-## 6. DEMO SIMULATION
+## 7. DEMO SIMULATION
 
 Chuyến demo đang chạy không có GPS và API không trả trạng thái GPS cho tổ chức demo. Trang chuyến có ô "DEMO SIMULATION", mặc định tắt. Khi bật, trình duyệt tự di chuyển biểu tượng qua các điểm dừng của sơ đồ; không ghi, không gửi gì về máy chủ, không trộn với `ride_trip_locations`.
 
-## 7. Thử các trạng thái giao diện
+## 8. Thử các trạng thái giao diện
 
 - Trống: trang một nhà xe, lọc "Đang hoạt động" cùng loại xe không chạy lúc đó.
 - Đang tải và lỗi: bật "Offline" hoặc "Slow 3G" trong DevTools rồi bấm "Làm mới".
