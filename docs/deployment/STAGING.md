@@ -73,7 +73,7 @@ node tests/e2e/staging/demo_ui.mjs                                              
 
 ### Demo mạng xã hội nhiều nhà xe
 
-Sáu nhà xe demo khác, cùng hiện trên một trang: xem `docs/enterprise/SOCIAL_DEMO.md` (lệnh `scripts/social_demo.sh`, biến `DEMO_NETWORK_ORGANIZATION_CODES`). Bộ `demo-busmaster` ở trên giữ nguyên.
+Sáu nhà xe demo khác, cùng hiện trên một trang: xem `docs/enterprise/SOCIAL_DEMO.md` (lệnh `scripts/seed_social_demo.py`, biến `DEMO_NETWORK_ORGANIZATION_CODES`). Bộ seed này thêm dữ liệu vào `demo-busmaster` và không sửa các dòng do `seed_staging_demo.py` tạo.
 
 ## 5. Sao lưu và khôi phục
 

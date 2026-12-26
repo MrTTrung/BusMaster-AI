@@ -41,3 +41,9 @@ Quay lui: chạy lại backend cũ là đủ, 6 bảng mới không ảnh hưở
 ## Bổ sung: dữ liệu DEMO
 
 Bộ dữ liệu 6 nhà xe hư cấu, lệnh seed/report/reset, trang `/operators`, `/operators/:slug`, `/members` và chế độ DEMO SIMULATION. Hướng dẫn, cách đăng nhập và giới hạn: `SOCIAL_DEMO.md`. Không có migration mới. Mặc định tắt: khi không đặt `DEMO_NETWORK_ORGANIZATION_CODES`, trang của công ty thật giữ nguyên hành vi.
+
+### Sửa lỗi: `/admin/social` báo HTTP 500 (2026-12-26)
+
+- **Nguyên nhân.** Backend của nhánh này được khởi động với database chưa chạy migration `b2d4f6a8c0e2`. Truy vấn báo cáo gặp `UndefinedTable: relation "social_reports" does not exist`. Quyền, RLS và cách giao diện đọc phản hồi không có lỗi.
+- **Cách sửa đúng.** Chạy migration cho database đó (database thật cần backup và phê duyệt riêng).
+- **Thay đổi trong code.** Khi khởi động, backend so bảng và cột cần có với database: production từ chối chạy, môi trường phát triển ghi lỗi nêu tên bảng thiếu. Yêu cầu chạm vào bảng thiếu trả `503 DATABASE_NOT_MIGRATED` kèm câu giải thích tiếng Việt; traceback vẫn nằm trong log.

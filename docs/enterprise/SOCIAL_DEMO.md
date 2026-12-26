@@ -4,6 +4,22 @@ Dành cho người quản trị môi trường local/staging và người dùng 
 
 ## 1. Có gì trong bản demo
 
+**Nhà xe chính: `demo-busmaster`** ("[DEMO] Nhà xe BusMaster"). Tổ chức này đã có sẵn dữ liệu từ `scripts/seed_staging_demo.py`; bộ seed mạng xã hội thêm phần còn lại.
+
+| Dữ liệu | Có sẵn | Thêm mới | Tổng |
+|---|---|---|---|
+| ADMIN / STAFF / DRIVER / CUSTOMER | 1 / 2 / 5 / 8 | 1 / 1 / 10 / 22 | 2 / 3 / 15 / 30 |
+| Xe | 6 | 14 | 20 |
+| Chuyến đi chung | 11 | 40 (10 đã lên lịch, 10 mở bán, 8 đang chạy, 8 hoàn thành, 4 hủy) | 51 |
+| Bài Journal | 6 | 20 | 26 |
+| Thích / bình luận / theo dõi / lưu | 0 | 144 / 65 / 30 / 30 | như bên trái |
+| Thông báo / báo cáo bình luận | 0 | 20 / 7 | như bên trái |
+| Vé minh họa / đánh giá | 0 | 90 / 48 | như bên trái |
+
+Mỗi tài xế trong hệ thống bắt buộc có một tài khoản, nên 15 tài xế nghĩa là 15 tài khoản DRIVER, không phải 12.
+
+**Sáu nhà xe đối tác** (`--company partners`), mỗi nhà xe là một tổ chức demo riêng, có 8 chuyến, 3 tài xế, 3 hoặc 4 xe:
+
 | Mã | Nhà xe hư cấu | Khu vực | Đuôi email |
 |---|---|---|---|
 | `demo-may-tra` | Mây Trà Bus | Thái Nguyên | `may-tra` |
@@ -13,53 +29,58 @@ Dành cho người quản trị môi trường local/staging và người dùng 
 | `demo-canh-buom` | Cánh Buồm Xanh | Hải Phòng | `canh-buom` |
 | `demo-nui-cuc` | Núi Cúc Coach | Ninh Bình | `nui-cuc` |
 
-Tổng: 62 tài khoản, 20 xe, 18 tài xế, 12 tuyến, 48 chuyến (6 đang chạy, 12 mở bán, 12 đã lên lịch, 12 hoàn thành, 6 hủy), 108 vé minh họa, 72 đánh giá, 125 lượt thích, 60 bình luận, 22 lượt theo dõi, 24 chuyến đã lưu, 15 bài Journal, 90 thông báo, 9 báo cáo bình luận.
-
-Bảng tin hiện 42 chuyến: chuyến đã hủy không lên bảng tin (quy tắc SM có sẵn), chỉ xem được trong trang quản trị hoặc qua liên kết. Hệ thống không có trạng thái vé "chờ xác nhận" nên demo cũng không có.
+Không có trong demo, vì quy tắc hiện tại không cho phép: vé "chờ xác nhận" (không có trạng thái này), chuyến đã hủy trên bảng tin (chỉ xem trong trang quản trị hoặc qua liên kết), bài viết do khách tự đăng (SOC-Q5; khách hỏi đáp bằng bình luận), thanh toán.
 
 ## 2. Đăng nhập
 
-Email: `<vai trò>.<đuôi email>@demo.example.com`. Mọi tài khoản dùng chung một mật khẩu, sinh ngẫu nhiên khi seed.
+Email: `<vai trò>.<đuôi email>@demo.example.com`, nhà xe chính dùng đuôi `busmaster`. Mọi tài khoản dùng chung một mật khẩu, sinh ngẫu nhiên khi seed.
 
 | Vai trò | Phần đầu email | Ví dụ | Vào trang |
 |---|---|---|---|
-| Quản trị nhà xe | `admin` | `admin.may-tra@demo.example.com` | `/admin/social` để duyệt báo cáo |
-| Nhân viên | `nhanvien` | `nhanvien.sen-do@demo.example.com` | `/admin/social` (chỉ xem) |
-| Tài xế | `taixe1` đến `taixe3` | `taixe1.nui-cuc@demo.example.com` | `/driver` |
-| Hành khách | `khach1` đến `khach5` | `khach1.may-tra@demo.example.com` | `/`, `/notifications`, `/me/activity` |
+| Quản trị nhà xe | `admin` | `admin.busmaster@demo.example.com` | `/admin/social` để duyệt báo cáo |
+| Nhân viên | `nhanvien` | `nhanvien.busmaster@demo.example.com` | `/admin/social` (chỉ xem, trong chi nhánh mình) |
+| Tài xế | `taixe1` đến `taixe10` (đối tác: đến `taixe3`) | `taixe1.busmaster@demo.example.com` | `/driver/rides` |
+| Hành khách | `khach1` đến `khach22` (đối tác: đến `khach5`) | `khach1.busmaster@demo.example.com` | `/`, `/notifications`, `/me/activity` |
 
-Mật khẩu nằm trong `tests/e2e/out/social-demo.password` trên máy đã chạy seed. Thư mục này bị Git bỏ qua, lệnh seed không in mật khẩu. Đổi mật khẩu: xóa tệp đó, chạy `reset` rồi `seed`.
+Mật khẩu nằm trong `tests/e2e/out/social-demo.password` trên máy đã chạy seed. Thư mục này bị Git bỏ qua, lệnh seed không in mật khẩu. Đổi mật khẩu: xóa tệp đó rồi chạy `refresh` cho cả hai nhóm công ty.
 
 Trang không cần đăng nhập: `/` (bảng tin), `/operators`, `/operators/<mã>`, `/members`, `/blog`, `/fleet`.
 
 ## 3. Lệnh
 
-Staging:
+Staging, chạy trong thư mục gốc của dự án:
 
 ```bash
-scripts/social_demo.sh <staging env> seed --dry-run     # làm thử rồi hoàn tác
-scripts/social_demo.sh <staging env> seed --report
-scripts/social_demo.sh <staging env> report
-scripts/social_demo.sh <staging env> reset              # chỉ xóa nội dung của 6 tổ chức trên
+python -I scripts/seed_social_demo.py --env-file <staging env> seed --dry-run   # làm thử rồi hoàn tác
+python -I scripts/seed_social_demo.py --env-file <staging env> seed --report    # số lượng trước và sau
+python -I scripts/seed_social_demo.py --env-file <staging env> report
+python -I scripts/seed_social_demo.py --env-file <staging env> reset [--dry-run]
+python -I scripts/seed_social_demo.py --env-file <staging env> refresh          # reset rồi seed
 ```
 
-Bật trang demo trong file env staging rồi `dcs up -d backend`:
+Mặc định chỉ chạm vào `demo-busmaster`. Thêm `--company partners` để làm việc với sáu nhà xe đối tác.
+
+Bật trang demo trong file env staging:
 
 ```
-PUBLIC_ORGANIZATION_CODE=demo-may-tra
-DEMO_NETWORK_ORGANIZATION_CODES=demo-may-tra,demo-sen-do,demo-song-ngoc,demo-lua-vang,demo-canh-buom,demo-nui-cuc
+PUBLIC_ORGANIZATION_CODE=demo-busmaster
+DEMO_NETWORK_ORGANIZATION_CODES=demo-busmaster,demo-may-tra,demo-sen-do,demo-song-ngoc,demo-lua-vang,demo-canh-buom,demo-nui-cuc
 ```
 
-Để quay lại demo một nhà xe cũ: `PUBLIC_ORGANIZATION_CODE=demo-busmaster` và bỏ trống biến thứ hai.
+rồi `dcs up -d backend` và **`dcs restart proxy`**. Nginx giữ địa chỉ cũ của backend; thiếu bước này trang báo 502.
 
 Local, trên database thử (role chủ sở hữu, thư mục `backend`): đặt `DEPLOYMENT_ENVIRONMENT=local` và `DATABASE_URL`, rồi `python -m app.cli.seed_social_demo seed --confirm-database <tên database> --credentials-file <tệp ngoài Git>`.
 
-**Giờ chuyến được tính lúc seed.** Sau khoảng hai giờ, chuyến "đang chạy" sẽ quá giờ đến; sau vài ngày, chuyến mở bán đã qua giờ. Chạy lại `seed` không đổi bản ghi cũ. Muốn làm mới trước buổi trình diễn: `reset` rồi `seed`. `reset` xóa cả những gì người dùng thử đã tạo trong 6 tổ chức này.
+**Giờ chuyến được tính lúc seed.** Sau hai đến ba giờ, chuyến "đang chạy" sẽ quá giờ đến; sau vài ngày, chuyến mở bán đã qua giờ. Chạy lại `seed` không đổi bản ghi cũ. Muốn làm mới trước buổi trình diễn: `refresh`.
+
+**`reset` xóa gì.** Với `demo-busmaster`: các dòng do bộ seed này tạo và toàn bộ tương tác mạng xã hội của tổ chức (thích, bình luận, lưu, theo dõi, báo cáo, thông báo); dữ liệu của `seed_staging_demo.py` được giữ. Nếu có dữ liệu khác đang dựa vào dòng demo, lệnh dừng và không xóa gì. Với nhóm đối tác: toàn bộ nội dung của sáu tổ chức đó.
+
+Kiểm tra theo vai trò: `python -I tests/e2e/staging/social_demo_api.py <fullchain.pem>`, sau đó chạy `refresh`.
 
 ## 4. Các lớp an toàn
 
 - Seed, report và reset đều từ chối khi `DEPLOYMENT_ENVIRONMENT` không được đặt rõ là `local` hoặc `staging`, hoặc khi `--confirm-database` khác tên database đang nối.
-- Chỉ ghi và xóa trong 6 tổ chức có mã trong bộ dữ liệu, mỗi tổ chức được kiểm tra `is_demo` trước. Một công ty thật trùng mã làm lệnh dừng.
+- Chỉ ghi và xóa trong các tổ chức có mã trong bộ dữ liệu, mỗi tổ chức được kiểm tra `is_demo` trước. Một công ty thật trùng mã làm lệnh dừng.
 - ID cố định: chạy lại không tạo bản ghi trùng.
 - Tài khoản demo chịu RLS như mọi tài khoản: chỉ đọc và ghi trong tổ chức của mình.
 - Đặt vé trong tổ chức demo vẫn bị `409 DEMO_NOT_BOOKABLE`. Vé minh họa được CLI ghi thẳng, không qua API; không có thanh toán, hóa đơn hay hoàn tiền.
