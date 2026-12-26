@@ -7,10 +7,12 @@ import { publicReview, type PublicReview } from '@/services/reviews';
 export interface ShowcaseVehicle {
   id: string; headline: string; description: string | null; amenities: string[]; vehicleType: string; seatCapacity: number;
   brand: string | null; model: string | null; manufactureYear: number | null; ratingAvg: number | null; ratingCount: number;
+  /** Demo companies only: the page may show a labelled drawing. */
+  isDemo: boolean;
 }
 export interface ShowcaseDriver {
   id: string; displayName: string; bio: string | null; yearsExperience: number | null; languages: string[];
-  ratingAvg: number | null; ratingCount: number;
+  ratingAvg: number | null; ratingCount: number; isDemo: boolean; avatar: string | null;
 }
 export type WithReviews<T> = T & { reviews: PublicReview[] };
 
@@ -18,11 +20,11 @@ export type WithReviews<T> = T & { reviews: PublicReview[] };
 const vehicle = (w: any): ShowcaseVehicle => ({
   id: w.id, headline: w.headline, description: w.description ?? null, amenities: w.amenities ?? [], vehicleType: w.vehicle_type,
   seatCapacity: w.seat_capacity, brand: w.brand ?? null, model: w.model ?? null, manufactureYear: w.manufacture_year ?? null,
-  ratingAvg: w.rating_avg ?? null, ratingCount: w.rating_count ?? 0,
+  ratingAvg: w.rating_avg ?? null, ratingCount: w.rating_count ?? 0, isDemo: w.is_demo ?? false,
 });
 const driver = (w: any): ShowcaseDriver => ({
   id: w.id, displayName: w.display_name, bio: w.bio ?? null, yearsExperience: w.years_experience ?? null, languages: w.languages ?? [],
-  ratingAvg: w.rating_avg ?? null, ratingCount: w.rating_count ?? 0,
+  ratingAvg: w.rating_avg ?? null, ratingCount: w.rating_count ?? 0, isDemo: w.is_demo ?? false, avatar: w.avatar ?? null,
 });
 const reviews = (w: any): PublicReview[] => (w.reviews ?? []).map(publicReview);
 /* eslint-enable @typescript-eslint/no-explicit-any */

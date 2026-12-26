@@ -36,7 +36,7 @@ export interface TripPost {
 }
 export interface Page<T> { items: T[]; total: number; skip: number; limit: number }
 export interface FeedFilters { routes: { id: string; code: string; name: string }[]; vehicleTypes: string[]; operators: { slug: string; name: string }[] }
-export interface FeedQuery { statuses?: FeedStatus[]; routeId?: string; vehicleType?: string; operator?: string; skip?: number; limit?: number }
+export interface FeedQuery { statuses?: FeedStatus[]; routeId?: string; vehicleType?: string; operator?: string; driver?: string; skip?: number; limit?: number }
 export interface Toggle { active: boolean; count: number }
 export interface Author { label: string; kind: 'CUSTOMER' | 'DRIVER' | 'OPERATOR'; avatar: string | null }
 export interface SocialComment {
@@ -86,6 +86,7 @@ export const socialService = {
     if (q.routeId) p.set('route_id', q.routeId);
     if (q.vehicleType) p.set('vehicle_type', q.vehicleType);
     if (q.operator) p.set('operator', q.operator);
+    if (q.driver) p.set('driver_id', q.driver);
     p.set('skip', String(q.skip ?? 0));
     p.set('limit', String(q.limit ?? 10));
     return read<Page<TripPost>>(`/feed?${p.toString()}`, signedIn);

@@ -52,7 +52,7 @@ describe('MyReviewsPage', () => {
 describe('ShowcasePage', () => {
   it('lists approved vehicles with ratings and applies filters', async () => {
     showcase.vehicles.mockResolvedValue([{ id: 'p1', headline: 'Limousine 9 chỗ', description: null, amenities: ['Wi-Fi'], vehicleType: 'Limousine',
-      seatCapacity: 9, brand: 'Ford', model: 'Transit', manufactureYear: 2022, ratingAvg: 4.5, ratingCount: 2 }]);
+      seatCapacity: 9, brand: 'Ford', model: 'Transit', manufactureYear: 2022, ratingAvg: 4.5, ratingCount: 2, isDemo: false }]);
     showcase.drivers.mockResolvedValue([]);
     render(<MemoryRouter><ShowcasePage /></MemoryRouter>);
     expect(await screen.findByText('Limousine 9 chỗ')).toBeTruthy();

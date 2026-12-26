@@ -155,7 +155,7 @@ export const OperatorDetailPage: React.FC = () => {
             <h2 id="op-drivers" className="text-lg font-semibold">Tài xế</h2>
             <ul className="grid gap-3 sm:grid-cols-3">{op.drivers.map((d) => (
               <li key={d.id}><Link to={`/fleet/drivers/${d.id}`} className={fleetCard}>
-                <Avatar id={null} label={d.displayName} />
+                <Avatar id={d.avatar} label={d.displayName} />
                 <span><span className="block text-sm font-medium">{d.displayName}</span><span className="text-xs text-muted-foreground">{d.yearsExperience} năm kinh nghiệm</span></span>
               </Link></li>))}</ul>
           </section>

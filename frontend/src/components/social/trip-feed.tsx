@@ -34,8 +34,8 @@ export const FeedSkeleton = () => (
   </div>
 );
 
-/** `operator` pins the feed to one demo company (its page); otherwise a filter offers the companies. */
-export const TripFeed: React.FC<{ operator?: string }> = ({ operator: pinned }) => {
+/** `operator` pins the feed to one demo company (its page), `driver` to a public driver profile; otherwise a filter offers the companies. */
+export const TripFeed: React.FC<{ operator?: string; driver?: string }> = ({ operator: pinned, driver }) => {
   const { status: authStatus, isAuthenticated } = useAuth();
   const [tab, setTab] = useState('all');
   const [routeId, setRouteId] = useState('');
@@ -56,7 +56,7 @@ export const TripFeed: React.FC<{ operator?: string }> = ({ operator: pinned }) 
     setLoading(true);
     setError(null);
     try {
-      const page = await socialService.feed({ statuses: TABS.find((t) => t.key === tab)?.statuses, routeId, vehicleType, operator, skip, limit: PAGE }, isAuthenticated);
+      const page = await socialService.feed({ statuses: TABS.find((t) => t.key === tab)?.statuses, routeId, vehicleType, operator, driver, skip, limit: PAGE }, isAuthenticated);
       if (mine !== request.current) return;
       setPosts((old) => {
         if (skip === 0 || !old) return page.items;
@@ -70,7 +70,7 @@ export const TripFeed: React.FC<{ operator?: string }> = ({ operator: pinned }) 
     } finally {
       if (mine === request.current) setLoading(false);
     }
-  }, [tab, routeId, vehicleType, operator, isAuthenticated]);
+  }, [tab, routeId, vehicleType, operator, driver, isAuthenticated]);
 
   useEffect(() => { if (ready) { setPosts(null); void load(0); } }, [ready, load]);
   // The filters are optional: without them the feed still works.
@@ -108,13 +108,13 @@ export const TripFeed: React.FC<{ operator?: string }> = ({ operator: pinned }) 
           ))}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {!pinned && filters && (filters.operators?.length ?? 0) > 1 && (
+          {!pinned && !driver && filters && (filters.operators?.length ?? 0) > 1 && (
             <select aria-label="Lọc theo nhà xe" className={cn(nativeSelect, 'max-w-[14rem]')} value={chosen} onChange={(e) => setChosen(e.target.value)}>
               <option value="">Mọi nhà xe</option>
               {filters.operators.map((o) => <option key={o.slug} value={o.slug}>{o.name}</option>)}
             </select>
           )}
-          {!pinned && filters && filters.routes.length > 0 && (
+          {!pinned && !driver && filters && filters.routes.length > 0 && (
             <select aria-label="Lọc theo tuyến" className={cn(nativeSelect, 'max-w-[14rem]')} value={routeId} onChange={(e) => setRouteId(e.target.value)}>
               <option value="">Mọi tuyến</option>
               {filters.routes.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}

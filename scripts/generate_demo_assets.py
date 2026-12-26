@@ -10,6 +10,7 @@ from pathlib import Path
 OUT = Path(__file__).resolve().parents[1] / "frontend" / "public" / "demo"
 # slug: (main colour, light colour, dark colour, emblem)
 BRANDS = {
+    "demo-busmaster": ("#1d4ed8", "#d6e4ff", "#0f1f4b", '<rect x="28" y="34" width="64" height="44" rx="9" fill="#fff"/><path d="M36 42h48v16H36z" fill="{c}"/><circle cx="43" cy="80" r="7" fill="#fff"/><circle cx="77" cy="80" r="7" fill="#fff"/>'),
     "demo-may-tra": ("#2f855a", "#c6f0d5", "#1c4532", '<path d="M60 88C28 74 32 40 60 26c28 14 32 48 0 62z" fill="#fff"/><path d="M60 88V42" stroke="{c}" stroke-width="4"/>'),
     "demo-sen-do": ("#c53060", "#fbd5e0", "#5c1230", '<g fill="#fff"><path d="M60 30c12 14 12 34 0 50-12-16-12-36 0-50z"/><path d="M30 46c18 2 28 16 30 34-18-2-30-16-30-34z" opacity=".8"/><path d="M90 46c-18 2-28 16-30 34 18-2 30-16 30-34z" opacity=".8"/></g>'),
     "demo-song-ngoc": ("#0e7490", "#bfeaf3", "#083344", '<g fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round"><path d="M26 50q11-14 23 0t23 0 22 0"/><path d="M26 72q11-14 23 0t23 0 22 0"/></g>'),
@@ -91,6 +92,16 @@ def main():
     files["journal/tips.svg"] = svg(800, 300, scene("#dbeafe", "#60a5fa", "#1e3a8a") + '<g transform="translate(320 110)"><rect width="160" height="120" rx="16" fill="#b45309"/><rect x="55" y="-22" width="50" height="26" rx="8" fill="none" stroke="#78350f" stroke-width="9"/><path d="M0 52h160" stroke="#78350f" stroke-width="7"/><rect x="66" y="42" width="28" height="22" rx="4" fill="#fde68a"/></g>' + tag(20, 18), "Minh họa DEMO: hành lý")
     files["journal/safety.svg"] = svg(800, 300, scene("#dcfce7", "#4ade80", "#14532d") + '<path d="M400 70l84 30v54c0 46-40 70-84 88-44-18-84-42-84-88v-54z" fill="#15803d"/><path d="M364 152l26 28 50-56" fill="none" stroke="#fff" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/>' + tag(20, 18), "Minh họa DEMO: an toàn")
     files["journal/story.svg"] = svg(800, 300, scene("#ffedd5", "#fb923c", "#7c2d12") + bus(210, 146, 380, 98, "#fff7ed", "#c2410c", 7, (.18, .8)) + tag(20, 18), "Minh họa DEMO: chuyện trên đường")
+    files["journal/news.svg"] = svg(800, 300, scene("#ede9fe", "#a78bfa", "#4c1d95") + '<g transform="translate(330 96)" fill="#6d28d9"><path d="M0 34h34l74-34v116l-74-34H0z"/><path d="M14 82h24l10 42H26z"/><path d="M122 38q18 20 0 40" fill="none" stroke="#6d28d9" stroke-width="9" stroke-linecap="round"/></g>' + tag(20, 18), "Minh họa DEMO: thông báo")
+    # two more colourings of each article cover, so that a list does not repeat one picture
+    tints = {"-2": (("#dbeafe", "#fef3c7"), ("#60a5fa", "#f59e0b"), ("#dcfce7", "#e0f2fe"), ("#4ade80", "#38bdf8"), ("#ffedd5", "#fce7f3"), ("#fb923c", "#f472b6"), ("#ede9fe", "#dcfce7"), ("#a78bfa", "#34d399")),
+             "-3": (("#dbeafe", "#e0e7ff"), ("#60a5fa", "#818cf8"), ("#dcfce7", "#fef9c3"), ("#4ade80", "#a3e635"), ("#ffedd5", "#ccfbf1"), ("#fb923c", "#2dd4bf"), ("#ede9fe", "#ffe4e6"), ("#a78bfa", "#fb7185"))}
+    for name in ("tips", "safety", "story", "news"):
+        for suffix, swaps in tints.items():
+            picture = files[f"journal/{name}.svg"]
+            for old, new in swaps:
+                picture = picture.replace(old, new)
+            files[f"journal/{name}{suffix}.svg"] = picture
     for name, content in files.items():
         path = OUT / name
         path.parent.mkdir(parents=True, exist_ok=True)

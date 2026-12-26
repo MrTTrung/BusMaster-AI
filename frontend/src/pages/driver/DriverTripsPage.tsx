@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { AlertOctagon, Bus, CheckCircle2, ChevronRight, Clock3, MapPin, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -154,7 +155,8 @@ export const DriverTripsPage: React.FC = () => {
       ) : error ? (
         <ErrorState message={error} onRetry={() => void loadTrips()} />
       ) : trips.length === 0 ? (
-        <EmptyState icon={Bus} title="Chưa có chuyến nào" description="Khi điều hành phân công chuyến cho bạn, chuyến sẽ hiện ở đây." />
+        <EmptyState icon={Bus} title="Chưa có chuyến nào" description="Trang này liệt kê chuyến thuê nguyên xe. Chuyến đi chung theo tuyến nằm ở trang riêng."
+          action={<Button asChild variant="outline"><Link to="/driver/rides">Xem chuyến đi chung</Link></Button>} />
       ) : (
         <>
           <ul className="space-y-2.5" aria-label="Danh sách chuyến">

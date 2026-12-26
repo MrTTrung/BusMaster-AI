@@ -6,6 +6,8 @@ import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ErrorState } from '@/components/ui/error-state';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Avatar, DemoTag, VehiclePicture } from '@/components/social/demo-parts';
+import { TripFeed } from '@/components/social/trip-feed';
 import { getErrorMessage } from '@/lib/api-client';
 import { LoadState, nativeSelect, useList } from '@/components/domain/ride-parts';
 import { Stars } from '@/components/domain/review-parts';
@@ -14,7 +16,8 @@ import { showcaseService, type ShowcaseDriver, type ShowcaseVehicle, type WithRe
 
 /* Public showcase (SM-E1): approved vehicle and driver profiles only, with
  * ratings from visible reviews. No plate, no contact data. Photos wait for
- * the storage decision (SM-D3), so cards show an icon tile, never a stock image. */
+ * the storage decision (SM-D3), so cards show an icon tile, never a stock image.
+ * A demo company shows drawings tagged DEMO instead. */
 
 const card = 'group block rounded-2xl border bg-card p-5 shadow-xs transition hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transform-none';
 const Tile = ({ icon: Icon }: { icon: React.ComponentType<{ className?: string }> }) => (
@@ -56,6 +59,7 @@ export const ShowcasePage: React.FC = () => {
                 {items.map((v) => (
                   <li key={v.id}>
                     <Link to={`/fleet/vehicles/${v.id}`} className={card}>
+                      {v.isDemo && <VehiclePicture type={v.vehicleType} seats={v.seatCapacity} className="mb-3 aspect-[16/7] rounded-xl" />}
                       <div className="flex items-start gap-3">
                         <Tile icon={Bus} />
                         <div className="min-w-0 space-y-1">
@@ -80,7 +84,7 @@ export const ShowcasePage: React.FC = () => {
                   <li key={d.id}>
                     <Link to={`/fleet/drivers/${d.id}`} className={card}>
                       <div className="flex items-start gap-3">
-                        <Tile icon={UserRound} />
+                        {d.avatar ? <Avatar id={d.avatar} label={d.displayName} className="h-12 w-12" /> : <Tile icon={UserRound} />}
                         <div className="min-w-0 space-y-1">
                           <p className="font-medium group-hover:underline">{d.displayName}</p>
                           {d.yearsExperience !== null && <p className="text-xs text-muted-foreground">{d.yearsExperience} năm kinh nghiệm</p>}
@@ -146,6 +150,7 @@ export const ShowcaseVehiclePage: React.FC = () => {
     <Detail state={state}>
       {(v) => (
         <>
+          {v.isDemo && <VehiclePicture type={v.vehicleType} seats={v.seatCapacity} className="aspect-[16/7] rounded-2xl" />}
           <div className="flex items-start gap-4 rounded-2xl border bg-card p-6 shadow-xs">
             <Tile icon={Bus} />
             <div className="space-y-2">
@@ -175,9 +180,9 @@ export const ShowcaseDriverPage: React.FC = () => {
       {(d) => (
         <>
           <div className="flex items-start gap-4 rounded-2xl border bg-card p-6 shadow-xs">
-            <Tile icon={UserRound} />
+            {d.avatar ? <Avatar id={d.avatar} label={d.displayName} className="h-20 w-20" /> : <Tile icon={UserRound} />}
             <div className="space-y-2">
-              <h1 className="text-xl font-semibold tracking-tight">{d.displayName}</h1>
+              <h1 className="flex flex-wrap items-center gap-2 text-xl font-semibold tracking-tight">{d.displayName}{d.isDemo && <DemoTag />}</h1>
               {d.yearsExperience !== null && <p className="text-sm text-muted-foreground">{d.yearsExperience} năm kinh nghiệm</p>}
               <Stars value={d.ratingAvg} count={d.ratingCount} />
               {d.bio && <p className="whitespace-pre-line text-sm">{d.bio}</p>}
@@ -185,6 +190,10 @@ export const ShowcaseDriverPage: React.FC = () => {
             </div>
           </div>
           <ReviewList reviews={d.reviews} />
+          <section aria-labelledby="driver-trips" className="space-y-4">
+            <h2 id="driver-trips" className="text-lg font-semibold">Chuyến của tài xế</h2>
+            <TripFeed driver={d.id} />
+          </section>
         </>
       )}
     </Detail>

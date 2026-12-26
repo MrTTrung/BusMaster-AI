@@ -15,6 +15,7 @@ const BASE = '/demo';
 
 /** Short introduction of each demo company, shown on its page. */
 const INTRO: Record<string, { area: string; text: string }> = {
+  'demo-busmaster': { area: 'Thái Nguyên · Hà Nội · Hải Phòng · Quảng Ninh', text: 'Đi chung mỗi ngày từ Thái Nguyên: về Hà Nội, ra sân bay, xuống biển.' },
   'demo-may-tra': { area: 'Thái Nguyên · Hà Nội · Bắc Giang', text: 'Những chuyến sớm từ vùng chè, dành cho sinh viên và người đi làm xa.' },
   'demo-sen-do': { area: 'Hà Nội · Hải Phòng · Bắc Ninh', text: 'Xe chạy đều cả ngày từ Hà Nội, điểm đón dễ tìm, lịch rõ ràng.' },
   'demo-song-ngoc': { area: 'Quảng Ninh · Hà Nội · Hải Phòng', text: 'Limousine tuyến biển: ít ghế, rộng chân, yên tĩnh.' },
@@ -54,8 +55,10 @@ export const Avatar: React.FC<{ id: string | null | undefined; label: string; cl
     : <span aria-hidden="true" className={cn('flex shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold text-muted-foreground', className)}>{label.replace(/[^\p{L}]/gu, '').slice(0, 1).toUpperCase() || '?'}</span>;
 export const AuthorAvatar: React.FC<{ author: Author }> = ({ author }) => <Avatar id={author.avatar} label={author.label} />;
 
-export const JournalPicture: React.FC<{ category: string | null | undefined; className?: string }> = ({ category, className }) => (
-  <Picture src={`${BASE}/journal/${category?.startsWith('An toàn') ? 'safety' : category?.startsWith('Chuyện') ? 'story' : 'tips'}.svg`} className={cn('w-full object-cover', className)} />
+/** `id` picks one of three colourings, so that a list does not repeat one picture. */
+const tint = (id: string) => ['', '-2', '-3'][[...id].reduce((n, c) => n + c.charCodeAt(0), 0) % 3];
+export const JournalPicture: React.FC<{ id: string; category: string | null | undefined; className?: string }> = ({ id, category, className }) => (
+  <Picture src={`${BASE}/journal/${category?.startsWith('An toàn') ? 'safety' : category?.startsWith('Chuyện') ? 'story' : category?.startsWith('Tin') ? 'news' : 'tips'}${tint(id)}.svg`} className={cn('w-full object-cover', className)} />
 );
 
 export const SIMULATION_STEP_MS = 2_500;

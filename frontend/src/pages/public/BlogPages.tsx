@@ -82,7 +82,7 @@ export const BlogListPage: React.FC = () => {
           <ul className="space-y-3">
             {items.map((p) => (
               <li key={p.id} className="flex flex-col gap-4 rounded-2xl border bg-card p-5 shadow-xs transition hover:shadow-md sm:flex-row">
-                {p.operator && <JournalPicture category={p.category?.name} className="aspect-[8/3] rounded-xl sm:h-24 sm:w-44 sm:shrink-0" />}
+                {p.operator && <JournalPicture id={p.id} category={p.category?.name} className="aspect-[8/3] rounded-xl sm:h-24 sm:w-44 sm:shrink-0" />}
                 <div className="flex min-w-0 flex-1 items-start justify-between gap-3">
                   <div className="min-w-0 space-y-1">
                     {p.operator && <p className="flex items-center gap-2 text-xs"><DemoTag /><Link to={`/operators/${p.operator.slug}`} className="hover:underline">{p.operator.name}</Link></p>}
@@ -122,7 +122,7 @@ export const BlogPostPage: React.FC = () => {
         : !p ? <div role="status" aria-label="Đang tải" className="space-y-3"><Skeleton className="h-10 w-2/3" /><Skeleton className="h-64 w-full" /></div>
           : (
             <article className="space-y-4 rounded-2xl border bg-card p-6 shadow-xs sm:p-8">
-              {p.operator && <JournalPicture category={p.category?.name} className="aspect-[8/3] rounded-xl" />}
+              {p.operator && <JournalPicture id={p.id} category={p.category?.name} className="aspect-[8/3] rounded-xl" />}
               {p.operator && <p className="flex items-center gap-2 text-sm"><DemoTag /><Link to={`/operators/${p.operator.slug}`} className="hover:underline">{p.operator.name}</Link></p>}
               <div className="flex items-start justify-between gap-3">
                 <div className="space-y-1">
