@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import uuid
+from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import datetime, timezone
 
 from fastapi import HTTPException, status
@@ -12,8 +14,21 @@ from sqlalchemy.orm import Session
 from app.models.organization import Branch
 
 
+_simulated: ContextVar[datetime | None] = ContextVar("simulated_clock", default=None)
+
+
 def now() -> datetime:
-    return datetime.now(timezone.utc)
+    return _simulated.get() or datetime.now(timezone.utc)
+
+
+@contextmanager
+def simulated_clock(at: datetime):
+    """Only for app/cli/demo_activity.py: demo trips take the time of their step. No request can reach it."""
+    token = _simulated.set(at)
+    try:
+        yield
+    finally:
+        _simulated.reset(token)
 
 
 def not_found(what: str) -> HTTPException:

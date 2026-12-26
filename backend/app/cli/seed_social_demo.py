@@ -10,8 +10,10 @@ Run with the owner/migration role (it creates organizations). Safety:
 - refuses unless DEPLOYMENT_ENVIRONMENT is set explicitly to local or staging
   and --confirm-database names the database actually connected to;
 - writes and deletes only inside the organizations of demo_dataset, each checked to be is_demo, in a session bound to that organization;
-- idempotent: every row has a fixed id; an existing row is left unchanged;
-- reset keeps the organizations. A partner company holds nothing but this data, so all
+- idempotent: every row has a fixed id; an existing row is left unchanged, and a like, save,
+  follow or bookmark that somebody removed since the first seed is not put back;
+- reset deletes history, so it needs --delete-history; use app.cli.demo_activity to keep the
+  demo fresh instead. It keeps the organizations. A partner company holds nothing but this data, so all
   its content goes. demo-busmaster also holds the rows of scripts/seed_staging_demo.py:
   there only the rows of this seed and the social interactions are deleted.
 
@@ -101,6 +103,7 @@ class Seeder:
         self.db, self.op, self.k, self.hash, self.now = db, op, index, password_hash, now
         self.created: Counter = Counter()
         self.skipped: Counter = Counter()
+        self.seeded_before = db.get(User, self.id("user", op.admin.key)) is not None
         self.recorded: Optional[list] = None  # reset: collect the keys of this seed, write nothing
 
     def id(self, *key) -> uuid.UUID:
@@ -117,6 +120,9 @@ class Seeder:
         if row is not None:
             self.skipped[model.__tablename__] += 1
             return row
+        if self.seeded_before and model in (TripLike, TripSave, OperatorFollow, BlogBookmark):
+            self.skipped[model.__tablename__] += 1
+            return None
         if "id" in model.__table__.columns:
             values["id"] = key
         row = model(**values)
@@ -606,6 +612,8 @@ def main(argv: Optional[list[str]] = None) -> int:
         s.add_argument("--company", choices=sorted(COMPANIES), default=BUSMASTER.slug)
         if name != "report":
             s.add_argument("--dry-run", action="store_true", help="làm thử rồi hoàn tác, không ghi gì")
+        if name == "reset":
+            s.add_argument("--delete-history", action="store_true", help="bắt buộc: xác nhận xóa lịch sử demo")
         if name == "seed":
             s.add_argument("--credentials-file", help="tệp mật khẩu demo (tạo nếu chưa có), để ngoài Git")
             s.add_argument("--password-stdin", action="store_true")
@@ -619,6 +627,9 @@ def main(argv: Optional[list[str]] = None) -> int:
             clear_organization(db)
             check_target(db, args.confirm_database)
         companies = COMPANIES[args.company]
+        if args.command == "reset" and not (args.dry_run or args.delete_history):
+            raise SeedRefused("reset xóa toàn bộ lịch sử demo. Nếu thật sự muốn, thêm --delete-history. "
+                              "Để làm mới chuyến mà giữ lịch sử: app.cli.demo_activity run.")
         if args.command == "seed":
             before = report(companies) if args.report else None
             result = seed(_password(args), companies, dry_run=args.dry_run)

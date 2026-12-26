@@ -67,6 +67,13 @@ class Settings(BaseSettings):
     # DEMO network (services/social/network.py): comma-separated codes of demo organizations
     # shown together on the demo site. Empty: off. Ignored on a production deployment.
     DEMO_NETWORK_ORGANIZATION_CODES: str = ""
+    # Automatic activity of the demo companies (app/cli/demo_activity.py loop): staging only, off by default.
+    DEMO_ACTIVITY_ENABLED: bool = False
+    DEMO_ACTIVITY_INTERVAL_SECONDS: int = Field(600, ge=60, le=86400)
+    DEMO_ACTIVITY_HORIZON_DAYS: int = Field(3, ge=1, le=7)
+    DEMO_ACTIVITY_TRIPS_PER_DAY: int = Field(6, ge=1, le=12)  # demo-busmaster
+    DEMO_ACTIVITY_PARTNER_TRIPS_PER_DAY: int = Field(2, ge=1, le=6)  # each partner company
+    DEMO_ACTIVITY_MAX_NEW_TRIPS: int = Field(12, ge=1, le=50)  # per company and run
 
     POSTGRES_SERVER: str = "localhost"
     POSTGRES_USER: str = "postgres"
