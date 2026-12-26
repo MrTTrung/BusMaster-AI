@@ -17,6 +17,7 @@ generic Vietnamese sentence for its status, and its code still identifies it.
 
 from __future__ import annotations
 
+import logging
 import re
 from typing import Any
 
@@ -24,6 +25,9 @@ from fastapi import HTTPException, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import ProgrammingError
+
+logger = logging.getLogger("app.errors")
 
 GENERIC = {
     401: ("UNAUTHENTICATED", "Phiên đăng nhập đã hết hạn hoặc không hợp lệ. Vui lòng đăng nhập lại."),
@@ -352,7 +356,20 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
     return JSONResponse(_body(422, items, "VALIDATION_ERROR", message), status_code=422)
 
 
+SCHEMA_OUTDATED = "Máy chủ chưa sẵn sàng cho chức năng này: cơ sở dữ liệu chưa được nâng cấp. Quản trị viên cần chạy migration."
+
+
+async def database_error_handler(request: Request, exc: ProgrammingError) -> JSONResponse:
+    """A table or column of a migration not applied yet → a named 503. Any other SQL error stays a 500."""
+    if getattr(exc.orig, "sqlstate", None) not in ("42P01", "42703"):  # undefined_table, undefined_column
+        raise exc
+    logger.error("%s %s: database schema is behind the code", request.method, request.url.path, exc_info=exc)
+    return JSONResponse({"detail": "Database schema is behind the application", "code": "DATABASE_NOT_MIGRATED",
+                         "message": SCHEMA_OUTDATED}, status_code=503)
+
+
 def install(app) -> None:
     from starlette.exceptions import HTTPException as StarletteHTTPException
     app.add_exception_handler(StarletteHTTPException, http_exception_handler)
     app.add_exception_handler(RequestValidationError, validation_exception_handler)
+    app.add_exception_handler(ProgrammingError, database_error_handler)

@@ -7,7 +7,7 @@ from fastapi.responses import RedirectResponse
 from app.core.access_log import install_access_log_filter
 from app.core.config import settings
 from app.core import errors
-from app.core.startup import check_database_role, initialize_audit
+from app.core.startup import check_database_role, check_schema, initialize_audit
 from app.core.workers import check_single_worker
 from app.api.v1.router import api_router
 from app.db.session import engine
@@ -64,6 +64,8 @@ async def startup_event():
         attempts=settings.DB_STARTUP_MAX_ATTEMPTS,
         delay=settings.DB_STARTUP_RETRY_SECONDS,
     )
+    if app.state.audit_enabled:
+        app.state.schema_current = check_schema(engine, settings.APP_ENV)
     # Enterprise Q-01: production never serves as a role that bypasses RLS
     # (initialize_audit has already refused to start without a database there).
     if app.state.audit_enabled:

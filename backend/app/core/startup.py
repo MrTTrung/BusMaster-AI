@@ -135,6 +135,49 @@ def database_role_problems(engine: Engine) -> list[str]:
     return problems
 
 
+def missing_schema(engine: Engine) -> list[str]:
+    """Tables and columns this version of the code needs and the database lacks.
+
+    Read from the PostgreSQL catalog, not from alembic_version: the runtime role
+    may read the catalog but has no right on alembic_version.
+    """
+    from app.db.base import Base
+
+    with engine.connect() as connection:
+        found: dict[str, set[str]] = {}
+        for table, column in connection.execute(text(
+            "SELECT c.relname, a.attname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+            "JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped "
+            "WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')")):
+            found.setdefault(table, set()).add(column)
+    missing = []
+    for table in Base.metadata.sorted_tables:
+        if table.name not in found:
+            missing.append(table.name)
+        else:
+            missing += [f"{table.name}.{c.name}" for c in table.columns if c.name not in found[table.name]]
+    return missing
+
+
+def check_schema(engine: Engine, app_env: str) -> bool:
+    """Code newer than the database: production refuses to serve, development logs an error.
+
+    Without this a missing migration only showed up as an unexplained HTTP 500 on
+    the first request that touched a new table (/admin/social, 2026-12-26).
+    """
+    try:
+        missing = missing_schema(engine)
+    except Exception as exc:
+        missing = [f"check failed ({type(exc).__name__})"]
+    if not missing:
+        return True
+    message = "database is behind this version of the code; run the Alembic migrations. Missing: " + ", ".join(missing)
+    if _is_production(app_env):
+        raise StartupError(message + ": refusing to start")
+    logger.error(message)
+    return False
+
+
 def check_database_role(engine: Engine, app_env: str) -> bool:
     """Production refuses to serve as a role that RLS does not hold.
 
