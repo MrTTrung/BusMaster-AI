@@ -33,6 +33,8 @@ KNOWN = set(REQUIRED) | {
     "AI_PROVIDER", "AI_API_KEY", "AI_MODEL", "VITE_SUPPORT_PHONE", "VITE_SUPPORT_ZALO_URL",
     "DEPLOYMENT_ENVIRONMENT", "PUBLIC_ORGANIZATION_CODE",
     "DEMO_NETWORK_ORGANIZATION_CODES",
+    "DEMO_ACTIVITY_ENABLED", "DEMO_ACTIVITY_INTERVAL_SECONDS", "DEMO_ACTIVITY_HORIZON_DAYS",
+    "DEMO_ACTIVITY_TRIPS_PER_DAY", "DEMO_ACTIVITY_PARTNER_TRIPS_PER_DAY", "DEMO_ACTIVITY_MAX_NEW_TRIPS",
 }
 SECRETS = ["SECRET_KEY", "POSTGRES_PASSWORD", "APP_DB_PASSWORD", "AI_API_KEY"]
 WEAK = {"", "postgres", "password", "changeme", "change-me", "admin", "root", "secret", "123456",
@@ -163,6 +165,8 @@ def main(argv: list[str]) -> int:
         errors.append("DEMO_NETWORK_ORGANIZATION_CODES: only staging may show the demo network")
     elif any(not c.startswith("demo-") for c in network):
         errors.append("DEMO_NETWORK_ORGANIZATION_CODES: only demo-* organizations may be listed")
+    if get("DEMO_ACTIVITY_ENABLED").strip().lower() in ("true", "1", "yes", "on", "t", "y") and deployment != "staging":
+        errors.append("DEMO_ACTIVITY_ENABLED: only staging may create demo activity")
 
     # The image tag is what an application rollback goes back to: an empty or
     # generic tag makes every build overwrite the previous version's images.

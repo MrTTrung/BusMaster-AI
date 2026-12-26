@@ -40,6 +40,51 @@ services:
     environment:
       DEPLOYMENT_ENVIRONMENT: staging
 
+  # Keeps the demo companies active without deleting anything (docs/enterprise/SOCIAL_DEMO.md §4).
+  # Staging only: it does not exist in the base file. Started only by name or with
+  # --profile demo-activity, and it writes nothing until DEMO_ACTIVITY_ENABLED=true.
+  # Runtime database role, internal network only, no AI key.
+  demo-activity:
+    image: ai-smart-bus-backend:${APP_VERSION:-local}
+    profiles: ["demo-activity"]
+    restart: unless-stopped
+    command: ["python", "-m", "app.cli.demo_activity", "loop", "--confirm-database", "${POSTGRES_DB:?set POSTGRES_DB}"]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      APP_ENV: production
+      DEPLOYMENT_ENVIRONMENT: staging
+      SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY}
+      POSTGRES_SERVER: db
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB}
+      POSTGRES_USER: ${APP_DB_USER:?set APP_DB_USER}
+      POSTGRES_PASSWORD: ${APP_DB_PASSWORD:?set APP_DB_PASSWORD}
+      BACKEND_CORS_ORIGINS: ${BACKEND_CORS_ORIGINS:?set BACKEND_CORS_ORIGINS}
+      DEMO_ACTIVITY_ENABLED: ${DEMO_ACTIVITY_ENABLED:-false}
+      DEMO_ACTIVITY_INTERVAL_SECONDS: ${DEMO_ACTIVITY_INTERVAL_SECONDS:-600}
+      DEMO_ACTIVITY_HORIZON_DAYS: ${DEMO_ACTIVITY_HORIZON_DAYS:-3}
+      DEMO_ACTIVITY_TRIPS_PER_DAY: ${DEMO_ACTIVITY_TRIPS_PER_DAY:-6}
+      DEMO_ACTIVITY_PARTNER_TRIPS_PER_DAY: ${DEMO_ACTIVITY_PARTNER_TRIPS_PER_DAY:-2}
+      DEMO_ACTIVITY_MAX_NEW_TRIPS: ${DEMO_ACTIVITY_MAX_NEW_TRIPS:-12}
+    networks:
+      - backplane
+    read_only: true
+    tmpfs:
+      - /tmp
+    healthcheck:
+      disable: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
   proxy:
     ports: !override
       - "127.0.0.1:${HTTP_PORT:-28080}:8080"

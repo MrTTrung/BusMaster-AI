@@ -73,10 +73,18 @@ check("staging: own external volume, never the production one",
 check("staging: DEPLOYMENT_ENVIRONMENT fixed to staging (not read from the env file)",
       all(ssvc[n]["environment"].get("DEPLOYMENT_ENVIRONMENT") == "staging" for n in ("backend", "migrate")))
 check("staging: keeps APP_ENV, runtime role and images of the base file",
-      not any(k in ssvc[n].get("environment", {}) for n in ssvc for k in ("APP_ENV", "POSTGRES_USER", "POSTGRES_PASSWORD"))
-      and not any("image" in s or "build" in s for s in ssvc.values()))
+      not any(k in ssvc[n].get("environment", {}) for n in ("backend", "migrate", "proxy") for k in ("APP_ENV", "POSTGRES_USER", "POSTGRES_PASSWORD"))
+      and not any("image" in s or "build" in s for s in (ssvc["backend"], ssvc["migrate"], ssvc["proxy"])))
 check("staging: proxy only on 127.0.0.1", ssvc["proxy"]["ports"] and all(p.startswith("127.0.0.1:") for p in ssvc["proxy"]["ports"]))
-check("staging: only backend/migrate/proxy adjusted", set(ssvc) == {"backend", "migrate", "proxy"})
+check("staging: only backend/migrate/proxy adjusted, demo-activity added", set(ssvc) == {"backend", "migrate", "proxy", "demo-activity"})
+act = ssvc["demo-activity"]
+check("staging: demo-activity on demand, off by default, staging only",
+      act["profiles"] == ["demo-activity"] and act["environment"]["DEMO_ACTIVITY_ENABLED"] == "${DEMO_ACTIVITY_ENABLED:-false}"
+      and act["environment"]["DEPLOYMENT_ENVIRONMENT"] == "staging" and "DEMO_ACTIVITY" not in compose_src)
+check("staging: demo-activity uses the runtime role, no port, no AI key, internal network, hardened",
+      act["environment"]["POSTGRES_USER"].startswith("${APP_DB_USER:?") and act["environment"]["POSTGRES_PASSWORD"].startswith("${APP_DB_PASSWORD:?")
+      and "AI_API_KEY" not in act["environment"] and "ports" not in act and act["networks"] == ["backplane"]
+      and act["read_only"] is True and act["cap_drop"] == ["ALL"] and "no-new-privileges:true" in act["security_opt"])
 check("public company selectable on staging only (production always serves default)",
       ssvc["backend"]["environment"].get("PUBLIC_ORGANIZATION_CODE") == "${PUBLIC_ORGANIZATION_CODE:-default}"
       and not any("PUBLIC_ORGANIZATION_CODE" in svc[n].get("environment", {}) for n in svc))

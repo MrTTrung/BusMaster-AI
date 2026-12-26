@@ -3,8 +3,8 @@
     python -I tests/e2e/staging/social_demo_api.py <fullchain.pem>
 
 Uses the accounts of scripts/seed_social_demo.py. It writes likes, comments and one
-moderation decision in the demo company; run "seed_social_demo.py refresh" afterwards
-to put the demo data back.
+moderation decision in demo-busmaster and leaves them there as history: one hidden
+comment and its report per run. Nothing needs to be reset afterwards.
 """
 import sys
 from pathlib import Path
