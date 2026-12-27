@@ -6,15 +6,22 @@ the API is then used as the RLS runtime role."""
 from __future__ import annotations
 
 import os
+import threading
+import time
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 
 import pytest
+from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import sessionmaker
 
 from app.cli import seed_social_demo as cli
 from app.core.config import settings
 from app.core.security import create_access_token
+from app.db.session import SessionLocal, engine
+from app.main import app
 from app.services.social.demo_dataset import BY_SLUG, DOMAIN, OPERATORS, email, people
 from tests.mobility.conftest import client
 from tests.mobility.test_shared_ride import API, Net
@@ -229,6 +236,85 @@ def test_network_is_off_without_configuration_and_on_production(demo, monkeypatc
     monkeypatch.setattr(settings, "DEPLOYMENT_ENVIRONMENT", "production")
     assert client.get(f"{SOCIAL}/public/feed").status_code == 403
     assert client.get(f"{SOCIAL}/feed", headers=_headers(demo, "demo-may-tra", "khach1")).status_code == 403
+
+
+# ---- database connections of the network (SMV-7) -----------------------------------------
+# A request that kept its first connection while it opened the session of another company
+# needed two: about fifteen at once took the whole pool and waited for each other.
+@contextmanager
+def _pool(size, overflow, timeout):
+    """The application on a connection pool of its own, as the runtime role."""
+    small = create_engine(engine.url, pool_size=size, max_overflow=overflow, pool_timeout=timeout)
+    SessionLocal.configure(bind=small)
+    try:
+        yield small.pool
+    finally:
+        SessionLocal.configure(bind=engine)
+        small.dispose()
+
+
+def _network_urls(network):
+    """Every endpoint that reads the network: (path, headers)."""
+    h = _headers(network, "demo-may-tra", "khach1")
+    trip = _get(f"{SOCIAL}/public/feed", operator="demo-may-tra")["items"][0]["id"]
+    other = _get(f"{SOCIAL}/public/feed", operator="demo-nui-cuc")["items"][0]["id"]  # last company of the list
+    op = _get(f"{SOCIAL}/public/operators/demo-nui-cuc")
+    post = _get("/api/v1/blog/public/posts")[-1]["id"]
+    category = _get("/api/v1/blog/public/categories")[0]["id"]
+    public = [f"{SOCIAL}/public/{p}" for p in ("feed?limit=50", "filters", f"trips/{trip}", f"trips/{other}/comments", "operators",
+                                               "operators/demo-nui-cuc", "members")]
+    public += [f"/api/v1/showcase/{p}" for p in ("vehicles", f"vehicles/{op['vehicles'][0]['id']}", "drivers", f"drivers/{op['drivers'][0]['id']}")]
+    public += [f"/api/v1/blog/public/{p}" for p in ("categories", "posts", f"posts?category_id={category}", f"posts/{post}")]
+    signed_in = [f"{SOCIAL}/{p}" for p in ("feed?limit=50", "filters", f"trips/{trip}", f"trips/{other}", f"trips/{trip}/comments", "operators",
+                                           "operators/demo-may-tra")]
+    return [(p, None) for p in public] + [(p, h) for p in signed_in]
+
+
+def test_a_network_request_never_needs_a_second_connection(network):
+    urls = _network_urls(network)
+    before = [_get(p, h) for p, h in urls]
+    quiet = TestClient(app, raise_server_exceptions=False)
+    with _pool(1, 0, 1) as pool:  # a request waiting for a second connection would wait for itself
+        answers = [quiet.get(p, headers=h) for p, h in urls]
+        assert [(p, r.status_code) for (p, _), r in zip(urls, answers) if r.status_code != 200] == []
+        missing = quiet.get(f"{SOCIAL}/public/trips/00000000-0000-4000-8000-000000000000")
+        assert missing.status_code == 404  # asked in every company
+        assert pool.checkedout() == 0  # nothing leaked, also after an error
+    assert [r.json() for r in answers] == before  # same answers, with the viewer's own likes and follows
+
+
+def _demo_rows(network):
+    tables = ("ride_trips", "ride_trip_stops", "ride_trip_locations", "ride_bookings", "social_trip_likes", "social_trip_saves",
+              "social_comments", "social_reports", "operator_follows", "notifications")
+    with network["owner"].connect() as o:
+        return {t: tuple(o.execute(text(f"SELECT count(*), md5(string_agg(md5(t::text), '' ORDER BY md5(t::text))) FROM {t} t WHERE {IN_DEMO}"),
+                                   CODES).one()) for t in tables}
+
+
+@pytest.mark.parametrize("on", [True, False], ids=["network on", "network off"])
+@pytest.mark.parametrize("n", [20, 40])
+def test_many_requests_at_once_on_the_default_pool(network, monkeypatch, on, n):
+    if not on:
+        monkeypatch.setattr(settings, "DEMO_NETWORK_ORGANIZATION_CODES", "")
+    h = _headers(network, "demo-may-tra", "khach1")
+    mix = [(f"{SOCIAL}/public/feed?limit=20", None), (f"{SOCIAL}/feed?limit=20", h), ("/api/v1/blog/public/posts", None), ("/api/v1/auth/me", h)]
+    expected, rows = [_get(p, x) for p, x in mix], _demo_rows(network)
+    quiet, start = TestClient(app, raise_server_exceptions=False), threading.Barrier(n)
+
+    def call(i):
+        start.wait(30)
+        path, headers = mix[i % len(mix)]
+        return quiet.get(path, headers=headers)
+
+    with _pool(5, 10, 10) as pool, ThreadPoolExecutor(n) as threads:  # the size of the real pool, a shorter wait
+        began = time.monotonic()
+        answers = list(threads.map(call, range(n)))
+        took = time.monotonic() - began
+        assert pool.checkedout() == 0
+    assert [r.status_code for r in answers] == [200] * n
+    assert all(r.json() == expected[i % len(mix)] for i, r in enumerate(answers))
+    assert took < 10  # nobody waited for the pool to give up
+    assert _demo_rows(network) == rows  # reading changes nothing
 
 
 # ---- demo-busmaster -------------------------------------------------------------------

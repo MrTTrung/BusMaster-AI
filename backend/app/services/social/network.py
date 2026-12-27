@@ -10,7 +10,9 @@ decision SOC-Q1 and is NOT implemented here. This module only serves the demo:
 - active only when the session's own company is in the list, so a real
   company neither shows nor sees demo data;
 - every company is read in its own session with its own tenant context, so
-  row-level security applies as usual. Nothing here writes.
+  row-level security applies as usual. Nothing here writes;
+- a request holds one database connection at a time (SMV-7): companies() gives
+  the request's own back first, and the companies are read one after another.
 """
 
 from __future__ import annotations
@@ -44,16 +46,23 @@ def _scoped(organization_id: uuid.UUID) -> Iterator[Session]:
 
 
 def companies(db: Session) -> list[Company]:
-    """The demo companies this session may read, or [] when the network does not apply."""
+    """The demo companies this session may read, or [] when the network does not apply.
+
+    When it applies, the caller answers through _scoped() sessions, so `db` is closed here: its
+    connection returns to the pool. Keeping it while asking for a second one let about fifteen
+    simultaneous requests take the whole pool and wait for each other until the timeout (SMV-7).
+    Objects read before (the signed-in user) stay readable, but are detached.
+    """
     codes = [c.strip().lower() for c in settings.DEMO_NETWORK_ORGANIZATION_CODES.split(",") if c.strip()]
     if not codes or not settings.demo_allowed:
         return []
     own = db.get(Organization, current_organization(db))
     if own is None or not own.is_demo or own.code not in codes:
         return []
+    listed = [(organization_id_for_code(db, code), code) for code in dict.fromkeys(codes)]
+    db.close()
     found = []
-    for code in dict.fromkeys(codes):
-        organization_id = organization_id_for_code(db, code)
+    for organization_id, code in listed:
         if organization_id is None:
             continue
         with _scoped(organization_id) as s:
