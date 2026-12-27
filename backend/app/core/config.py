@@ -64,6 +64,9 @@ class Settings(BaseSettings):
     # Social Mobility anti-spam (technical settings, SOC-A5; not business rules).
     SOCIAL_COMMENT_MAX_PER_WINDOW: int = 10
     SOCIAL_COMMENT_WINDOW_SECONDS: int = 300
+    # Comment reports per account, counted apart from comments (SOC-A5, approved 2026-12-28)
+    SOCIAL_REPORT_MAX_PER_WINDOW: int = 10
+    SOCIAL_REPORT_WINDOW_SECONDS: int = 600
     # DEMO network (services/social/network.py): comma-separated codes of demo organizations
     # shown together on the demo site. Empty: off. Ignored on a production deployment.
     DEMO_NETWORK_ORGANIZATION_CODES: str = ""

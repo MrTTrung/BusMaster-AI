@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import os
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, time, timedelta, timezone
 
 import pytest
 from sqlalchemy import create_engine, text
@@ -20,6 +20,10 @@ from app.services.social.demo_dataset import OPERATORS
 from tests.mobility.conftest import client
 
 ONE = OPERATORS[0]
+# The seed places its trips around "now", so which trips are due or already open depends on the hour of the run.
+# The coming noon keeps every run the same, and stays ahead of the real clock as create_trip requires.
+NOON = datetime.combine(datetime.now(cli.VN).date(), time(12), cli.VN)
+BASE = (NOON if NOON > datetime.now(cli.VN) else NOON + timedelta(days=1)).astimezone(timezone.utc)
 CODES = {"c": [op.slug for op in OPERATORS]}
 IN_DEMO = "organization_id IN (SELECT id FROM organizations WHERE code = ANY(:c))"
 HISTORY = ("users", "drivers", "vehicles", "customers", "ride_trips", "ride_trip_stops", "ride_bookings", "blog_posts", "social_trip_likes",
@@ -35,7 +39,7 @@ def world():
     patch = pytest.MonkeyPatch()
     patch.setattr(cli, "SessionLocal", sessionmaker(bind=owner, autoflush=False))
     patch.setattr(settings, "DEPLOYMENT_ENVIRONMENT", "staging")
-    cli.seed("pytest-demo-password")
+    cli.seed("pytest-demo-password", now=BASE)
     yield World(owner)
     cli.reset()
     with owner.begin() as o:
@@ -69,7 +73,7 @@ class World:
 
 
 def in_hours(hours):
-    return datetime.now(timezone.utc) + timedelta(hours=hours)
+    return BASE + timedelta(hours=hours)
 
 
 def total(result, key):

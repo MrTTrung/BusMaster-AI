@@ -7,12 +7,15 @@ from __future__ import annotations
 
 import json
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
 import pytest
+from fastapi.testclient import TestClient
 from sqlalchemy import text
 
 from app.core.config import settings
+from app.main import app
 from app.services.ai.guard import AIRequestLimiter
 from app.services.social import interactions
 from tests.mobility.conftest import client
@@ -196,6 +199,155 @@ def test_comment_rate_limit(world, monkeypatch):
     assert [client.post(url, headers=customer.headers, json={"body": f"Câu {n}"}).status_code for n in range(2)] == [201, 201]
     r = client.post(url, headers=customer.headers, json={"body": "Câu 3"})
     assert r.status_code == 429 and r.json()["code"] == "COMMENT_RATE_LIMITED" and r.headers.get("retry-after")
+
+
+def test_input_the_database_cannot_hold_is_refused_not_a_server_error(world):
+    net = Net(world)
+    (author, _), (reader, _), admin = world.customer(), world.customer(), world.user("ADMIN")
+    url = f"{SOCIAL}/trips/{net.trip}/comments"
+    c = client.post(url, headers=author.headers, json={"body": "Dòng một\nDòng hai"})
+    assert c.status_code == 201 and c.json()["body"] == "Dòng một\nDòng hai"  # line breaks stay allowed
+    one, nul = f"{SOCIAL}/comments/{c.json()['id']}", "a\x00bc"
+    huge = {"skip": 10**30}
+    answers = [
+        client.post(url, headers=author.headers, json={"body": nul}),
+        client.patch(one, headers=author.headers, json={"body": nul}),
+        client.post(f"{one}/report", headers=reader.headers, json={"reason": "SPAM", "note": nul}),
+        client.post(f"{SOCIAL}/moderation/comments/{c.json()['id']}/hide", headers=admin.headers, json={"reason": nul}),
+        client.get(f"{SOCIAL}/public/feed", params={"vehicle_type": nul}),
+        client.get(f"{SOCIAL}/public/feed", params=huge),
+        client.get(url, headers=author.headers, params=huge),
+        client.get(f"{SOCIAL}/public/trips/{net.trip}/comments", params=huge),
+        client.get(f"{SOCIAL}/notifications", headers=author.headers, params=huge),
+    ]
+    assert [r.status_code for r in answers] == [422] * 9
+    assert all(r.json()["code"] == "VALIDATION_ERROR" for r in answers)
+
+
+def test_malformed_text_never_breaks_the_modules_and_never_gets_past_authorization(world):
+    net = Net(world)
+    (customer, _), admin, staff = world.customer(), world.user("ADMIN"), world.user("STAFF")
+    quiet = TestClient(app, raise_server_exceptions=False)
+    url, half = f"{SOCIAL}/trips/{net.trip}/comments", b'{"body": "a\\ud800b", "name": "\\ud800", "email": "\\udfff"}'
+    raw = {"Content-Type": "application/json"}
+    for path in (url, "/api/v1/users", "/api/v1/vehicles/", "/api/v1/bookings", "/api/v1/mobility/stops"):
+        r = quiet.post(path, headers={**admin.headers, **raw}, content=half)
+        assert r.status_code == 422 and r.json()["code"] == "VALIDATION_ERROR", (path, r.status_code)
+    # NUL passes validation in the older modules: the database refuses it and the caller gets a 422
+    for path in ("/api/v1/users", "/api/v1/branches", "/api/v1/vehicles/", "/api/v1/mobility/stops"):
+        r = quiet.get(path, headers=admin.headers, params={"search": "a\x00b"})
+        assert r.status_code == 422 and r.json()["code"] == "INVALID_TEXT" and "psycopg" not in r.text, (path, r.status_code)
+    r = quiet.post("/api/v1/auth/register", json={"email": f"nul-{customer.id.hex}@pytest-mobility.example.com", "password": "Passw0rd-123",
+                                                  "full_name": "a\x00b", "phone": "0000123123"})
+    assert r.status_code == 422
+    # the request after a refused one works, and access rules come first
+    assert quiet.get("/api/v1/users", headers=admin.headers).status_code == 200
+    assert quiet.post(url, headers=raw, content=half).status_code == 401
+    assert quiet.get("/api/v1/users", headers=customer.headers, params={"search": "a\x00b"}).status_code == 403
+    hide = f"{SOCIAL}/moderation/comments/{customer.id}/hide"
+    assert quiet.post(hide, headers=staff.headers, json={"reason": "a\x00bc"}).status_code == 403
+
+
+# ---- report limit (SOC-A5: 10 per 10 minutes and account, every role) -----------------------
+class Reports:
+    """Many comments by one author, and the report limiter on a clock the test moves."""
+
+    def __init__(self, world, monkeypatch, comments=14):
+        self.world, self.net, self.time = world, Net(world), 1000.0
+        self.author, _ = world.customer()
+        self.ids = [uuid.uuid4() for _ in range(comments)]
+        with world.owner.begin() as o:
+            for n, i in enumerate(self.ids):
+                o.execute(text("INSERT INTO social_comments (id, organization_id, ride_trip_id, author_id, body, status) "
+                               "VALUES (:i, :o, :t, :a, :b, 'VISIBLE')"),
+                          {"i": i, "o": world.org_a, "t": self.net.trip, "a": self.author.id, "b": f"Bình luận {n}"})
+        self.limit = AIRequestLimiter(interactions.report_limiter.max_requests, interactions.report_limiter.window_seconds,
+                                      clock=lambda: self.time)
+        monkeypatch.setattr(interactions, "report_limiter", self.limit)
+
+    def send(self, who, n, reason="SPAM", **extra):
+        return client.post(f"{SOCIAL}/comments/{self.ids[n]}/report", headers=who.headers, json={"reason": reason, **extra})
+
+    def stored(self, who):
+        with self.world.owner.connect() as o:
+            return o.execute(text("SELECT count(*) FROM social_reports WHERE reporter_id = :u"), {"u": who.id}).scalar()
+
+
+def test_report_limit_is_the_approved_one_and_apart_from_comments():
+    assert (settings.SOCIAL_REPORT_MAX_PER_WINDOW, settings.SOCIAL_REPORT_WINDOW_SECONDS) == (10, 600)
+    assert (interactions.report_limiter.max_requests, interactions.report_limiter.window_seconds) == (10, 600)
+    assert interactions.report_limiter is not interactions.comment_limiter
+
+
+@pytest.mark.parametrize("role", ["ADMIN", "STAFF", "DRIVER", "CUSTOMER"])
+def test_report_limit_for_every_role(world, monkeypatch, role):
+    r = Reports(world, monkeypatch)
+    who = {"CUSTOMER": lambda: world.customer()[0], "DRIVER": lambda: world.driver()[0]}.get(role, lambda: world.user(role))()
+    codes = []
+    for n in range(10):  # one report every 20 seconds
+        codes.append(r.send(who, n).status_code)
+        r.time += 20
+    assert codes == [201] * 10
+    refused = r.send(who, 10)
+    assert refused.status_code == 429 and refused.json()["code"] == "COMMENT_REPORT_RATE_LIMITED" and refused.json()["message"]
+    assert refused.headers["retry-after"] == "400"  # the first report leaves the window 600 s after it was made
+    assert r.stored(who) == 10  # the refused one is not kept
+    r.time += 399
+    assert r.send(who, 10).status_code == 429 and r.send(who, 10).headers["retry-after"] == "1"
+    r.time += 1  # exactly the announced wait
+    assert r.send(who, 10).status_code == 201 and r.stored(who) == 11
+    assert r.send(who, 11).status_code == 429  # one place was freed, not ten
+    assert client.get("/api/v1/auth/me", headers=who.headers).status_code == 200  # the account is not locked
+
+
+def test_report_limit_is_per_account_and_does_not_touch_comments(world, monkeypatch):
+    r = Reports(world, monkeypatch)
+    monkeypatch.setattr(interactions, "comment_limiter", AIRequestLimiter(2, 300))
+    (one, _), (other, _) = world.customer(), world.customer()
+    url = f"{SOCIAL}/trips/{r.net.trip}/comments"
+    assert [r.send(one, n).status_code for n in range(11)] == [201] * 10 + [429]
+    assert r.send(other, 0).status_code == 201  # somebody else keeps a full quota
+    assert [client.post(url, headers=one.headers, json={"body": f"Câu {n}"}).status_code for n in range(3)] == [201, 201, 429]
+    # and the other way round: out of comments, reports still work
+    assert [client.post(url, headers=other.headers, json={"body": f"Hỏi {n}"}).status_code for n in range(3)] == [201, 201, 429]
+    assert r.send(other, 1).status_code == 201
+
+
+def test_refused_reports_do_not_use_the_quota(world, monkeypatch):
+    r = Reports(world, monkeypatch)
+    who, _ = world.customer()
+    mine = client.post(f"{SOCIAL}/trips/{r.net.trip}/comments", headers=who.headers, json={"body": "Của tôi"}).json()["id"]
+    assert r.send(who, 0).status_code == 201
+    for _ in range(12):
+        assert r.send(who, 0).status_code == 409  # duplicate
+        assert r.send(who, 1, reason="NOPE").status_code == 422
+        assert r.send(who, 1, note="a\x00").status_code == 422
+        assert client.post(f"{SOCIAL}/comments/{mine}/report", headers=who.headers, json={"reason": "SPAM"}).status_code == 422
+        assert client.post(f"{SOCIAL}/comments/{uuid.uuid4()}/report", headers=who.headers, json={"reason": "SPAM"}).status_code == 404
+    assert [r.send(who, n).status_code for n in range(1, 11)] == [201] * 9 + [429]  # nine places were left
+    assert r.send(who, 0).status_code == 409  # over the limit, a duplicate is still named as one
+
+
+def test_simultaneous_reports_stay_within_the_limit(world, monkeypatch):
+    r = Reports(world, monkeypatch, comments=24)
+    (who, _), (twice, _) = world.customer(), world.customer()
+    with ThreadPoolExecutor(8) as pool:
+        codes = sorted(pool.map(lambda n: r.send(who, n).status_code, range(24)))
+        assert codes == [201] * 10 + [429] * 14 and r.stored(who) == 10
+        same = sorted(pool.map(lambda _: r.send(twice, 0).status_code, range(8)))
+        assert same == [201] + [409] * 7 and r.stored(twice) == 1
+    assert [r.send(twice, n).status_code for n in range(1, 11)] == [201] * 9 + [429]  # the seven duplicates were free
+
+
+def test_moderation_still_works_on_reports_within_the_limit(world, monkeypatch):
+    r = Reports(world, monkeypatch)
+    admin, (who, _) = world.user("ADMIN"), world.customer()
+    assert [r.send(who, n).status_code for n in range(11)] == [201] * 10 + [429]
+    queue = [x for x in client.get(f"{SOCIAL}/moderation/reports", headers=admin.headers, params={"status": "OPEN"}).json()
+             if x["comment"]["id"] in {str(i) for i in r.ids}]
+    assert len(queue) == 10
+    hidden = client.post(f"{SOCIAL}/moderation/comments/{r.ids[0]}/hide", headers=admin.headers, json={"reason": "Kiểm thử"})
+    assert hidden.status_code == 200 and client.post(f"{SOCIAL}/moderation/reports/{queue[0]['id']}/dismiss", headers=admin.headers).status_code == 200
 
 
 # ---- reports and moderation -----------------------------------------------------------

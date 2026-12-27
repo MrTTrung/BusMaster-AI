@@ -325,14 +325,14 @@ Still open (not invented; controlled configuration used meanwhile, see workstrea
 
 ## 15. Social Mobility addendum (2026-12-25)
 
-Requested by the owner's Social Mobility prompt: feed of real trips, follow, likes, comments, saves, reports, in-app notifications. The assumptions below are `PENDING APPROVAL`; they are the narrowest working choice and can be changed without a data migration.
+Requested by the owner's Social Mobility prompt: feed of real trips, follow, likes, comments, saves, reports, in-app notifications. The assumptions below are `PENDING APPROVAL` unless marked otherwise; they are the narrowest working choice and can be changed without a data migration.
 
 | ID | Assumption in use | Status |
 |---|---|---|
 | SOC-A1 | Comments show at once; only ADMIN hides or restores, with a reason; STAFF reads the reports of its branch | `PENDING APPROVAL` |
 | SOC-A2 | Customers appear as "Khách hàng #XXXXXX"; staff as "Nhà xe · company"; drivers by approved display name only | `PENDING APPROVAL` |
 | SOC-A3, A4 | One reply level; authors edit or soft-delete their own visible comments | `PENDING APPROVAL` |
-| SOC-A5 | 10 comments per 5 minutes; same text refused within 60 s; one report per person and comment | `PENDING APPROVAL` (technical settings) |
+| SOC-A5 | 10 comments per 5 minutes; same text refused within 60 s; one report per person and comment. **Comment reports: 10 per 10 minutes per account**, for ADMIN, STAFF, DRIVER and CUSTOMER alike, counted apart from comments; duplicate or invalid reports do not count; over the limit → HTTP 429 with the waiting time, the report is not stored, the account is not locked | `APPROVED` (owner, 2026-12-28) |
 | SOC-A6 | Likes do not create notifications | `PENDING APPROVAL` |
 
 Not implemented, waiting for the owner (details: `docs/enterprise/SOCIAL_MOBILITY_SPEC.md` §3): SOC-Q1 several operators on one site, SOC-Q2 map service, SOC-Q3 vehicle photos, SOC-Q4 "departing soon" notification, SOC-Q5 posts written by customers, SOC-Q6 public customer profiles, SOC-Q7 approaching by distance.

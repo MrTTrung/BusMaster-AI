@@ -20,6 +20,7 @@ from app.api.deps.db import get_db
 from app.api.deps.tenant import get_public_db
 from app.models.user import User
 from app.schemas.social import (
+    MAX_SKIP, NO_NUL,
     CommentEdit, CommentIn, CommentOut, CommentPage, FeedFilters, FeedPage, FeedStatus, HideIn, Member, ModerationResult,
     MyComment, NotificationOut, NotificationPage, OperatorDetail, OperatorProfile, ReportIn, ReportOut, ReportStatus, Toggle, TripPost,
     UnreadCount,
@@ -32,7 +33,7 @@ MODERATORS = require_roles("ADMIN", "STAFF")
 
 
 def _feed_args(status: Optional[list[FeedStatus]] = Query(None), route_id: Optional[UUID] = None,
-               vehicle_type: Optional[str] = Query(None, max_length=100), driver_id: Optional[UUID] = None, skip: int = Query(0, ge=0),
+               vehicle_type: Optional[str] = Query(None, max_length=100, pattern=NO_NUL), driver_id: Optional[UUID] = None, skip: int = Query(0, ge=0, le=MAX_SKIP),
                limit: int = Query(20, ge=1, le=50)) -> dict:
     return {"statuses": status, "route_id": route_id, "vehicle_type": vehicle_type, "driver_id": driver_id, "skip": skip, "limit": limit}
 
@@ -64,7 +65,7 @@ def public_trip(trip_id: UUID, db: Session = Depends(get_public_db)):
 
 
 @router.get("/public/trips/{trip_id}/comments", response_model=CommentPage)
-def public_comments(trip_id: UUID, skip: int = Query(0, ge=0), limit: int = Query(20, ge=1, le=50),
+def public_comments(trip_id: UUID, skip: int = Query(0, ge=0, le=MAX_SKIP), limit: int = Query(20, ge=1, le=50),
                     db: Session = Depends(get_public_db)):
     if net := network.companies(db):
         return network.comments(net, trip_id, viewer=None, skip=skip, limit=limit)
@@ -144,7 +145,7 @@ def my_saved(db: Session = Depends(get_db), user: User = Depends(get_current_use
 
 # ---- comments ------------------------------------------------------------------
 @router.get("/trips/{trip_id}/comments", response_model=CommentPage)
-def comments(trip_id: UUID, skip: int = Query(0, ge=0), limit: int = Query(20, ge=1, le=50),
+def comments(trip_id: UUID, skip: int = Query(0, ge=0, le=MAX_SKIP), limit: int = Query(20, ge=1, le=50),
              db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     if net := network.companies(db):
         return network.comments(net, trip_id, viewer=user, skip=skip, limit=limit)
@@ -227,7 +228,7 @@ def unfollow(db: Session = Depends(get_db), user: User = Depends(get_current_use
 
 # ---- notifications ---------------------------------------------------------------
 @router.get("/notifications", response_model=NotificationPage)
-def notifications(unread_only: bool = False, skip: int = Query(0, ge=0), limit: int = Query(20, ge=1, le=100),
+def notifications(unread_only: bool = False, skip: int = Query(0, ge=0, le=MAX_SKIP), limit: int = Query(20, ge=1, le=100),
                   db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     return notify.list_mine(db, user, unread_only=unread_only, skip=skip, limit=limit)
 

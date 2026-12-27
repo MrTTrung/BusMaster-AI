@@ -15,6 +15,8 @@ FeedStatus = Literal["SCHEDULED", "OPEN", "IN_PROGRESS", "COMPLETED"]
 GpsStatus = Literal["LIVE", "STALE", "NO_SIGNAL"]
 ReportReason = Literal["SPAM", "ABUSE", "PRIVACY", "IMPERSONATION", "OTHER"]
 ReportStatus = Literal["OPEN", "ACTIONED", "DISMISSED"]
+NO_NUL = r"^[^\x00]*$"  # PostgreSQL text cannot hold NUL: refuse it as input (422), not as a server error
+MAX_SKIP = 1_000_000  # keeps an absurd offset out of the bigint of the database
 
 
 class _Out(BaseModel):
@@ -157,7 +159,7 @@ class MyComment(CommentOut):
 
 
 class CommentIn(BaseModel):
-    body: str = Field(..., min_length=1, max_length=1000)
+    body: str = Field(..., min_length=1, max_length=1000, pattern=NO_NUL)
     parent_id: Optional[UUID] = None
 
     @field_validator("body")
@@ -170,16 +172,16 @@ class CommentIn(BaseModel):
 
 
 class CommentEdit(BaseModel):
-    body: str = Field(..., min_length=1, max_length=1000)
+    body: str = Field(..., min_length=1, max_length=1000, pattern=NO_NUL)
 
 
 class ReportIn(BaseModel):
     reason: ReportReason
-    note: Optional[str] = Field(None, max_length=500)
+    note: Optional[str] = Field(None, max_length=500, pattern=NO_NUL)
 
 
 class HideIn(BaseModel):
-    reason: str = Field(..., min_length=3, max_length=500)
+    reason: str = Field(..., min_length=3, max_length=500, pattern=NO_NUL)
 
     @field_validator("reason")
     @classmethod

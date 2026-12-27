@@ -9,7 +9,8 @@ Assumptions (SOCIAL_MOBILITY_SPEC.md §3.2, changeable by the owner):
   role (customer handle, "Nhà xe · <company>", approved driver name).
 - SOC-A3 one reply level. SOC-A4 the author edits or soft-deletes while VISIBLE.
 - SOC-A5 anti-spam: per-user window limit, no duplicate body within 60 s on
-  the same trip, 1..1000 characters, one report per user and comment.
+  the same trip, 1..1000 characters, one report per user and comment, and a
+  separate per-account window limit on reports (every role, approved 2026-12-28).
 """
 
 from __future__ import annotations
@@ -41,6 +42,7 @@ from app.services.mobility.common import commit, conflict, fail, not_found, now,
 from app.services.social import demo_dataset, notify
 
 comment_limiter = AIRequestLimiter(settings.SOCIAL_COMMENT_MAX_PER_WINDOW, settings.SOCIAL_COMMENT_WINDOW_SECONDS)
+report_limiter = AIRequestLimiter(settings.SOCIAL_REPORT_MAX_PER_WINDOW, settings.SOCIAL_REPORT_WINDOW_SECONDS)
 DUPLICATE_WINDOW = timedelta(seconds=60)
 
 
@@ -228,8 +230,19 @@ def report(db: Session, user: User, comment_id: uuid.UUID, reason: str, note: Op
         raise fail(db, not_found("Comment"))
     if c.author_id == user.id:
         raise fail(db, unprocessable("You cannot report your own comment"))
+    account = str(user.id)
     db.add(CommentReport(comment_id=c.id, reporter_id=user.id, reason=reason, note=(note or "").strip() or None))
-    commit(db, "You already reported this comment")
+    try:
+        db.flush()  # the unique key refuses a duplicate here, also a simultaneous one, before it can use the quota
+    except IntegrityError as exc:
+        db.rollback()
+        raise conflict("You already reported this comment") from exc
+    retry_after = report_limiter.hit(account)
+    if retry_after is not None:
+        db.rollback()  # over the limit: the report is not kept
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="Too many reports, try again later",
+                            headers={"Retry-After": str(retry_after)})
+    commit(db)
     return {"reported": True}
 
 

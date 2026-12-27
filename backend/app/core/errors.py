@@ -18,6 +18,7 @@ generic Vietnamese sentence for its status, and its code still identifies it.
 from __future__ import annotations
 
 import logging
+import math
 import re
 from typing import Any
 
@@ -25,7 +26,7 @@ from fastapi import HTTPException, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from sqlalchemy.exc import ProgrammingError
+from sqlalchemy.exc import DataError, ProgrammingError
 
 logger = logging.getLogger("app.errors")
 
@@ -58,6 +59,7 @@ MESSAGES: dict[str, tuple[str, str]] = {
         "LOGIN_RATE_LIMITED", "Bạn đã đăng nhập sai quá nhiều lần. Vui lòng thử lại sau ít phút."),
     "Profile not created yet": ("PROFILE_NOT_FOUND", "Hồ sơ chưa được tạo."),
     "Too many comments, try again later": ("COMMENT_RATE_LIMITED", "Bạn bình luận quá nhanh. Vui lòng thử lại sau ít phút."),
+    "Too many reports, try again later": ("COMMENT_REPORT_RATE_LIMITED", "Bạn báo cáo quá nhanh. Vui lòng thử lại sau ít phút."),
     # Social Mobility (SOC-5)
     "Comment is empty": ("COMMENT_EMPTY", "Bình luận không được để trống."),
     "Comment is too long": ("COMMENT_TOO_LONG", "Bình luận quá dài (tối đa 1000 ký tự)."),
@@ -331,6 +333,23 @@ def _validation_item_vi(item: dict) -> str:
     return "Giá trị không hợp lệ."
 
 
+_SURROGATE = re.compile("[\ud800-\udfff]")
+
+
+def _writable(value: Any) -> Any:
+    """An error echoes what the caller sent, and JSON lets a caller send text no response can carry: half of a
+    surrogate pair, NaN, Infinity. Those become a replacement character or a word; everything else is unchanged."""
+    if isinstance(value, str):
+        return _SURROGATE.sub("\ufffd", value)
+    if isinstance(value, float) and not math.isfinite(value):
+        return str(value)
+    if isinstance(value, dict):
+        return {_writable(k): _writable(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_writable(v) for v in value]
+    return value
+
+
 def _body(status_code: int, detail: Any, code: str, message: str) -> dict:
     return {"detail": detail, "code": code, "message": message}
 
@@ -338,14 +357,18 @@ def _body(status_code: int, detail: Any, code: str, message: str) -> dict:
 async def http_exception_handler(request: Request, exc: HTTPException) -> JSONResponse:
     headers = getattr(exc, "headers", None)
     if exc.status_code not in TRANSLATED_STATUSES:
-        return JSONResponse({"detail": exc.detail}, status_code=exc.status_code, headers=headers)
+        return JSONResponse({"detail": _writable(exc.detail)}, status_code=exc.status_code, headers=headers)
     code, message = translate(exc.status_code, exc.detail)
-    return JSONResponse(jsonable_encoder(_body(exc.status_code, exc.detail, code, message)),
+    return JSONResponse(_writable(jsonable_encoder(_body(exc.status_code, exc.detail, code, message))),
                         status_code=exc.status_code, headers=headers)
 
 
 async def validation_exception_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
-    items = jsonable_encoder(exc.errors())
+    as_text = {bytes: lambda b: b.decode("utf-8", "replace")}  # a body that is not JSON arrives as bytes
+    try:
+        items = _writable(jsonable_encoder(exc.errors(), custom_encoder=as_text))
+    except RecursionError:  # nested too deeply to echo: name the problem without the input
+        items = _writable(jsonable_encoder([{k: v for k, v in e.items() if k != "input"} for e in exc.errors()], custom_encoder=as_text))
     issues: list[str] = []
     for item in items:
         item["msg_vi"] = _validation_item_vi(item)
@@ -368,8 +391,27 @@ async def database_error_handler(request: Request, exc: ProgrammingError) -> JSO
                          "message": SCHEMA_OUTDATED}, status_code=503)
 
 
+UNSTORABLE_TEXT = "Dữ liệu gửi lên chứa ký tự không hợp lệ. Vui lòng xóa ký tự lạ rồi thử lại."
+
+
+async def unstorable_text_handler(request: Request, exc: DataError | UnicodeEncodeError) -> JSONResponse:
+    """Text the database cannot hold (NUL, half of a surrogate pair) is the caller's mistake → 422.
+    Any other data error stays a 500. Neither the text nor the SQL is returned or logged."""
+    if isinstance(exc, UnicodeEncodeError):
+        invalid = exc.reason == "surrogates not allowed"
+    else:  # character_not_in_repertoire, untranslatable_character; the driver itself refuses NUL, without a sqlstate
+        state = getattr(exc.orig, "sqlstate", None)
+        invalid = state in ("22021", "22P05") or (state is None and "NUL (0x00)" in str(exc.orig))
+    if not invalid:
+        raise exc
+    logger.warning("%s %s: refused text with invalid characters", request.method, request.url.path)
+    return JSONResponse(_body(422, "Text contains invalid characters", "INVALID_TEXT", UNSTORABLE_TEXT), status_code=422)
+
+
 def install(app) -> None:
     from starlette.exceptions import HTTPException as StarletteHTTPException
     app.add_exception_handler(StarletteHTTPException, http_exception_handler)
     app.add_exception_handler(RequestValidationError, validation_exception_handler)
     app.add_exception_handler(ProgrammingError, database_error_handler)
+    app.add_exception_handler(DataError, unstorable_text_handler)
+    app.add_exception_handler(UnicodeEncodeError, unstorable_text_handler)
