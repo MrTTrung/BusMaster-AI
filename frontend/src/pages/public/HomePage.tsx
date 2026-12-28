@@ -107,7 +107,7 @@ export const HomePage: React.FC = () => {
   return (
     <div className="pb-20">
       {/* Social feed of real trips (Social Mobility), then the landing sections */}
-      <div className="mx-auto grid max-w-6xl gap-6 px-4 py-8 sm:px-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:px-8">
+      <div className="mx-auto grid max-w-6xl grid-cols-1 gap-6 px-4 py-8 sm:px-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:px-8">
         <section aria-labelledby="feed-title" className="min-w-0 space-y-4">
           <h2 id="feed-title" className="text-2xl font-semibold tracking-tight text-foreground">Bảng tin chuyến đi</h2>
           <TripFeed />

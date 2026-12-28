@@ -117,36 +117,39 @@ export const VehicleDocumentsPage: React.FC = () => {
         <LoadState {...list} onRetry={() => void reload()}
           empty={{ icon: FileCheck2, title: vehicleId || status ? 'Không có giấy tờ phù hợp' : 'Chưa có giấy tờ nào', description: 'Thêm giấy tờ cho từng xe để nhận cảnh báo hết hạn.' }}>
           {(docs) => (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
-                  <tr>
-                    <th scope="col" className="px-5 py-2 font-medium">Xe</th>
-                    <th scope="col" className="px-3 py-2 font-medium">Loại</th>
-                    <th scope="col" className="hidden px-3 py-2 font-medium md:table-cell">Số / nơi cấp</th>
-                    <th scope="col" className="px-3 py-2 font-medium">Hết hạn</th>
-                    <th scope="col" className="px-3 py-2 font-medium">Trạng thái</th>
-                    <th scope="col" className="px-5 py-2 text-right font-medium"><span className="sr-only">Thao tác</span></th>
+            // Below `sm` each row is a small two-column block, so every action stays on screen; the explicit
+            // roles keep the table meaning that display:grid removes. `relative` holds the sr-only heading text
+            // inside this scroll box: it is absolutely positioned and used to widen the whole page.
+            <div className="relative overflow-x-auto">
+              <table role="table" className="block w-full text-sm sm:table">
+                <thead role="rowgroup" className="sr-only bg-muted/40 text-left sm:not-sr-only sm:table-header-group text-xs text-muted-foreground">
+                  <tr role="row">
+                    <th role="columnheader" scope="col" className="px-5 py-2 font-medium">Xe</th>
+                    <th role="columnheader" scope="col" className="px-3 py-2 font-medium">Loại</th>
+                    <th role="columnheader" scope="col" className="hidden px-3 py-2 font-medium md:table-cell">Số / nơi cấp</th>
+                    <th role="columnheader" scope="col" className="px-3 py-2 font-medium">Hết hạn</th>
+                    <th role="columnheader" scope="col" className="px-3 py-2 font-medium">Trạng thái</th>
+                    <th role="columnheader" scope="col" className="px-5 py-2 text-right font-medium"><span className="sr-only">Thao tác</span></th>
                   </tr>
                 </thead>
-                <tbody className="divide-y">
+                <tbody role="rowgroup" className="block divide-y sm:table-row-group">
                   {docs.map((d) => (
-                    <tr key={d.id}>
-                      <td className="px-5 py-3 font-mono text-xs">{d.vehiclePlate}</td>
-                      <td className="px-3 py-3">{d.docType === 'OTHER' ? d.title : DOC_TYPE_LABELS[d.docType]}</td>
-                      <td className="hidden px-3 py-3 text-muted-foreground md:table-cell">{[d.documentNumber, d.issuer].filter(Boolean).join(' · ') || '—'}</td>
-                      <td className="px-3 py-3">
+                    <tr role="row" key={d.id} className="grid grid-cols-[minmax(6rem,1fr)_fit-content(11rem)] items-start gap-x-4 gap-y-2 px-5 py-4 sm:table-row">
+                      <td role="cell" className="font-mono text-xs sm:px-5 sm:py-3">{d.vehiclePlate}</td>
+                      <td role="cell" className="max-w-[11rem] break-words text-right sm:max-w-none sm:px-3 sm:py-3 sm:text-left">{d.docType === 'OTHER' ? d.title : DOC_TYPE_LABELS[d.docType]}</td>
+                      <td role="cell" className="hidden px-3 py-3 text-muted-foreground md:table-cell">{[d.documentNumber, d.issuer].filter(Boolean).join(' · ') || '—'}</td>
+                      <td role="cell" className="sm:px-3 sm:py-3">
                         <span className="tabular-nums">{fmtDate(d.expiresOn)}</span>
                         <span className="block text-xs text-muted-foreground">{daysText(d)}</span>
                       </td>
-                      <td className="px-3 py-3">
-                        <div className="flex flex-wrap gap-1">
+                      <td role="cell" className="max-w-[11rem] text-right sm:max-w-none sm:px-3 sm:py-3 sm:text-left">
+                        <div className="flex flex-wrap justify-end gap-1 sm:justify-start">
                           <Badge variant={STATUS_TONE[d.status]}>{DOC_STATUS_LABELS[d.status]}</Badge>
                           {d.alert && <Badge variant={ALERT_TONE[d.alert]}>{ALERT_LABELS[d.alert]}</Badge>}
                         </div>
                         {d.verifiedByName && <span className="mt-1 block text-xs text-muted-foreground">Xác minh: {d.verifiedByName}</span>}
                       </td>
-                      <td className="px-5 py-3">
+                      <td role="cell" className="col-span-2 sm:px-5 sm:py-3">
                         <div className="flex justify-end gap-1">
                           {isAdmin && d.status === 'PENDING_VERIFICATION' && (
                             <Button size="sm" variant="outline" className="h-8" isLoading={busyId === d.id} onClick={() => void verify(d)}>Xác minh</Button>

@@ -188,11 +188,11 @@ export const MembersPage: React.FC = () => {
           <Button key={r} size="sm" variant={role === r ? 'default' : 'outline'} aria-pressed={role === r} onClick={() => setRole(r)}>{r ? ROLE[r] : 'Tất cả'}</Button>))}
       </div>
       <LoadState {...list} onRetry={() => void reload()} empty={{ icon: Users, title: 'Chưa có thành viên công khai' }}>
-        {(items) => <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{items.filter((m) => !role || m.role === role).map((m) => (
+        {(items) => <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">{items.filter((m) => !role || m.role === role).map((m) => (
           <li key={`${m.operator.slug}-${m.name}`} className="space-y-3 rounded-2xl border bg-card p-4">
             <div className="flex items-center gap-3">
               <Avatar id={m.avatar} label={m.name} className="h-12 w-12" />
-              <div className="min-w-0"><p className="truncate font-semibold">{m.name}</p><p className="text-xs text-muted-foreground">{ROLE[m.role]} · {m.area}</p></div>
+              <div className="min-w-0"><p className="break-words font-semibold sm:truncate">{m.name}</p><p className="text-xs text-muted-foreground">{ROLE[m.role]} · {m.area}</p></div>
               <DemoTag className="ml-auto" />
             </div>
             <p className="text-sm">{m.bio}</p>
