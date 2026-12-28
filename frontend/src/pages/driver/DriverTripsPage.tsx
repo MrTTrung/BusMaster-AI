@@ -29,6 +29,7 @@ const TONE: Record<string, 'info' | 'success' | 'warning' | 'danger' | 'secondar
   ARRIVED_PICKUP: 'warning',
   COMPLETED: 'secondary',
   INCIDENT: 'danger',
+  CANCELLED: 'danger',
 };
 
 const TripStatus: React.FC<{ status: string }> = ({ status }) => (

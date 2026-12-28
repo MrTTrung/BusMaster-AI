@@ -13,16 +13,17 @@ conflict with each other. A Trip check excludes the trip itself and the
 schedules linked to it; a Schedule check excludes the schedule itself and the
 trip it is linked to. Other schedules of that same trip are still checked.
 
-Status values: the only documented set is the recommendation in DATABASE.md:502
-(also BUSINESS_DECISION_MATRIX.md §5.2). It is enforced here as the allowed
-value list. Transitions are NOT enforced: the matrix leaves the INCIDENT
-recovery path open, so no workflow is invented.
+Status values: the recommendation in DATABASE.md:502 (also
+BUSINESS_DECISION_MATRIX.md §5.2) plus CANCELLED, which D-10 (approved
+2026-12-28) needs so that calling off a Charter trip frees its vehicle and
+driver. Only the rules around CANCELLED are enforced (services/trip.py); the
+order of the other values is NOT, because the INCIDENT recovery path is open.
 
 Overlap rule (same as the TASK 17 availability rule, AGENTS.md §5):
 - A trip occupies its booking's departure_time .. return_time (departure only
   when there is no return time). A schedule occupies start_time .. end_time.
 - Two windows overlap when a.start <= b.end and a.end >= b.start.
-- Rows whose status is CANCELLED do not occupy (used by schedules).
+- Rows whose status is CANCELLED do not occupy (trips and schedules).
 - No buffer / rest gap is added: OPEN Q6 is not decided.
 - Smart Mobility (SM-B4): a Shared Ride trip (ride_trips) occupies its vehicle
   and driver from departure_time to arrival_time unless CANCELLED. Charter and
@@ -45,7 +46,7 @@ from app.models.schedule import Schedule
 from app.models.trip import Trip
 from app.models.vehicle import Vehicle
 
-TRIP_STATUSES: tuple[str, ...] = ("PLANNED", "STARTED", "ARRIVED_PICKUP", "COMPLETED", "INCIDENT")
+TRIP_STATUSES: tuple[str, ...] = ("PLANNED", "STARTED", "ARRIVED_PICKUP", "COMPLETED", "INCIDENT", "CANCELLED")
 INITIAL_TRIP_STATUS = "PLANNED"
 NON_OCCUPYING_STATUS = "CANCELLED"
 

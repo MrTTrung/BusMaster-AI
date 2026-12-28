@@ -17,6 +17,7 @@ import { useAuth } from '@/context/AuthContext';
 import { getErrorMessage } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
 import { TRIP_STATUS_LABELS } from '@/lib/status-labels';
+import { NEW_TRIP_STATUSES } from '@/services/trips';
 import {
   aiService, describeAIError, formatVnDateTime, isoToVn, vnToIso,
   type AIAvailability, type AIConfirmRequest, type AIConfirmResponse, type AIErrorInfo,
@@ -48,8 +49,8 @@ const EXAMPLES = [
 ];
 
 // Allowed trip statuses are enforced by the backend (trip_guard.TRIP_STATUSES);
-// TRIP_STATUS_LABELS holds exactly those values. A new trip starts as PLANNED.
-const TRIP_STATUS_OPTIONS = Object.keys(TRIP_STATUS_LABELS);
+// a new trip starts as PLANNED and cannot be created CANCELLED.
+const TRIP_STATUS_OPTIONS: string[] = [...NEW_TRIP_STATUSES];
 const DEFAULT_TRIP_STATUS = 'PLANNED';
 
 type FormState = {

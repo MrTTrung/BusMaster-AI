@@ -15,6 +15,7 @@ export const TRIP_STATUS_LABELS: Record<string, string> = {
   ARRIVED_PICKUP: 'Đến điểm đón',
   COMPLETED: 'Hoàn thành',
   INCIDENT: 'Sự cố',
+  CANCELLED: 'Đã hủy',
 };
 
 // Backend app/schemas/incident.py literals (same values as services/trips.ts).

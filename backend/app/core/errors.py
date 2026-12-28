@@ -110,6 +110,33 @@ MESSAGES: dict[str, tuple[str, str]] = {
     "Maintenance data violates a database rule": ("DATA_RULE", "Dữ liệu bảo dưỡng vi phạm ràng buộc dữ liệu."),
     # demo (SM-K)
     "Demo data cannot be booked": ("DEMO_NOT_BOOKABLE", "Đây là dữ liệu demo: không thể đặt vé hay giao dịch."),
+    # Charter bookings (D-10): app/services/charter_states.py, services/trip.py
+    "A quoted price is required before QUOTED": ("BOOKING_QUOTE_REQUIRED", "Cần nhập giá báo trước khi chuyển sang Đã báo giá."),
+    "A confirmed price is required before CONFIRMED": ("BOOKING_PRICE_REQUIRED", "Cần nhập giá chốt trước khi xác nhận đơn."),
+    "Record that the customer agreed before CONFIRMED": (
+        "BOOKING_AGREEMENT_REQUIRED", "Cần ghi nhận khách đã đồng ý trước khi xác nhận đơn."),
+    "A reason is required to reject or cancel": ("BOOKING_REASON_REQUIRED", "Cần nhập lý do khi từ chối hoặc huỷ đơn."),
+    "Only ADMIN can cancel a CONFIRMED booking": ("BOOKING_ADMIN_CANCEL_ONLY", "Chỉ quản trị viên được huỷ đơn đã xác nhận."),
+    "The booking still has trips: cancel them first": (
+        "BOOKING_HAS_TRIPS", "Đơn còn chuyến chưa huỷ. Hãy huỷ chuyến trước để giải phóng xe và tài xế."),
+    "The booking still has active schedules: cancel them first": (
+        "BOOKING_HAS_SCHEDULES", "Đơn còn lịch xe đang hiệu lực. Hãy huỷ lịch trước."),
+    "Completing needs a finished trip with its actual start and end times": (
+        "BOOKING_TRIP_EVIDENCE", "Đơn cần có chuyến đã hoàn thành, có giờ bắt đầu và kết thúc thực tế."),
+    "Every trip of the booking must be completed first": ("BOOKING_TRIPS_UNFINISHED", "Mọi chuyến của đơn phải hoàn thành trước."),
+    "A closed booking cannot take a new trip": (
+        "BOOKING_CLOSED", "Đơn đã hoàn thành, bị từ chối hoặc đã huỷ nên không nhận thêm chuyến. Hãy tạo đơn mới."),
+    "A cancelled booking or trip cannot hold a schedule": (
+        "BOOKING_CLOSED", "Đơn hoặc chuyến đã huỷ nên không thể giữ lịch xe và tài xế."),
+    "The price behind the current status cannot be removed": (
+        "BOOKING_PRICE_LOCKED", "Không thể xoá giá mà trạng thái hiện tại của đơn đang dựa vào."),
+    "A reason is required to cancel a trip": ("TRIP_REASON_REQUIRED", "Cần nhập lý do khi huỷ chuyến."),
+    "A CANCELLED trip cannot be changed; create a new trip": (
+        "TRIP_CANCELLED", "Chuyến đã huỷ nên không sửa hay mở lại được. Hãy tạo chuyến mới."),
+    "This trip proves a completed booking and cannot be changed": (
+        "TRIP_LOCKED", "Chuyến này là căn cứ hoàn thành đơn nên không sửa được."),
+    "The booking is closed: its trip can only be cancelled": (
+        "BOOKING_CLOSED", "Đơn đã bị từ chối hoặc đã huỷ nên chỉ có thể huỷ chuyến."),
     # Shared Ride: stops, routes, trips, bookings
     "lat and lng must be given together": ("COORDINATES_INCOMPLETE", "Cần nhập cả vĩ độ và kinh độ, hoặc bỏ trống cả hai."),
     "Only ADMIN can change a stop after approval": ("STOP_LOCKED", "Chỉ quản trị viên được sửa điểm dừng đã duyệt."),

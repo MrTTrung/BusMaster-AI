@@ -80,7 +80,7 @@ def build_metrics(a: BookingAnalyticsResponse) -> dict[str, tuple[str, str]]:
         "total_bookings": ("Tổng số đơn trong kỳ", _fmt(a.total_bookings)),
         "passengers_total": ("Tổng số khách", _fmt(a.passengers_total)),
         "confirmed_price_sum_excluding_cancelled": (
-            "Tổng giá chốt (VND), không tính đơn CANCELLED", _fmt(a.confirmed_price_sum_excluding_cancelled)
+            "Tổng giá chốt (VND), không tính đơn REJECTED và CANCELLED", _fmt(a.confirmed_price_sum_excluding_cancelled)
         ),
         "pending_total": ("Số đơn đang PENDING (hiện tại, mọi kỳ)", _fmt(a.pending_total)),
         "upcoming_without_trip_total": ("Đơn sắp khởi hành chưa có chuyến (hiện tại)", _fmt(a.upcoming_without_trip_total)),

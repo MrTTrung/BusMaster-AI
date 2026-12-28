@@ -13,22 +13,23 @@ import { Pagination } from '@/components/ui/pagination';
 import { useToast } from '@/components/ui/toast';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { KpiStrip } from '@/components/domain/kpi-strip';
-import { BookingStatusBadge } from '@/components/domain/booking-status-badge';
+import { BookingOperationalBadge, BookingStatusBadge } from '@/components/domain/booking-status-badge';
+import { CharterStatusDialog } from '@/components/domain/charter-status-dialog';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { formatMoney, formatDateTime, cn, businessInputToIso, isoToBusinessInput } from '@/lib/utils';
 import { ApiError, getErrorMessage } from '@/lib/api-client';
 import type { Booking } from '@/types';
-import { bookingService, type BookingUpdateInput } from '@/services/bookings';
+import { TRIP_STATUS_LABELS } from '@/lib/status-labels';
+import { bookingService, CHARTER_STATUSES, CHARTER_STATUS_LABELS, type BookingUpdateInput } from '@/services/bookings';
 import { customerService, type Customer } from '@/services/customers';
 import { tripService } from '@/services/trips';
 
 const PAGE_SIZE = 20;
 const CUSTOMER_RESULTS_LIMIT = 10;
 
-// Only "PENDING" is confirmed (backend initial status). Other values are free
-// text until D-10 is decided; they are discovered from data and shown as-is.
+// The status a new booking gets from the backend (D-10).
 const INITIAL_STATUS = 'PENDING';
 
 type FormState = {
@@ -96,7 +97,6 @@ export const BookingsPage: React.FC = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [kpi, setKpi] = useState<{ total: number | null; pending: number | null }>({ total: null, pending: null });
-  const [knownStatuses, setKnownStatuses] = useState<string[]>([INITIAL_STATUS]);
 
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
@@ -132,9 +132,6 @@ export const BookingsPage: React.FC = () => {
 
   // Status
   const [statusTarget, setStatusTarget] = useState<Booking | null>(null);
-  const [statusValue, setStatusValue] = useState('');
-  const [statusError, setStatusError] = useState<string | null>(null);
-  const [statusSaving, setStatusSaving] = useState(false);
 
   useEffect(() => {
     const id = window.setTimeout(() => setDebouncedSearch(search.trim()), 300);
@@ -142,14 +139,6 @@ export const BookingsPage: React.FC = () => {
   }, [search]);
 
   useEffect(() => { setPage(0); }, [debouncedSearch, statusFilter]);
-
-  const rememberStatuses = useCallback((items: Booking[]) => {
-    setKnownStatuses(prev => {
-      const next = new Set(prev);
-      items.forEach(b => { if (b.status) next.add(b.status); });
-      return next.size === prev.length ? prev : Array.from(next).sort();
-    });
-  }, []);
 
   const loadData = useCallback(async () => {
     setIsLoading(true);
@@ -163,13 +152,12 @@ export const BookingsPage: React.FC = () => {
       });
       setBookings(response.items);
       setTotal(response.total);
-      rememberStatuses(response.items);
     } catch (err: unknown) {
       setLoadError(getErrorMessage(err, 'Không thể tải danh sách đơn đặt xe'));
     } finally {
       setIsLoading(false);
     }
-  }, [debouncedSearch, statusFilter, page, rememberStatuses]);
+  }, [debouncedSearch, statusFilter, page]);
 
   // KPI cards use API totals for all bookings, independent of filters/page.
   const loadKpi = useCallback(async () => {
@@ -417,32 +405,13 @@ export const BookingsPage: React.FC = () => {
 
   // ---------- Status ----------
 
-  const openStatus = (b: Booking) => {
-    setStatusTarget(b);
-    setStatusValue(b.status);
-    setStatusError(null);
-  };
-
-  const handleStatusSave = async () => {
-    if (!statusTarget) return;
-    const value = statusValue.trim();
-    if (!value) { setStatusError('Vui lòng nhập trạng thái'); return; }
-    if (value.length > 20) { setStatusError('Trạng thái tối đa 20 ký tự'); return; }
-    if (value === statusTarget.status) { setStatusError('Trạng thái mới trùng với trạng thái hiện tại'); return; }
-    setStatusSaving(true);
-    try {
-      const updated = await bookingService.updateBookingStatus(statusTarget.id, value);
-      setBookings(bs => bs.map(b => (b.id === updated.id ? updated : b)));
-      rememberStatuses([updated]);
-      toast('success', `Đơn #${shortId(updated.id)} đã chuyển sang ${updated.status}`);
-      setStatusTarget(null);
-      void loadKpi();
-      if (statusFilter !== 'ALL') void loadData();
-    } catch (err: unknown) {
-      setStatusError(getErrorMessage(err, 'Không thể cập nhật trạng thái đơn'));
-    } finally {
-      setStatusSaving(false);
-    }
+  const handleStatusChanged = (updated: Booking) => {
+    setBookings(bs => bs.map(b => (b.id === updated.id ? updated : b)));
+    setStatusTarget(null);
+    toast('success', `Đơn #${shortId(updated.id)}: ${CHARTER_STATUS_LABELS[updated.status] ?? updated.status}`);
+    updated.warnings.forEach(w => toast('info', w));
+    void loadKpi();
+    if (statusFilter !== 'ALL') void loadData();
   };
 
   const hasFilters = Boolean(debouncedSearch) || statusFilter !== 'ALL';
@@ -501,7 +470,7 @@ export const BookingsPage: React.FC = () => {
             </div>
             <Select aria-label="Lọc theo trạng thái" value={statusFilter} onChange={e => setStatusFilter(e.target.value)} className="sm:w-48">
               <option value="ALL">Tất cả trạng thái</option>
-              {knownStatuses.map(s => <option key={s} value={s}>{s}</option>)}
+              {CHARTER_STATUSES.map(s => <option key={s} value={s}>{CHARTER_STATUS_LABELS[s]}</option>)}
             </Select>
           </div>
         </CardContent>
@@ -529,6 +498,7 @@ export const BookingsPage: React.FC = () => {
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="font-mono text-xs font-bold text-primary" title={`ID đơn: ${b.id}`}>#{shortId(b.id)}</span>
                         <BookingStatusBadge status={b.status} />
+                        <BookingOperationalBadge status={b.operationalStatus} />
                         <span className="text-xs text-muted-foreground">· tạo {formatDateTime(b.createdAt)}</span>
                       </div>
                       <div className="flex flex-col sm:flex-row gap-4">
@@ -559,7 +529,7 @@ export const BookingsPage: React.FC = () => {
                       <div className="text-right">
                         <p className="text-xs text-muted-foreground">Giá báo</p>
                         <p className="font-mono font-bold text-sm text-foreground">{priceText(b.quotedPrice)}</p>
-                        <p className="text-xs text-muted-foreground mt-0.5">Giá xác nhận</p>
+                        <p className="text-xs text-muted-foreground mt-0.5">Giá chốt</p>
                         <p className="font-mono font-bold text-sm text-foreground">{priceText(b.confirmedPrice)}</p>
                       </div>
                       <div className="flex gap-1 flex-wrap justify-end">
@@ -569,7 +539,7 @@ export const BookingsPage: React.FC = () => {
                         <Button size="sm" variant="outline" className="h-7 text-xs gap-1" onClick={() => openEdit(b)} aria-label={`Sửa đơn ${shortId(b.id)}`}>
                           <Edit2 className="w-3 h-3" aria-hidden="true" /> Sửa
                         </Button>
-                        <Button size="sm" variant="outline" className="h-7 text-xs gap-1" onClick={() => openStatus(b)} aria-label={`Đổi trạng thái đơn ${shortId(b.id)}`}>
+                        <Button size="sm" variant="outline" className="h-7 text-xs gap-1" onClick={() => setStatusTarget(b)} aria-label={`Đổi trạng thái đơn ${shortId(b.id)}`}>
                           <ToggleRight className="w-3 h-3" aria-hidden="true" /> Trạng thái
                         </Button>
                       </div>
@@ -729,7 +699,7 @@ export const BookingsPage: React.FC = () => {
               {fieldError('quotedPrice')}
             </div>
             <div>
-              <label htmlFor="f-bookings-confirmedPrice" className="block text-xs font-medium mb-1">Giá xác nhận (₫)</label>
+              <label htmlFor="f-bookings-confirmedPrice" className="block text-xs font-medium mb-1">Giá chốt (₫)</label>
               <Input id="f-bookings-confirmedPrice" inputMode="decimal" placeholder="Chưa xác nhận" value={form.confirmedPrice} onChange={e => setForm(f => ({ ...f, confirmedPrice: e.target.value }))} {...fieldProps('confirmedPrice')} />
               {fieldError('confirmedPrice')}
             </div>
@@ -761,6 +731,7 @@ export const BookingsPage: React.FC = () => {
               {detailError && <ErrorState variant="inline" title="Không làm mới được đơn" message={detailError} onRetry={() => void openDetail(detail)} />}
               <div className="flex items-center gap-2 flex-wrap">
                 <BookingStatusBadge status={detail.status} />
+                <BookingOperationalBadge status={detail.operationalStatus} />
                 <span className="text-xs text-muted-foreground">Tạo {formatDateTime(detail.createdAt)} · Cập nhật {formatDateTime(detail.updatedAt)}</span>
               </div>
               <dl className="grid grid-cols-2 gap-2">
@@ -776,7 +747,7 @@ export const BookingsPage: React.FC = () => {
                   ['Số khách', `${detail.passengerCount} người`],
                   ['Số chỗ yêu cầu', `${detail.requestedSeatCapacity} chỗ`],
                   ['Giá báo', priceText(detail.quotedPrice)],
-                  ['Giá xác nhận', priceText(detail.confirmedPrice)],
+                  ['Giá chốt', priceText(detail.confirmedPrice)],
                 ] as const).map(([label, value]) => (
                   <div key={label} className="p-2 rounded-lg bg-muted/40 min-w-0">
                     <dt className="text-xs text-muted-foreground">{label}</dt>
@@ -805,7 +776,7 @@ export const BookingsPage: React.FC = () => {
                         <span className="font-mono" title={t.id}>#{shortId(t.id)}</span>
                         <span>Xe: {t.plate ?? '—'}</span>
                         <span>Tài xế: {t.driver ?? '—'}</span>
-                        <span className="font-mono">{t.status}</span>
+                        <span>{TRIP_STATUS_LABELS[t.status] ?? t.status}</span>
                       </li>
                     ))}
                   </ul>
@@ -820,48 +791,7 @@ export const BookingsPage: React.FC = () => {
         </DialogContent>
       </Dialog>
 
-      {/* Status dialog */}
-      <Dialog open={!!statusTarget} onOpenChange={open => { if (!open && !statusSaving) setStatusTarget(null); }}>
-        <DialogContent className="max-w-sm">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <ToggleRight className="w-5 h-5" aria-hidden="true" /> Đổi trạng thái đơn
-            </DialogTitle>
-          </DialogHeader>
-          {statusTarget && (
-            <div className="space-y-3">
-              <p className="text-sm text-muted-foreground">
-                Đơn <span className="font-mono font-semibold text-foreground">#{shortId(statusTarget.id)}</span>, hiện tại:{' '}
-                <BookingStatusBadge status={statusTarget.status} showIcon={false} />
-              </p>
-              <div>
-                <label htmlFor="f-bookings-new-status" className="block text-xs font-medium mb-1">Trạng thái mới *</label>
-                <Input
-                  id="f-bookings-new-status"
-                  list="booking-status-options"
-                  maxLength={20}
-                  value={statusValue}
-                  onChange={e => { setStatusValue(e.target.value); setStatusError(null); }}
-                  className={statusError ? 'border-rose-500' : ''}
-                />
-                <p className="text-xs text-muted-foreground mt-1">
-                  Danh sách và luồng trạng thái đơn chưa được nghiệp vụ chốt (D-10); gợi ý lấy từ dữ liệu hiện có.
-                  Đổi trạng thái không tự thay đổi các chuyến đi đã phân.
-                </p>
-                {statusError && <p className="text-xs text-rose-600 mt-1" role="alert">{statusError}</p>}
-              </div>
-            </div>
-          )}
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setStatusTarget(null)} disabled={statusSaving}>Hủy</Button>
-            <Button onClick={() => void handleStatusSave()} isLoading={statusSaving}>Xác nhận</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <datalist id="booking-status-options">
-        {knownStatuses.map(s => <option key={s} value={s} />)}
-      </datalist>
+      <CharterStatusDialog booking={statusTarget} onClose={() => setStatusTarget(null)} onChanged={handleStatusChanged} />
     </div>
   );
 };

@@ -549,7 +549,8 @@ def test_update_time_validation(factory):
     assert departure_invalid.status_code == 422, departure_invalid.text
 
 
-def test_patch_status_is_free_form(factory):
+def test_patch_status_validation_and_roles(factory):
+    # D-10: the full state machine is covered by test_charter_states.py.
     staff = factory["make_user"]("STAFF")
     customer_user = factory["make_user"]("CUSTOMER")
     factory["make_customer"](customer_user)
@@ -557,14 +558,13 @@ def test_patch_status_is_free_form(factory):
     customer = factory["make_customer"]()
     booking = factory["make_booking"](customer)
 
-    for status in ("QUOTED", "COMPLETED", "PENDING"):
-        response = client.patch(
-            f"{BASE}/{booking.id}/status",
-            json={"status": status},
-            headers=_headers(staff),
-        )
-        assert response.status_code == 200, response.text
-        assert response.json()["status"] == status
+    quoted = client.patch(
+        f"{BASE}/{booking.id}/status",
+        json={"status": "quoted", "quoted_price": "1000000"},
+        headers=_headers(staff),
+    )
+    assert quoted.status_code == 200, quoted.text
+    assert quoted.json()["status"] == "QUOTED"
 
     assert client.patch(
         f"{BASE}/{booking.id}/status",

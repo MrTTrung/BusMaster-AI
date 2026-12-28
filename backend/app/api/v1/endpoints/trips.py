@@ -148,6 +148,6 @@ def update_trip_status(
     current_user: User = Depends(require_roles(*MANAGE_ROLES)),
 ):
     trip = trip_service.update_status(
-        db, trip_id, status_update.status, current_user
+        db, trip_id, status_update.status, current_user, status_update.reason
     )
     return _trip_response(trip)

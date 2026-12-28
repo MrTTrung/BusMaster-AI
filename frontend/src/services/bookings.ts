@@ -18,9 +18,53 @@ export interface BookingWire {
   quoted_price?: string | null;
   confirmed_price?: string | null;
   status: string;
+  // Derived from the trips by the backend; not a stored status.
+  operational_status?: string | null;
+  warnings?: string[];
   notes?: string | null;
   created_at?: string;
   updated_at?: string;
+}
+
+// D-10: the approved Charter statuses. Which step is possible, and for whom,
+// is decided by the backend (GET /bookings/{id}/transitions).
+export const CHARTER_STATUSES = ['PENDING', 'QUOTED', 'CONFIRMED', 'COMPLETED', 'REJECTED', 'CANCELLED'] as const;
+export const CHARTER_STATUS_LABELS: Record<string, string> = {
+  PENDING: 'Chờ xác nhận', QUOTED: 'Đã báo giá', CONFIRMED: 'Đã xác nhận',
+  COMPLETED: 'Hoàn thành', REJECTED: 'Đã từ chối', CANCELLED: 'Đã hủy',
+};
+
+export interface BookingTransitionOption {
+  status: string;
+  blocker: string | null;
+  requiresReason: boolean;
+  requiresCustomerAgreement: boolean;
+  requiresPrice: 'quoted_price' | 'confirmed_price' | null;
+  warnings: string[];
+}
+export interface BookingTransitions {
+  status: string;
+  isFinal: boolean;
+  options: BookingTransitionOption[];
+}
+interface BookingTransitionsWire {
+  status: string;
+  is_final: boolean;
+  options: {
+    status: string;
+    blocker: string | null;
+    requires_reason: boolean;
+    requires_customer_agreement: boolean;
+    requires_price: 'quoted_price' | 'confirmed_price' | null;
+    warnings: string[];
+  }[];
+}
+export interface BookingStatusChange {
+  status: string;
+  reason?: string;
+  customerAgreed?: boolean;
+  quotedPrice?: string;
+  confirmedPrice?: string;
 }
 
 export interface BookingCreateInput {
@@ -100,6 +144,8 @@ export const mapBooking = (wire: BookingWire): Booking => ({
   quotedPrice: wire.quoted_price ?? null,
   confirmedPrice: wire.confirmed_price ?? null,
   status: wire.status,
+  operationalStatus: wire.operational_status === 'ASSIGNED' || wire.operational_status === 'IN_TRIP' ? wire.operational_status : null,
+  warnings: wire.warnings ?? [],
   notes: textOrNull(wire.notes),
   createdAt: wire.created_at ?? '',
   updatedAt: wire.updated_at ?? '',
@@ -175,8 +221,29 @@ export const bookingService = {
     return mapBooking(raw);
   },
 
-  async updateBookingStatus(id: string, status: string): Promise<Booking> {
-    const raw = await apiClient.patch<BookingWire>(`/api/v1/bookings/${id}/status`, { status });
+  async getTransitions(id: string): Promise<BookingTransitions> {
+    const raw = await apiClient.get<BookingTransitionsWire>(`/api/v1/bookings/${id}/transitions`);
+    return {
+      status: raw.status,
+      isFinal: raw.is_final,
+      options: raw.options.map(o => ({
+        status: o.status,
+        blocker: o.blocker,
+        requiresReason: o.requires_reason,
+        requiresCustomerAgreement: o.requires_customer_agreement,
+        requiresPrice: o.requires_price,
+        warnings: o.warnings,
+      })),
+    };
+  },
+
+  async changeStatus(id: string, change: BookingStatusChange): Promise<Booking> {
+    const payload: Record<string, unknown> = { status: change.status };
+    if (change.reason) payload.reason = change.reason;
+    if (change.customerAgreed) payload.customer_agreed = true;
+    if (change.quotedPrice) payload.quoted_price = change.quotedPrice;
+    if (change.confirmedPrice) payload.confirmed_price = change.confirmedPrice;
+    const raw = await apiClient.patch<BookingWire>(`/api/v1/bookings/${id}/status`, payload);
     return mapBooking(raw);
   },
 };

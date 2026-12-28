@@ -5,7 +5,7 @@ maintenance and incidents. No LLM is involved here and nothing is written.
 
 The snapshot reports facts and flags things to check. It does not decide
 eligibility: maintenance blocking, rest/buffer rules, driver eligibility and
-status transitions are OPEN (D-08, Q6, D-10, T21-O1), so every flag is a
+trip status order are OPEN (D-08, Q6, T21-O1), so every flag is a
 "cần kiểm tra" item for a person, never an exclusion or an action.
 
 Windows follow the trip_guard rule: a trip occupies its booking's
@@ -42,6 +42,7 @@ from app.schemas.ai_operations import (
     OpsVehicleLoad,
 )
 from app.services.ai.availability import VN_TZ
+from app.services.charter_states import NOT_PROCEEDING
 
 CANCELLED = "CANCELLED"
 PENDING = "PENDING"
@@ -52,7 +53,7 @@ NOTES = [
     "Số liệu lấy trực tiếp từ cơ sở dữ liệu tại thời điểm tạo; không có số nào do AI tạo ra.",
     "Các mục 'cần kiểm tra' chỉ là cảnh báo: quy tắc chặn khi bảo dưỡng, thời gian nghỉ/giãn cách và điều kiện đủ của "
     "xe/tài xế chưa được phê duyệt (D-08, Q6), nên hệ thống không tự loại hay tự xử lý.",
-    "Trạng thái được báo cáo đúng giá trị đang lưu; quy trình chuyển trạng thái (D-10) chưa được chốt.",
+    "Trạng thái được báo cáo đúng giá trị đang lưu; đơn đã từ chối hoặc đã huỷ không tính là đơn cần xếp chuyến (D-10).",
     "Sự cố chưa có trạng thái hay mức độ (Q19): chỉ đếm sự cố đã ghi nhận, không phân biệt đã xử lý hay chưa.",
     "Số chuyến của từng xe là số đếm thực tế, không phải 'hiệu suất sử dụng' (chưa có định nghĩa được duyệt).",
     "Xung đột lịch chỉ xét cặp chuyến–chuyến; lịch (schedules) được kiểm tra khi ghi bởi trip_guard.",
@@ -284,7 +285,7 @@ def operations_snapshot(db: Session, horizon_days: int = 7, now: Optional[dateti
     has_trip = db.query(Trip.id).filter(Trip.booking_id == Booking.id, func.upper(Trip.status) != CANCELLED).exists()
     upcoming_without_trip = (
         db.query(func.count(Booking.id))
-        .filter(Booking.departure_time >= now, Booking.departure_time <= window_end, status_upper != CANCELLED, ~has_trip)
+        .filter(Booking.departure_time >= now, Booking.departure_time <= window_end, status_upper.notin_(NOT_PROCEEDING), ~has_trip)
         .scalar()
     )
     pending_total = db.query(func.count(Booking.id)).filter(status_upper == PENDING).scalar()

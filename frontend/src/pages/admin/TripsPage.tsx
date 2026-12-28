@@ -21,14 +21,15 @@ import { formatDateTime, cn, businessInputToIso, isoToBusinessInput } from '@/li
 import { ApiError, getErrorMessage } from '@/lib/api-client';
 import type { Booking, Trip } from '@/types';
 import {
-  tripService, TRIP_STATUSES, INCIDENT_TYPES, INCIDENT_CATEGORIES,
+  tripService, TRIP_STATUSES, NEW_TRIP_STATUSES, nextTripStatuses, INCIDENT_TYPES, INCIDENT_CATEGORIES,
   type TripStop, type TripUpdateInput, type IncidentType, type IncidentCategory,
 } from '@/services/trips';
-import { bookingService } from '@/services/bookings';
+import { bookingService, CHARTER_STATUS_LABELS } from '@/services/bookings';
 import { vehicleService } from '@/services/vehicles';
 import { driverService } from '@/services/drivers';
 
 const PAGE_SIZE = 20;
+const CLOSED_BOOKING = ['COMPLETED', 'REJECTED', 'CANCELLED']; // the backend refuses new trips for these
 const BOOKING_RESULTS_LIMIT = 10;
 const OPTION_LIMIT = 1000; // API maximum page size
 
@@ -38,6 +39,7 @@ const STATUS_STYLES: Record<string, string> = {
   ARRIVED_PICKUP: 'bg-indigo-50 dark:bg-indigo-950/40 border-indigo-200 text-indigo-700 dark:text-indigo-300',
   COMPLETED: 'bg-muted border-border text-muted-foreground',
   INCIDENT: 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 text-rose-700 dark:text-rose-300',
+  CANCELLED: 'bg-muted border-border text-muted-foreground line-through',
 };
 
 const INCIDENT_TYPE_LABELS: Record<IncidentType, string> = {
@@ -133,6 +135,7 @@ export const TripsPage: React.FC = () => {
   // Status
   const [statusTarget, setStatusTarget] = useState<Trip | null>(null);
   const [statusValue, setStatusValue] = useState('');
+  const [statusReason, setStatusReason] = useState('');
   const [statusError, setStatusError] = useState<string | null>(null);
   const [statusSaving, setStatusSaving] = useState(false);
 
@@ -290,7 +293,7 @@ export const TripsPage: React.FC = () => {
     if (!editing && !selectedBooking) e.bookingId = 'Chọn đơn đặt xe cho chuyến';
     if (!form.vehicleId) e.vehicleId = 'Chọn xe';
     if (!form.driverId) e.driverId = 'Chọn tài xế';
-    if (!editing && !(TRIP_STATUSES as readonly string[]).includes(form.status)) e.status = 'Chọn trạng thái';
+    if (!editing && !(NEW_TRIP_STATUSES as readonly string[]).includes(form.status)) e.status = 'Chọn trạng thái';
     const start = form.actualStart ? businessInputToIso(form.actualStart) : null;
     const end = form.actualEnd ? businessInputToIso(form.actualEnd) : null;
     if (form.actualStart && !start) e.actualStart = 'Thời gian không hợp lệ';
@@ -395,6 +398,7 @@ export const TripsPage: React.FC = () => {
   const openStatus = (t: Trip) => {
     setStatusTarget(t);
     setStatusValue(t.status);
+    setStatusReason('');
     setStatusError(null);
   };
 
@@ -402,9 +406,11 @@ export const TripsPage: React.FC = () => {
     if (!statusTarget) return;
     if (!(TRIP_STATUSES as readonly string[]).includes(statusValue)) { setStatusError('Chọn trạng thái'); return; }
     if (statusValue === statusTarget.status) { setStatusError('Trạng thái mới trùng với trạng thái hiện tại'); return; }
+    const cancelling = statusValue === 'CANCELLED';
+    if (cancelling && statusReason.trim().length < 3) { setStatusError('Nhập lý do hủy chuyến (ít nhất 3 ký tự)'); return; }
     setStatusSaving(true);
     try {
-      const updated = await tripService.updateTripStatus(statusTarget.id, statusValue);
+      const updated = await tripService.updateTripStatus(statusTarget.id, statusValue, cancelling ? statusReason.trim() : undefined);
       setTrips(ts => ts.map(t => (t.id === updated.id ? updated : t)));
       toast('success', `Chuyến #${shortId(updated.id)}: ${statusLabel(updated.status)}`);
       setStatusTarget(null);
@@ -596,7 +602,7 @@ export const TripsPage: React.FC = () => {
                         <Button size="sm" variant="outline" className="h-7 text-xs gap-1" onClick={() => openEdit(t)} aria-label={`Sửa chuyến ${shortId(t.id)}`}>
                           <Edit2 className="w-3 h-3" aria-hidden="true" /> Sửa
                         </Button>
-                        <Button size="sm" variant="outline" className="h-7 text-xs gap-1" onClick={() => openStatus(t)} aria-label={`Đổi trạng thái chuyến ${shortId(t.id)}`}>
+                        <Button size="sm" variant="outline" className="h-7 text-xs gap-1" onClick={() => openStatus(t)} disabled={t.status === 'CANCELLED'} aria-label={`Đổi trạng thái chuyến ${shortId(t.id)}`}>
                           <ToggleRight className="w-3 h-3" aria-hidden="true" /> Trạng thái
                         </Button>
                         <Button size="sm" variant="destructive" className="h-7 text-xs gap-1" onClick={() => openIncident(t)} aria-label={`Báo sự cố chuyến ${shortId(t.id)}`}>
@@ -637,7 +643,7 @@ export const TripsPage: React.FC = () => {
                       <p className="text-xs text-muted-foreground">
                         Khởi hành {formatDateTime(selectedBooking.departureTime)}
                         {selectedBooking.returnTime ? ` · Về ${formatDateTime(selectedBooking.returnTime)}` : ''}
-                        {` · ${selectedBooking.passengerCount} khách · yêu cầu ${selectedBooking.requestedSeatCapacity} chỗ · ${selectedBooking.status}`}
+                        {` · ${selectedBooking.passengerCount} khách · yêu cầu ${selectedBooking.requestedSeatCapacity} chỗ · ${CHARTER_STATUS_LABELS[selectedBooking.status] ?? selectedBooking.status}`}
                       </p>
                     </>
                   ) : (
@@ -673,11 +679,12 @@ export const TripsPage: React.FC = () => {
                     <ul className="max-h-56 overflow-y-auto divide-y rounded-md border">
                       {bookingResults.map(b => (
                         <li key={b.id}>
-                          <button type="button" onClick={() => pickBooking(b)}
-                            className="w-full text-left px-3 py-2 text-sm hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                          <button type="button" onClick={() => pickBooking(b)} disabled={CLOSED_BOOKING.includes(b.status)}
+                            className="disabled:opacity-50 disabled:cursor-not-allowed w-full text-left px-3 py-2 text-sm hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                             <span className="font-mono text-xs">#{shortId(b.id)}</span> <span className="font-medium">{bookingSummary(b)}</span>
                             <span className="block text-xs text-muted-foreground">
-                              Khởi hành {formatDateTime(b.departureTime)} · yêu cầu {b.requestedSeatCapacity} chỗ · {b.status}
+                              Khởi hành {formatDateTime(b.departureTime)} · yêu cầu {b.requestedSeatCapacity} chỗ · {CHARTER_STATUS_LABELS[b.status] ?? b.status}
+                              {CLOSED_BOOKING.includes(b.status) ? ' (không nhận thêm chuyến)' : ''}
                             </span>
                           </button>
                         </li>
@@ -714,7 +721,7 @@ export const TripsPage: React.FC = () => {
                 <label htmlFor="f-trips-status" className="block text-xs font-medium mb-1">Trạng thái *</label>
                 <Select id="f-trips-status" value={form.status} onChange={e => setForm(f => ({ ...f, status: e.target.value }))} {...fieldProps('status')}>
                   <option value="">Chọn trạng thái</option>
-                  {TRIP_STATUSES.map(s => <option key={s} value={s}>{statusLabel(s)} ({s})</option>)}
+                  {NEW_TRIP_STATUSES.map(s => <option key={s} value={s}>{statusLabel(s)} ({s})</option>)}
                 </Select>
                 {fieldError('status')}
               </div>
@@ -830,11 +837,21 @@ export const TripsPage: React.FC = () => {
               <div>
                 <label htmlFor="f-trips-new-status" className="block text-xs font-medium mb-1">Trạng thái mới *</label>
                 <Select id="f-trips-new-status" value={statusValue} onChange={e => { setStatusValue(e.target.value); setStatusError(null); }} className={statusError ? 'border-rose-500' : ''}>
-                  {TRIP_STATUSES.map(s => <option key={s} value={s}>{statusLabel(s)} ({s})</option>)}
+                  {nextTripStatuses(statusTarget.status).map(s => <option key={s} value={s}>{statusLabel(s)} ({s})</option>)}
                 </Select>
                 <p className="text-xs text-muted-foreground mt-1">
-                  Thứ tự chuyển trạng thái chưa được nghiệp vụ chốt nên hệ thống không ràng buộc. Đổi trạng thái không tự ghi giờ bắt đầu/kết thúc thực tế.
+                  Đổi trạng thái không tự ghi giờ bắt đầu/kết thúc thực tế. Chỉ hủy được chuyến đã lên lịch hoặc gặp sự cố.
                 </p>
+                {statusValue === 'CANCELLED' && (
+                  <div className="mt-3">
+                    <label htmlFor="f-trips-cancel-reason" className="block text-xs font-medium mb-1">Lý do hủy *</label>
+                    <Textarea id="f-trips-cancel-reason" rows={2} maxLength={500} value={statusReason}
+                      onChange={e => { setStatusReason(e.target.value); setStatusError(null); }} />
+                    <p className="text-xs text-muted-foreground mt-1">
+                      Xe và tài xế được giải phóng, lịch gắn với chuyến cũng bị hủy. Chuyến đã hủy không mở lại được.
+                    </p>
+                  </div>
+                )}
                 {statusError && <p className="text-xs text-rose-600 mt-1" role="alert">{statusError}</p>}
               </div>
             </div>

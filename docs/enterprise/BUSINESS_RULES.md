@@ -25,6 +25,7 @@ Chỉ ghi các quy tắc **đã được duyệt** và quy tắc **đang có tro
 | BR-17 | Công ty chỉ được tạo trên máy chủ (CLI); không thêm vai trò mới; 4 vai trò áp dụng trong phạm vi công ty | `cli/create_organization.py`; `test_create_organization.py` |
 | BR-18 | Đăng ký công khai tạo tài khoản trong công ty `PUBLIC_ORGANIZATION_CODE` | `endpoints/auth.py` (`get_public_db`); `test_public_registration_goes_to_the_public_organization` |
 | BR-19 | Chi nhánh không bị xoá, chỉ ngừng hoạt động | `services/organization.py`; `test_organizations.py` |
+| BR-28 | Đơn Charter đi theo máy trạng thái D-10 (duyệt 2026-12-28): 6 trạng thái, 3 trạng thái cuối; xác nhận cần giá chốt và ghi nhận khách đồng ý; từ chối và huỷ cần lý do; huỷ chuyến trước khi huỷ đơn; không tự hoàn tiền | `services/charter_states.py`; `test_charter_states.py`; Decision Matrix §17. Chưa có: phạm vi chi nhánh của STAFF với dữ liệu Charter (cần migration) |
 
 ## 1b. Smart Mobility (duyệt 2026-12-24, `BUSINESS_DECISION_MATRIX.md` §14)
 
@@ -41,6 +42,6 @@ Chỉ ghi các quy tắc **đã được duyệt** và quy tắc **đang có tro
 
 ## 2. Còn mở, không được tự đặt ra
 
-Công thức giá (D-06), số chuyến trên một booking (D-07), buffer/nghỉ tài xế/chặn bảo dưỡng (D-08), tập trạng thái và chuyển trạng thái (D-10), đặt cọc/huỷ/hoàn tiền (D-11), chính sách xoá từng loại dữ liệu (D-12), danh mục xe công khai (D-13), đặt chỗ không cần tài khoản (D-03, D-04, D-05).
+Công thức giá (D-06), số chuyến trên một booking (D-07), buffer/nghỉ tài xế/chặn bảo dưỡng (D-08), thứ tự trạng thái chuyến, trạng thái thanh toán và lịch (phần còn mở của D-10), đặt cọc/huỷ/hoàn tiền (D-11), chính sách xoá từng loại dữ liệu (D-12), danh mục xe công khai (D-13), đặt chỗ không cần tài khoản (D-03, D-04, D-05).
 
 Quyết định cho phạm vi Enterprise: `DEVELOPMENT_PROGRESS.md`. Đã chốt 2026-12-24: Q-01 (đa công ty, schema chung + RLS), Q-02 (chỉ thuê nguyên xe; **được thay thế** cho phạm vi tương lai bởi quyết định Smart Mobility ngày 2026-12-24: thêm Shared Ride; đại lý/hoa hồng vẫn ngoài phạm vi), Q-03 (hoãn sổ cái và lương; làm chi phí và lợi nhuận chuyến trước), Q-04 (chỉ duyệt vitest + Testing Library).

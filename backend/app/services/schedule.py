@@ -10,6 +10,7 @@ from app.models.schedule import Schedule
 from app.models.user import User
 from app.repositories.schedule import schedule_repo
 from app.schemas.schedule import ScheduleCreate, ScheduleUpdate
+from app.services.charter_states import ensure_accepts_schedule
 from app.services.trip_guard import ensure_no_conflict, is_occupying, lock_resources
 
 MANAGEMENT_ROLES = frozenset({"ADMIN", "STAFF"})
@@ -99,6 +100,7 @@ class ScheduleService:
         try:
             if is_occupying(obj_data["status"]):
                 lock_resources(db, [obj_data["vehicle_id"]], [obj_data["driver_id"]])
+                ensure_accepts_schedule(db, obj_data["booking_id"], obj_data["trip_id"])
                 self._ensure_no_conflict(
                     db,
                     vehicle_id=obj_data["vehicle_id"],
@@ -162,6 +164,12 @@ class ScheduleService:
                         schedule_id=schedule.id,
                         trip_id=changes["trip_id"] if "trip_id" in changes else schedule.trip_id,
                     )
+            if {"booking_id", "trip_id"} & changes.keys() and is_occupying(schedule.status):
+                ensure_accepts_schedule(
+                    db,
+                    changes.get("booking_id", schedule.booking_id),
+                    changes.get("trip_id", schedule.trip_id),
+                )
             return schedule_repo.update(db, schedule, changes)
         except IntegrityError as exc:
             raise self._integrity_error(exc) from exc
@@ -196,6 +204,7 @@ class ScheduleService:
                 lock_resources(db, [schedule.vehicle_id], [schedule.driver_id])
                 db.refresh(schedule)
                 if not is_occupying(schedule.status):
+                    ensure_accepts_schedule(db, schedule.booking_id, schedule.trip_id)
                     self._ensure_no_conflict(
                         db,
                         vehicle_id=schedule.vehicle_id,

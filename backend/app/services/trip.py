@@ -2,14 +2,18 @@ from typing import Optional
 from uuid import UUID
 
 from fastapi import HTTPException, status as http_status
+from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.models.schedule import Schedule
 from app.models.trip import Trip
 from app.models.user import User
 from app.repositories.trip import trip_repo
 from app.schemas.trip import TripCreate, TripUpdate
+from app.services import audit, charter_states
 from app.services.trip_guard import (
+    NON_OCCUPYING_STATUS,
     booking_window,
     ensure_no_conflict,
     lock_resources,
@@ -19,6 +23,16 @@ from app.services.trip_guard import (
 MANAGEMENT_ROLES = frozenset({"ADMIN", "STAFF"})
 VIEW_ROLES = frozenset({"ADMIN", "STAFF", "DRIVER"})
 DRIVER_ROLE = "DRIVER"
+
+# D-10: a trip is called off before it runs, or after an incident. A running
+# vehicle is not free, so STARTED / ARRIVED_PICKUP must be corrected first.
+CANCELLABLE_TRIP_STATUSES = frozenset({"PLANNED", "INCIDENT"})
+# What proves that a completed booking was really run.
+_EVIDENCE_FIELDS = frozenset({"booking_id", "vehicle_id", "driver_id", "actual_start", "actual_end"})
+TRIP_CANCEL_REASON = "A reason is required to cancel a trip"
+TRIP_IS_CANCELLED = "A CANCELLED trip cannot be changed; create a new trip"
+TRIP_IS_EVIDENCE = "This trip proves a completed booking and cannot be changed"
+BOOKING_CLOSED = "The booking is closed: its trip can only be cancelled"
 
 
 class TripService:
@@ -109,9 +123,11 @@ class TripService:
         # Vehicle/driver overlap is checked under advisory locks shared with
         # every other Trip writer (trip_guard). No buffer: OPEN Q6.
         obj_data = trip_in.model_dump()
-        booking = trip_repo.get_booking(db, trip_in.booking_id)
         try:
             lock_resources(db, [trip_in.vehicle_id], [trip_in.driver_id])
+            # Locked, so the booking cannot be closed while its trip is created.
+            booking = charter_states.lock_booking(db, trip_in.booking_id)
+            charter_states.ensure_accepts_trip(booking)
             start, end = booking_window(booking.departure_time, booking.return_time)
             ensure_no_conflict(
                 db,
@@ -154,6 +170,21 @@ class TripService:
         self._validate_updated_times(trip, obj_data)
 
         try:
+            if _EVIDENCE_FIELDS & obj_data.keys():
+                lock_resources(
+                    db,
+                    [trip.vehicle_id, obj_data.get("vehicle_id")],
+                    [trip.driver_id, obj_data.get("driver_id")],
+                )
+                new_booking_id = obj_data.get("booking_id", trip.booking_id)
+                locked = {
+                    bid: charter_states.lock_booking(db, bid)
+                    for bid in sorted({trip.booking_id, new_booking_id})
+                }
+                db.refresh(trip)
+                self._ensure_editable(trip, locked[trip.booking_id])
+                if new_booking_id != trip.booking_id:
+                    charter_states.ensure_accepts_trip(locked[new_booking_id])
             if {"booking_id", "vehicle_id", "driver_id"} & obj_data.keys():
                 # The trip moves to another booking window or resource:
                 # re-check overlap for the resulting assignment.
@@ -186,6 +217,7 @@ class TripService:
         trip_id: UUID,
         new_status: str,
         current_user: User,
+        reason: Optional[str] = None,
     ) -> Trip:
         self._ensure_can_manage(current_user)
 
@@ -196,8 +228,8 @@ class TripService:
                 detail="Trip not found",
             )
 
-        # Allowed values are enforced (trip_guard.TRIP_STATUSES). Transitions
-        # are not: the business has not decided them (INCIDENT recovery open).
+        # Allowed values are enforced (trip_guard.TRIP_STATUSES). Apart from
+        # CANCELLED (D-10) the order is not: INCIDENT recovery is still open.
         try:
             normalized = normalize_trip_status(new_status)
         except ValueError as exc:
@@ -207,9 +239,61 @@ class TripService:
             ) from exc
 
         try:
+            booking = charter_states.lock_booking(db, trip.booking_id)
+            db.refresh(trip, with_for_update={"key_share": True, "of": Trip})
+            current = charter_states.canonical(trip.status)
+            if normalized == current:
+                db.rollback()
+                return trip_repo.get(db, trip_id)
+            self._ensure_editable(trip, booking)
+            cancelling = normalized == NON_OCCUPYING_STATUS
+            if not cancelling and charter_states.canonical(booking.status) in charter_states.NOT_PROCEEDING:
+                raise charter_states.conflict(BOOKING_CLOSED)
+            if cancelling:
+                if current not in CANCELLABLE_TRIP_STATUSES:
+                    raise charter_states.conflict(f"A {current} trip cannot be cancelled")
+                if not reason:
+                    raise charter_states.unprocessable(TRIP_CANCEL_REASON)
+                self._cancel_linked_schedules(db, trip, current_user)
+            audit.stage(
+                db, current_user, "trip.status_change", target=trip,
+                before={"status": trip.status}, after={"status": normalized},
+                booking_id=trip.booking_id, **({"reason": reason} if reason else {}),
+            )
             return trip_repo.update(db, trip, {"status": normalized})
         except IntegrityError as exc:
+            db.rollback()
             raise self._integrity_error(exc) from exc
+        except Exception:
+            db.rollback()
+            raise
+
+    @staticmethod
+    def _ensure_editable(trip: Trip, booking) -> None:
+        if charter_states.canonical(trip.status) == NON_OCCUPYING_STATUS:
+            raise charter_states.conflict(TRIP_IS_CANCELLED)
+        if (
+            charter_states.canonical(booking.status) == charter_states.COMPLETED
+            and charter_states.canonical(trip.status) == "COMPLETED"
+        ):
+            raise charter_states.conflict(TRIP_IS_EVIDENCE)
+
+    @staticmethod
+    def _cancel_linked_schedules(db: Session, trip: Trip, current_user: User) -> None:
+        """A schedule linked to a trip is the same occupancy (D-03), so it is
+        released with it. Otherwise the vehicle and driver would stay blocked."""
+        schedules = (
+            db.query(Schedule)
+            .filter(Schedule.trip_id == trip.id, func.upper(Schedule.status) != NON_OCCUPYING_STATUS)
+            .populate_existing().with_for_update(key_share=True).all()
+        )
+        for schedule in schedules:
+            audit.stage(
+                db, current_user, "schedule.status_change", target=schedule,
+                before={"status": schedule.status}, after={"status": NON_OCCUPYING_STATUS},
+                cancelled_with_trip=trip.id,
+            )
+            schedule.status = NON_OCCUPYING_STATUS
 
     def _ensure_can_view(
         self, db: Session, current_user: User, trip: Trip

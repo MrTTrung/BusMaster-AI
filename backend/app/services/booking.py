@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional
 from uuid import UUID
 
@@ -10,14 +10,14 @@ from sqlalchemy.orm import Session
 from app.models.booking import Booking
 from app.models.trip import Trip
 from app.models.user import User
-from app.services import audit, demo
+from app.services import audit, charter_states, demo
 
 BOOKING_AUDIT_FIELDS = (
     "customer_id", "pickup_address", "destination", "departure_time", "return_time",
     "passenger_count", "requested_seat_capacity", "quoted_price", "confirmed_price", "status",
 )
 from app.repositories.booking import booking_repo
-from app.schemas.booking import BookingCreate, BookingUpdate
+from app.schemas.booking import BookingCreate, BookingStatusUpdate, BookingUpdate
 from app.services.trip_guard import (
     NON_OCCUPYING_STATUS,
     booking_window,
@@ -25,7 +25,7 @@ from app.services.trip_guard import (
     lock_resources,
 )
 
-INITIAL_BOOKING_STATUS = "PENDING"
+INITIAL_BOOKING_STATUS = charter_states.PENDING
 MANAGEMENT_ROLES = frozenset({"ADMIN", "STAFF"})
 CUSTOMER_ROLE = "CUSTOMER"
 
@@ -178,6 +178,10 @@ class BookingService:
         try:
             if {"departure_time", "return_time"} & obj_data.keys():
                 self._ensure_trips_still_fit(db, booking, obj_data)
+            if {"quoted_price", "confirmed_price"} & obj_data.keys():
+                # Same row lock as update_status, taken after the advisory locks.
+                charter_states.lock_booking(db, booking.id)
+                charter_states.ensure_price_kept(booking, obj_data)
             audit.stage(
                 db, current_user, "booking.update", target=booking,
                 before=audit.snapshot(booking, obj_data.keys()),
@@ -223,46 +227,95 @@ class BookingService:
         self,
         db: Session,
         booking_id: UUID,
-        new_status: str,
+        change: BookingStatusUpdate,
         current_user: User,
-    ) -> Booking:
+    ) -> tuple[Booking, list[str]]:
+        """Move a booking along the D-10 state machine. Returns (booking, warnings)."""
+        self._ensure_can_manage(current_user)
+        try:
+            # Row lock: two operators cannot both act on the same old status,
+            # and no trip can be created while the booking is being closed.
+            booking = charter_states.lock_booking(db, booking_id)
+            if not booking:
+                raise HTTPException(
+                    status_code=http_status.HTTP_404_NOT_FOUND,
+                    detail="Booking not found",
+                )
+            target = change.status
+            prices = {
+                name: getattr(change, name)
+                for name in ("quoted_price", "confirmed_price")
+                if getattr(change, name) is not None
+            }
+            facts = charter_states.load_facts(db, booking.id)
+            charter_states.ensure_transition(
+                current=booking.status, target=target, user=current_user, facts=facts,
+                quoted_price=prices.get("quoted_price", booking.quoted_price),
+                confirmed_price=prices.get("confirmed_price", booking.confirmed_price),
+                customer_agreed=change.customer_agreed, reason=change.reason,
+            )
+            fields = ("status", *prices)
+            details: dict = {}
+            if change.reason:
+                details["reason"] = change.reason
+            if target == charter_states.CONFIRMED:
+                # The actor of this audit row is who recorded the agreement.
+                details["customer_agreed"] = True
+                details["agreed_price"] = prices.get("confirmed_price", booking.confirmed_price)
+                if booking.departure_time <= datetime.now(timezone.utc):
+                    details["recorded_after_departure"] = True
+            if target == charter_states.COMPLETED:
+                details["completed_trip_ids"] = [t.id for t in facts.live_trips]
+            if target in charter_states.NOT_PROCEEDING and facts.collected > 0:
+                details["collected_not_refunded"] = facts.collected
+            # Booking status history (D-16): who, old/new status, reason, when.
+            audit.stage(
+                db, current_user, "booking.status_change", target=booking,
+                before=audit.snapshot(booking, fields), after={"status": target, **prices}, **details,
+            )
+            return (
+                booking_repo.update(db, booking, {"status": target, **prices}),
+                charter_states.payment_warnings(target, facts),
+            )
+        except IntegrityError as exc:
+            db.rollback()
+            raise self._integrity_error(exc) from exc
+        except Exception:
+            db.rollback()  # releases the row lock
+            raise
+
+    def transitions(self, db: Session, booking_id: UUID, current_user: User) -> dict:
+        """What the status dialog may offer this user for this booking. Read-only."""
+        self._ensure_can_manage(current_user)
+        booking = self.get(db, booking_id, current_user)
+        facts = charter_states.load_facts(db, booking.id)
+        return {
+            "booking_id": booking.id,
+            "status": booking.status,
+            "is_final": charter_states.canonical(booking.status) in charter_states.FINAL_STATUSES,
+            "options": [
+                {
+                    "status": target,
+                    "blocker": charter_states.data_blocker(target, facts),
+                    "requires_reason": target in charter_states.REASON_REQUIRED,
+                    "requires_customer_agreement": target == charter_states.CONFIRMED,
+                    "requires_price": {
+                        charter_states.QUOTED: "quoted_price",
+                        charter_states.CONFIRMED: "confirmed_price",
+                    }.get(target),
+                    "warnings": charter_states.payment_warnings(target, facts),
+                }
+                for target in charter_states.permitted_targets(booking.status, current_user.role)
+            ],
+        }
+
+    @staticmethod
+    def _ensure_can_manage(current_user: User) -> None:
         if current_user.role not in MANAGEMENT_ROLES:
             raise HTTPException(
                 status_code=http_status.HTTP_403_FORBIDDEN,
                 detail="Insufficient permissions",
             )
-
-        booking = booking_repo.get(db, booking_id)
-        if not booking:
-            raise HTTPException(
-                status_code=http_status.HTTP_404_NOT_FOUND,
-                detail="Booking not found",
-            )
-
-        # Booking status values and transitions are not finalized by the
-        # business. Validate shape only; do not enforce an invented list or
-        # workflow, including an auto-confirmation transition.
-        normalized = new_status.strip()
-        if not normalized:
-            raise HTTPException(
-                status_code=http_status.HTTP_400_BAD_REQUEST,
-                detail="Status must not be empty",
-            )
-        if len(normalized) > 20:
-            raise HTTPException(
-                status_code=http_status.HTTP_400_BAD_REQUEST,
-                detail="Status must be at most 20 characters",
-            )
-
-        try:
-            # Booking status history (D-16): every status change is audited.
-            audit.stage(
-                db, current_user, "booking.status_change", target=booking,
-                before={"status": booking.status}, after={"status": normalized},
-            )
-            return booking_repo.update(db, booking, {"status": normalized})
-        except IntegrityError as exc:
-            raise self._integrity_error(exc) from exc
 
     def _ensure_can_view(
         self, db: Session, current_user: User, booking: Booking

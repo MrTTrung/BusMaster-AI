@@ -34,8 +34,9 @@ from app.models.vehicle import Vehicle
 from app.schemas.ai import AIConfirmRequest, AIConfirmResponse
 from app.schemas.booking import BookingCreate
 from app.schemas.trip import TripCreate
-from app.services.ai.availability import CANCELLED, check_availability, ensure_aware
+from app.services.ai.availability import check_availability, ensure_aware
 from app.services.booking import INITIAL_BOOKING_STATUS
+from app.services.charter_states import NOT_PROCEEDING
 from app.services.trip_guard import lock_resources
 
 
@@ -99,7 +100,7 @@ def confirm_draft(db: Session, req: AIConfirmRequest) -> AIConfirmResponse:
                 Booking.departure_time == departure,
                 func.lower(func.trim(Booking.pickup_address)) == booking_in.pickup_address.lower(),
                 func.lower(func.trim(Booking.destination)) == booking_in.destination.lower(),
-                func.upper(Booking.status) != CANCELLED,
+                func.upper(Booking.status).notin_(NOT_PROCEEDING),
             )
             .first()
         )

@@ -3,8 +3,13 @@ import type { PaginatedResponse, PaginationParams } from '@/types/api';
 import type { Trip, TripStatus } from '@/types';
 
 // Exactly the values the backend accepts (backend app/services/trip_guard.py
-// TRIP_STATUSES, approved in TASK 17). No transition order is enforced.
-export const TRIP_STATUSES: readonly TripStatus[] = ['PLANNED', 'STARTED', 'ARRIVED_PICKUP', 'COMPLETED', 'INCIDENT'];
+// TRIP_STATUSES). D-10 rules: CANCELLED needs a reason, is reached only from
+// PLANNED or INCIDENT, and is final; the order of the others is not enforced.
+export const TRIP_STATUSES: readonly TripStatus[] = ['PLANNED', 'STARTED', 'ARRIVED_PICKUP', 'COMPLETED', 'INCIDENT', 'CANCELLED'];
+export const NEW_TRIP_STATUSES: readonly TripStatus[] = TRIP_STATUSES.filter(s => s !== 'CANCELLED');
+export const nextTripStatuses = (current: string): readonly TripStatus[] =>
+  current === 'CANCELLED' ? []
+    : current === 'PLANNED' || current === 'INCIDENT' ? TRIP_STATUSES : NEW_TRIP_STATUSES;
 
 // Backend app/schemas/incident.py IncidentType / IncidentCategory literals.
 export const INCIDENT_TYPES = ['VEHICLE', 'DRIVER', 'PASSENGER', 'ROUTE', 'OTHER'] as const;
@@ -178,8 +183,8 @@ export const tripService = {
     return (raw || []).map(mapStop);
   },
 
-  async updateTripStatus(id: string, status: string): Promise<Trip> {
-    const raw = await apiClient.patch<TripWire>(`/api/v1/trips/${id}/status`, { status });
+  async updateTripStatus(id: string, status: string, reason?: string): Promise<Trip> {
+    const raw = await apiClient.patch<TripWire>(`/api/v1/trips/${id}/status`, reason ? { status, reason } : { status });
     return mapTrip(raw);
   },
 

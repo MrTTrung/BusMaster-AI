@@ -7,20 +7,23 @@ export type UserRole = 'ADMIN' | 'STAFF' | 'DRIVER' | 'CUSTOMER';
 export type VehicleStatus = 'AVAILABLE' | 'RESERVED' | 'IN_TRIP' | 'MAINTENANCE' | 'INACTIVE';
 
 export type BookingStatus =
-  | 'PENDING'    // Customer request created, awaiting admin review
-  | 'QUOTED'     // Admin quoted, waiting customer confirmation
-  | 'CONFIRMED'  // Price locked, customer confirmed
-  | 'ASSIGNED'   // Vehicle and driver dispatched
-  | 'IN_TRIP'    // Currently running
-  | 'COMPLETED'  // Completed and settled
-  | 'CANCELLED'; // Cancelled
+  | 'PENDING'    // Customer request created, awaiting staff review
+  | 'QUOTED'     // Price quoted, waiting for the customer
+  | 'CONFIRMED'  // Price agreed, staff recorded the customer's agreement
+  | 'COMPLETED'  // Final: the trip was really run
+  | 'REJECTED'   // Final: the operator declined
+  | 'CANCELLED'; // Final: called off
+
+// Derived from the booking's trips (never a booking status).
+export type BookingOperationalStatus = 'ASSIGNED' | 'IN_TRIP';
 
 export type TripStatus =
   | 'PLANNED'
   | 'STARTED'
   | 'ARRIVED_PICKUP'
   | 'COMPLETED'
-  | 'INCIDENT';
+  | 'INCIDENT'
+  | 'CANCELLED';
 
 export interface Vehicle {
   id: string;
@@ -54,8 +57,7 @@ export interface Driver {
 }
 
 // Mirrors BookingResponse. The API has no booking code: the id is the only
-// identifier. Status is free-form until D-10 is decided; only "PENDING" (the
-// backend's initial status) is confirmed.
+// identifier. Status follows the D-10 state machine enforced by the backend.
 export interface Booking {
   id: string;
   customerId: string;
@@ -72,6 +74,9 @@ export interface Booking {
   quotedPrice: string | null;
   confirmedPrice: string | null;
   status: string;
+  operationalStatus: BookingOperationalStatus | null;
+  // Filled only in the answer to a status change (e.g. money not refunded).
+  warnings: string[];
   notes: string | null;
   createdAt: string;
   updatedAt: string;
@@ -90,7 +95,7 @@ export interface Trip {
   actualStart: string | null;
   actualEnd: string | null;
   distanceKm: number | null;
-  // Backend accepts only TRIP_STATUSES (trip_guard); transitions are not enforced.
+  // Backend accepts only TRIP_STATUSES (trip_guard); CANCELLED is final.
   status: string;
   createdAt: string;
   updatedAt: string;

@@ -151,7 +151,7 @@ export const BookingAnalyticsPage: React.FC = () => {
             <Kpi label="Tổng số khách" value={String(data.passengers_total)} hint={data.passengers_avg ? `TB ${data.passengers_avg.replace('.', ',')} khách/đơn` : undefined} />
             <Kpi label="Đang chờ xử lý" value={String(data.pending_total)} hint="Hiện tại, mọi kỳ" />
             <Kpi label="Sắp chạy chưa có chuyến" value={String(data.upcoming_without_trip_total)} hint="Hiện tại" />
-            <Kpi label="Tổng giá chốt" value={formatMoney(data.confirmed_price_sum_excluding_cancelled)} hint="Không tính CANCELLED; không phải doanh thu" />
+            <Kpi label="Tổng giá chốt" value={formatMoney(data.confirmed_price_sum_excluding_cancelled)} hint="Không tính đơn từ chối, đã hủy; không phải doanh thu" />
             <Kpi label="Cặp chuyến xung đột" value={String(data.trip_conflicts.length)} hint="Khởi hành trong kỳ" tone={data.trip_conflicts.length ? 'warn' : undefined} />
           </div>
 

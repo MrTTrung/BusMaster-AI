@@ -42,6 +42,7 @@ from app.services.ai.operations import operations_snapshot
 from app.services.ai.scheduling import scheduling_report
 from app.services.booking import booking_service
 from app.services.booking_analytics import booking_analytics
+from app.services.charter_states import FINAL_STATUSES
 from app.services.trip import trip_service
 
 ToolKind = Literal["READ", "PREPARE", "WRITE"]
@@ -362,7 +363,7 @@ def booking_detail(ctx: ToolContext, args: BookingRefIn) -> ToolOutput:
         "so_khach": b.passenger_count, "so_cho_yeu_cau": b.requested_seat_capacity, "chuyen": trip_rows,
     }
     notes: list[str] = []
-    if not trips and (b.status or "").upper() != NON_OCCUPYING:
+    if not trips and (b.status or "").upper() not in FINAL_STATUSES:
         data["giai_thich"] = "Đơn chưa có chuyến nào, nên chưa có xe và tài xế. Tài xế chỉ được phân công khi nhân viên tạo chuyến."
         avail = check_availability(ctx.db, b.departure_time, b.return_time, b.requested_seat_capacity)
         excluded = Counter(reason for e in avail.excluded_drivers for reason in e.reasons)
@@ -574,7 +575,7 @@ PREPARE_CONFIRM = "Không cần xác nhận: chỉ tạo bản nháp hoặc gợ
 WRITE_CONFIRM = "Bắt buộc: người dùng xem trước và bấm Xác nhận; backend kiểm tra lại quyền và dữ liệu trước khi ghi."
 
 _TOOLS: list[Tool] = [
-    Tool("search_bookings", "Tìm đơn đặt xe theo trạng thái (mã hệ thống như PENDING, CONFIRMED, CANCELLED, COMPLETED) "
+    Tool("search_bookings", "Tìm đơn đặt xe theo trạng thái (PENDING, QUOTED, CONFIRMED, COMPLETED, REJECTED, CANCELLED) "
          "và/hoặc khoảng ngày khởi hành/tạo. 'Đơn chưa xử lý' = status PENDING.", SearchBookingsIn, STAFF, "READ",
          "GET /api/v1/bookings", READ_CONFIRM, "Danh sách đơn (mã DH-xx, trạng thái, giờ, số khách, số chuyến đã xếp).", run=search_bookings),
     Tool("booking_statistics", "Thống kê đơn trong một khoảng ngày (số đơn theo trạng thái, đơn chờ xử lý, đơn sắp đi chưa có chuyến). "

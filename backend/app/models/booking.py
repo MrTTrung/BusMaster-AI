@@ -36,9 +36,9 @@ class Booking(TenantScoped, Base):
     confirmed_price: Mapped[Decimal | None] = mapped_column(
         Numeric(12, 2), nullable=True
     )
-    # Booking status values and transitions are unresolved in DATABASE.md §9.
-    # "PENDING" represents only the confirmed rule that a new online request is
-    # pending; it is not an approved enum and no transition rules are encoded.
+    # D-10 (approved 2026-12-28): PENDING, QUOTED, CONFIRMED, COMPLETED, REJECTED,
+    # CANCELLED. Values and transitions are enforced by the service layer
+    # (app/services/charter_states.py); there is no database CHECK.
     status: Mapped[str] = mapped_column(
         String(20), nullable=False, default="PENDING", index=True
     )

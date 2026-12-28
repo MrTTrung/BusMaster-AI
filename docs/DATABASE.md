@@ -501,7 +501,9 @@ The BA names enums but does not list all values except vehicle status and user r
 **RECOMMENDATION – PENDING APPROVAL (not BA text):** booking statuses `PENDING_REQUEST`, `QUOTED`, `CONFIRMED`, `CANCELLED`, `COMPLETED`.  
 **RECOMMENDATION – PENDING APPROVAL (not BA text):** trip statuses `PLANNED`, `STARTED`, `ARRIVED_PICKUP`, `COMPLETED`, `INCIDENT`.
 
-Until approved, implementation must not treat these names as BA law.
+**Update 2026-12-28 (D-10, approved):** Charter `bookings.status` is `PENDING`, `QUOTED`, `CONFIRMED`, `COMPLETED`, `REJECTED` or `CANCELLED`, and `trips.status` also accepts `CANCELLED`. The backend service enforces this; there is no database CHECK and no migration. Rules: `BUSINESS_DECISION_MATRIX.md` §17.
+
+Until approved, implementation must not treat the other names as BA law.
 
 ---
 

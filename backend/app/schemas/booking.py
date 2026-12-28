@@ -5,6 +5,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.services.charter_states import BOOKING_STATUSES
+
 
 def _normalize_required_text(value: Optional[str], label: str) -> Optional[str]:
     if value is None or not isinstance(value, str):
@@ -128,16 +130,60 @@ class BookingUpdate(BaseModel):
 
 
 class BookingStatusUpdate(BaseModel):
+    """One step of the D-10 state machine (app/services/charter_states.py).
+
+    A price may be sent only with the step that needs it, so entering the
+    price and moving the booking is one atomic, audited change.
+    """
+
     model_config = ConfigDict(extra="forbid")
 
-    # No allowed values or transition rules are enforced because booking
-    # statuses are not finalized by the business (DATABASE.md §9).
     status: str = Field(..., min_length=1, max_length=20)
+    reason: Optional[str] = Field(default=None, min_length=3, max_length=500)
+    # Staff statement: "the customer agreed". Never defaulted to true.
+    customer_agreed: bool = False
+    quoted_price: Optional[Decimal] = Field(default=None, ge=0, max_digits=12, decimal_places=2)
+    confirmed_price: Optional[Decimal] = Field(default=None, ge=0, max_digits=12, decimal_places=2)
 
     @field_validator("status", mode="before")
     @classmethod
     def normalize_booking_status(cls, v: Optional[str]) -> Optional[str]:
-        return _normalize_status(v)
+        normalized = _normalize_status(v)
+        if isinstance(normalized, str):
+            normalized = normalized.upper()
+            if normalized not in BOOKING_STATUSES:
+                raise ValueError(f"Status must be one of: {', '.join(BOOKING_STATUSES)}")
+        return normalized
+
+    @field_validator("reason", mode="before")
+    @classmethod
+    def normalize_reason(cls, v: Optional[str]) -> Optional[str]:
+        return _normalize_optional_text(v)
+
+    @model_validator(mode="after")
+    def validate_price_step(self):
+        if self.quoted_price is not None and self.status != "QUOTED":
+            raise ValueError("quoted_price can only be sent with QUOTED")
+        if self.confirmed_price is not None and self.status != "CONFIRMED":
+            raise ValueError("confirmed_price can only be sent with CONFIRMED")
+        return self
+
+
+class BookingTransitionOption(BaseModel):
+    status: str
+    # Why the step is not possible yet (Vietnamese), or null.
+    blocker: Optional[str] = None
+    requires_reason: bool
+    requires_customer_agreement: bool
+    requires_price: Optional[str] = None
+    warnings: list[str] = []
+
+
+class BookingTransitionsResponse(BaseModel):
+    booking_id: UUID
+    status: str
+    is_final: bool
+    options: list[BookingTransitionOption]
 
 
 class BookingResponse(BaseModel):
@@ -158,7 +204,11 @@ class BookingResponse(BaseModel):
     quoted_price: Optional[Decimal] = None
     confirmed_price: Optional[Decimal] = None
     status: str
+    # ASSIGNED / IN_TRIP derived from the booking's trips; not a stored status.
+    operational_status: Optional[str] = None
     notes: Optional[str] = None
+    # Filled only by the status change that caused them.
+    warnings: list[str] = []
     created_at: datetime
     updated_at: datetime
 

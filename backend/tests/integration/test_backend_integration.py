@@ -1103,7 +1103,7 @@ def test_staff_booking_requires_known_customer_and_persists_pricing(world):
 
     confirmed = client.patch(
         f"{API}/bookings/{booking['id']}/status",
-        json={"status": "CONFIRMED"},
+        json={"status": "CONFIRMED", "customer_agreed": True},
         headers=staff["headers"],
     )
     assert confirmed.status_code == 200, confirmed.text

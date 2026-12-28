@@ -6,7 +6,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorState } from '@/components/ui/error-state';
 import { CardGridSkeleton } from '@/components/ui/skeleton';
-import { BookingStatusBadge, BOOKING_STATUS_HINT } from '@/components/domain/booking-status-badge';
+import { BookingOperationalBadge, BookingStatusBadge, BOOKING_STATUS_HINT } from '@/components/domain/booking-status-badge';
 import { bookingService } from '@/services/bookings';
 import { formatVnDateTime } from '@/services/ai';
 import { getErrorMessage } from '@/lib/api-client';
@@ -80,7 +80,7 @@ const BookingList: React.FC = () => {
                 <Link to={`/my-bookings/${b.id}`} className="block rounded-xl border bg-card p-4 sm:p-5 shadow-xs transition-colors hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <p className="font-medium text-foreground">{b.pickupAddress} → {b.destination}</p>
-                    <BookingStatusBadge status={b.status} />
+                    <span className="flex flex-wrap gap-1"><BookingStatusBadge status={b.status} /><BookingOperationalBadge status={b.operationalStatus} /></span>
                   </div>
                   {BOOKING_STATUS_HINT[b.status] && <p className="mt-1 text-xs text-muted-foreground">{BOOKING_STATUS_HINT[b.status]}</p>}
                   <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground">
@@ -141,7 +141,7 @@ const BookingDetail: React.FC<{ id: string }> = ({ id }) => {
                 <h1 className="text-xl font-semibold tracking-tight text-foreground">Chi tiết đơn</h1>
                 <p className="mt-1 font-mono text-xs text-muted-foreground break-all">Mã tham chiếu: {booking.id}</p>
               </div>
-              <BookingStatusBadge status={booking.status} />
+              <span className="flex flex-wrap gap-1"><BookingStatusBadge status={booking.status} /><BookingOperationalBadge status={booking.operationalStatus} /></span>
             </div>
             {BOOKING_STATUS_HINT[booking.status] && (
               <p role="status" className="rounded-lg border border-primary/15 bg-primary/5 px-3 py-2.5 text-sm text-foreground">{BOOKING_STATUS_HINT[booking.status]}</p>
@@ -159,7 +159,7 @@ const BookingDetail: React.FC<{ id: string }> = ({ id }) => {
               <dt className="text-muted-foreground">Gửi lúc</dt><dd>{formatVnDateTime(booking.createdAt)}</dd>
             </dl>
             <p className="rounded-lg bg-muted/40 p-3 text-xs text-muted-foreground">
-              Giá do nhân viên nhập sau khi tiếp nhận; hệ thống không tự tính giá. Muốn đổi hoặc hủy đơn, quý khách vui lòng liên hệ điều hành (chưa có chức năng hủy trực tuyến, D-10/D-11).
+              Giá do nhân viên nhập sau khi tiếp nhận; hệ thống không tự tính giá. Muốn đổi hoặc hủy đơn, quý khách vui lòng liên hệ điều hành (chưa có chức năng hủy trực tuyến).
             </p>
           </CardContent>
         </Card>

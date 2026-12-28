@@ -5,7 +5,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from app.services.trip_guard import normalize_trip_status
+from app.services.trip_guard import NON_OCCUPYING_STATUS, normalize_trip_status
 
 
 def _normalize_status(value: Optional[str]) -> Optional[str]:
@@ -47,7 +47,10 @@ class TripCreate(BaseModel):
     @field_validator("status", mode="before")
     @classmethod
     def normalize_trip_status(cls, v: Optional[str]) -> Optional[str]:
-        return _normalize_status(v)
+        normalized = _normalize_status(v)
+        if normalized == NON_OCCUPYING_STATUS:
+            raise ValueError("A new trip cannot be CANCELLED")
+        return normalized
 
     @model_validator(mode="after")
     def validate_times(self):
@@ -80,9 +83,16 @@ class TripUpdate(BaseModel):
 class TripStatusUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    # Allowed values are enforced (trip_guard.TRIP_STATUSES); transitions are
-    # not, because the business has not decided them (INCIDENT recovery open).
+    # Allowed values: trip_guard.TRIP_STATUSES. Only the rules around CANCELLED
+    # are enforced (D-10); the order of the others is undecided.
     status: str = Field(..., min_length=1, max_length=20)
+    # Required to cancel; recorded in the audit log.
+    reason: Optional[str] = Field(default=None, min_length=3, max_length=500)
+
+    @field_validator("reason", mode="before")
+    @classmethod
+    def normalize_reason(cls, v: Optional[str]) -> Optional[str]:
+        return (v.strip() or None) if isinstance(v, str) else v
 
     @field_validator("status", mode="before")
     @classmethod

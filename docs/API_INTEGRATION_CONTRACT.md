@@ -320,7 +320,16 @@ All: ADMIN, STAFF.
 | 19 | POST | `/api/v1/bookings` | Create | ADMIN, STAFF, CUSTOMER | `BookingCreate` | `BookingResponse`, `201` |
 | 20 | GET | `/api/v1/bookings/{booking_id}` | Detail | ADMIN, STAFF, CUSTOMER (own) | UUID | `BookingResponse` |
 | 21 | PUT | `/api/v1/bookings/{booking_id}` | Update | ADMIN, STAFF | `BookingUpdate` | `BookingResponse` |
-| 22 | PATCH | `/api/v1/bookings/{booking_id}/status` | Status | ADMIN, STAFF | `BookingStatusUpdate` | `BookingResponse` |
+| 22 | PATCH | `/api/v1/bookings/{booking_id}/status` | Status step (D-10) | ADMIN, STAFF | `BookingStatusUpdate` | `BookingResponse` |
+| 22a | GET | `/api/v1/bookings/{booking_id}/transitions` | Next steps for this user | ADMIN, STAFF | UUID | `BookingTransitionsResponse` |
+
+**Status steps (D-10, 2026-12-28; rules in `BUSINESS_DECISION_MATRIX.md` §17):**
+
+- `BookingStatusUpdate`: `status` (`PENDING|QUOTED|CONFIRMED|COMPLETED|REJECTED|CANCELLED`, case-insensitive), `reason?` (3..500; required for `REJECTED` and `CANCELLED`), `customer_agreed?` (must be `true` for `CONFIRMED`), `quoted_price?` (only with `QUOTED`), `confirmed_price?` (only with `CONFIRMED`). A price already on the booking is enough. Price and status are saved together or not at all.
+- **Breaking change:** free-text statuses are refused (`422`), a step outside the state machine is `409`, and `{"status": "CONFIRMED"}` alone is no longer enough.
+- `422`: `BOOKING_QUOTE_REQUIRED`, `BOOKING_PRICE_REQUIRED`, `BOOKING_AGREEMENT_REQUIRED`, `BOOKING_REASON_REQUIRED`. `409`: `BOOKING_HAS_TRIPS`, `BOOKING_HAS_SCHEDULES`, `BOOKING_TRIP_EVIDENCE`, `BOOKING_TRIPS_UNFINISHED`. `403`: `BOOKING_ADMIN_CANCEL_ONLY`.
+- `BookingTransitionsResponse`: `{booking_id, status, is_final, options: [{status, blocker, requires_reason, requires_customer_agreement, requires_price, warnings}]}`. Steps the role may not take are left out; `blocker` is a Vietnamese sentence or `null`. Clients show these options and keep no transition table of their own.
+- `PUT /bookings/{id}` cannot clear a price the current status relies on (`409 BOOKING_PRICE_LOCKED`).
 
 **Create rules:**
 
@@ -333,7 +342,7 @@ All: ADMIN, STAFF.
 - `passenger_count > 0` and `requested_seat_capacity > 0` are required by validation.
 - `return_time` must not be earlier than `departure_time`.
 
-**Response fields:** `id`, `customer_id`, `customer_name`, `customer_phone`, `customer_email`, `pickup_address`, `destination`, `departure_time`, `return_time`, `passenger_count`, `requested_seat_capacity`, `quoted_price`, `confirmed_price`, `status`, `notes`, `created_at`, `updated_at`.
+**Response fields:** `id`, `customer_id`, `customer_name`, `customer_phone`, `customer_email`, `pickup_address`, `destination`, `departure_time`, `return_time`, `passenger_count`, `requested_seat_capacity`, `quoted_price`, `confirmed_price`, `status`, `operational_status` (`ASSIGNED`, `IN_TRIP` or `null`, derived from the trips), `notes`, `warnings` (filled only by the status change that caused them), `created_at`, `updated_at`.
 
 There is **no** booking code, vehicle id, driver id, payment total, or paid amount on this response.
 
@@ -350,7 +359,13 @@ There is **no** booking code, vehicle id, driver id, payment total, or paid amou
 
 `TripCreate` requires `booking_id`, `vehicle_id`, `driver_id`, `status`. Optional `actual_start`, `actual_end`, `distance_km`.
 
-There is no conflict detection, capacity check, maintenance check, or licence check in trip creation/update. Trip status is free-form.
+Vehicle and driver overlaps are refused (`409`). There is no capacity, maintenance or licence check in trip creation/update.
+
+Trip status is one of `PLANNED`, `STARTED`, `ARRIVED_PICKUP`, `COMPLETED`, `INCIDENT`, `CANCELLED`; the order is not enforced except around `CANCELLED` (D-10):
+
+- `TripStatusUpdate` takes `reason?` (3..500), required for `CANCELLED` (`422 TRIP_REASON_REQUIRED`). Only `PLANNED` and `INCIDENT` trips can be cancelled. The vehicle and driver are freed and linked schedules are cancelled in the same transaction. A cancelled trip is final (`409 TRIP_CANCELLED`); a trip cannot be created `CANCELLED`.
+- A `COMPLETED`, `REJECTED` or `CANCELLED` booking takes no new trip (`409 BOOKING_CLOSED`). A completed trip of a completed booking is locked, except its distance (`409 TRIP_LOCKED`).
+- A schedule cannot be active for a rejected or cancelled booking or a cancelled trip (`409 BOOKING_CLOSED`).
 
 ### 2.8 Schedules (5)
 
@@ -703,7 +718,7 @@ Status definitions:
 | BookingsPage | F18 — Cập nhật đơn | `/api/v1/bookings/{booking_id}` | PUT | ADMIN, STAFF | Accepts partial booking fields incl. prices | READY |
 | BookingsPage | F19 — Báo giá / chốt giá | `/api/v1/bookings/{booking_id}` | PUT | ADMIN, STAFF | Prices are writable, but there is no dedicated quote/lock action or state guard | PARTIAL |
 | BookingsPage | F20 — Hợp đồng dòng đơn (mã đơn, xe, tài xế, đã trả) | `/api/v1/bookings` | GET | ADMIN, STAFF, CUSTOMER (own) | No `bookingCode`, `vehicle`, `driver`, or `paidAmount`; ids are UUID and camelCase mapping is required | CONTRACT MISMATCH |
-| BookingsPage | F21 — Luồng chuyển trạng thái đơn | `/api/v1/bookings/{booking_id}/status` | PATCH | ADMIN, STAFF | Any non-empty ≤20-char status accepted; allowed set/transitions are undecided | OPEN |
+| BookingsPage | F21 — Luồng chuyển trạng thái đơn | `/api/v1/bookings/{booking_id}/transitions`, `/api/v1/bookings/{booking_id}/status` | GET, PATCH | ADMIN, STAFF | D-10 state machine, §2.6 | DONE |
 | BookingsPage | F22 — Khách xác nhận báo giá | — | — | — | No customer confirmation endpoint or quote token | MISSING API |
 | BookingsPage | F23 — Phân công xe/tài xế cho đơn | — | — | — | Trip creation links booking→vehicle/driver, but no assignment endpoint and no conflict check | MISSING API |
 | SchedulePage | F24 — Danh sách/chi tiết lịch | `/api/v1/schedules`, `/api/v1/schedules/{schedule_id}` | GET | ADMIN, STAFF | `items[]`, filters `vehicle_id`/`driver_id`/`trip_id`/`date`; detail by UUID | READY |

@@ -6,8 +6,9 @@ output of this module, never database access (TASK 20 §9.2).
 Definitions used (factual, no business policy invented):
 - Period: Asia/Ho_Chi_Minh calendar dates, both ends inclusive, on the chosen
   basis (created_at or departure_time).
-- Status values are reported exactly as stored (D-10 is OPEN). "CANCELLED" is
-  the value the existing code already treats as non-occupying.
+- Status values are reported exactly as stored. REJECTED and CANCELLED bookings
+  will not run (D-10): they are left out of the agreed-price total and of the
+  "needs a trip" list. A CANCELLED trip occupies nothing.
 - Prices: sums of the stored quoted_price / confirmed_price per status. They
   are not "revenue": no revenue definition is approved.
 - Flags are data checks, not decisions. The spike-day rule is a statistical
@@ -38,6 +39,7 @@ from app.schemas.booking_analytics import (
     PriceByStatus,
 )
 from app.services.ai.availability import VN_TZ
+from app.services.charter_states import NOT_PROCEEDING
 
 TZ_NAME = "Asia/Ho_Chi_Minh"
 CANCELLED = "CANCELLED"
@@ -151,7 +153,7 @@ def booking_analytics(db: Session, period: AnalyticsPeriod, now: Optional[dateti
         row = PriceByStatus(status=s, quoted_count=int(qc), quoted_sum=Decimal(qs).quantize(ZERO),
                             confirmed_count=int(cc), confirmed_sum=Decimal(cs).quantize(ZERO))
         price_by_status.append(row)
-        if s.upper() != CANCELLED:
+        if s.upper() not in NOT_PROCEEDING:
             confirmed_excl_cancelled += row.confirmed_sum
 
     # ---- point-in-time operational state ----------------------------------
@@ -164,7 +166,7 @@ def booking_analytics(db: Session, period: AnalyticsPeriod, now: Optional[dateti
         .filter(Trip.booking_id == Booking.id, func.upper(Trip.status) != CANCELLED)
         .exists()
     )
-    upcoming_q = db.query(Booking).filter(Booking.departure_time >= now, status_upper != CANCELLED, ~has_trip)
+    upcoming_q = db.query(Booking).filter(Booking.departure_time >= now, status_upper.notin_(NOT_PROCEEDING), ~has_trip)
     upcoming_total = upcoming_q.count()
     upcoming = [_brief(b) for b in upcoming_q.order_by(Booking.departure_time).limit(LIST_LIMIT)]
 
@@ -174,7 +176,7 @@ def booking_analytics(db: Session, period: AnalyticsPeriod, now: Optional[dateti
     notes = [
         f"Kỳ báo cáo {start:%d/%m/%Y}–{end:%d/%m/%Y} theo giờ Việt Nam, tính theo "
         + ("ngày tạo đơn." if period.basis == "created" else "ngày khởi hành."),
-        "Trạng thái được báo cáo đúng giá trị đang lưu; quy trình trạng thái (D-10) chưa được chốt.",
+        "Trạng thái được báo cáo đúng giá trị đang lưu; tổng giá chốt và đơn chưa có chuyến không tính đơn đã từ chối (REJECTED) hoặc đã huỷ (CANCELLED).",
         "Tổng giá là tổng quoted_price/confirmed_price nhân viên đã nhập, không phải doanh thu kế toán (chưa có định nghĩa doanh thu được duyệt).",
         "Đơn chờ xử lý, đơn sắp chạy chưa có chuyến và xung đột là trạng thái hiện tại, không giới hạn theo kỳ (xung đột: chuyến khởi hành trong kỳ).",
     ]
