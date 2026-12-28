@@ -78,43 +78,45 @@ const page = (element: ReactNode) => <Suspense fallback={<PageFallback />}>{elem
 // Auth & Fallback
 import { NotFoundPage } from '@/pages/NotFoundPage';
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
+import { AppRoot, titled } from '@/app/app-root';
+import { RouteError } from '@/app/route-error';
 
-export const router = createBrowserRouter([
+export const router = createBrowserRouter([{ element: <AppRoot />, errorElement: <RouteError fullScreen />, children: [
   // 1. Public Customer Portal Shell
   {
     path: '/',
     element: <PublicLayout />,
-    children: [
+    children: [{ errorElement: <RouteError />, children: [
       { index: true, element: page(<HomePage />) },
-      { path: 'book', element: page(<BookingRequestPage />) },
-      { path: 'lookup', element: page(<BookingLookupPage />) },
+      { path: 'book', handle: titled('Yêu cầu thuê xe'), element: page(<BookingRequestPage />) },
+      { path: 'lookup', handle: titled('Tra cứu vé'), element: page(<BookingLookupPage />) },
       // Shared Ride (Smart Mobility Phase B): public search, customer tickets.
-      { path: 'rides', element: page(<RideSearchPage />) },
-      { path: 'my-rides', element: <ProtectedRoute allowedRoles={['CUSTOMER']}>{page(<MyRidesPage />)}</ProtectedRoute> },
+      { path: 'rides', handle: titled('Đi chung theo tuyến'), element: page(<RideSearchPage />) },
+      { path: 'my-rides', handle: titled('Vé đi chung của tôi'), element: <ProtectedRoute allowedRoles={['CUSTOMER']}>{page(<MyRidesPage />)}</ProtectedRoute> },
       // Reviews and public showcase (Smart Mobility Phase E).
-      { path: 'my-reviews', element: <ProtectedRoute allowedRoles={['CUSTOMER']}>{page(<MyReviewsPage />)}</ProtectedRoute> },
-      { path: 'fleet', element: page(<ShowcasePage />) },
-      { path: 'fleet/vehicles/:id', element: page(<ShowcaseVehiclePage />) },
-      { path: 'fleet/drivers/:id', element: page(<ShowcaseDriverPage />) },
-      { path: 'blog', element: page(<BlogListPage />) },
-      { path: 'blog/:id', element: page(<BlogPostPage />) },
+      { path: 'my-reviews', handle: titled('Đánh giá chuyến đi'), element: <ProtectedRoute allowedRoles={['CUSTOMER']}>{page(<MyReviewsPage />)}</ProtectedRoute> },
+      { path: 'fleet', handle: titled('Đội xe và tài xế'), element: page(<ShowcasePage />) },
+      { path: 'fleet/vehicles/:id', handle: titled('Hồ sơ xe'), element: page(<ShowcaseVehiclePage />) },
+      { path: 'fleet/drivers/:id', handle: titled('Hồ sơ tài xế'), element: page(<ShowcaseDriverPage />) },
+      { path: 'blog', handle: titled('BusMaster Journal'), element: page(<BlogListPage />) },
+      { path: 'blog/:id', handle: titled('BusMaster Journal'), element: page(<BlogPostPage />) },
       // Social Mobility: public trip posts and operator; notifications and activity need an account.
-      { path: 'trips/:id', element: page(<TripPage />) },
-      { path: 'operator', element: page(<OperatorPage />) },
-      { path: 'operators', element: page(<OperatorsPage />) },
-      { path: 'operators/:slug', element: page(<OperatorDetailPage />) },
-      { path: 'members', element: page(<MembersPage />) },
-      { path: 'notifications', element: <ProtectedRoute>{page(<NotificationsPage />)}</ProtectedRoute> },
-      { path: 'me/activity', element: <ProtectedRoute>{page(<ActivityPage />)}</ProtectedRoute> },
+      { path: 'trips/:id', handle: titled('Chuyến đi'), element: page(<TripPage />) },
+      { path: 'operator', handle: titled('Nhà xe'), element: page(<OperatorPage />) },
+      { path: 'operators', handle: titled('Nhà xe'), element: page(<OperatorsPage />) },
+      { path: 'operators/:slug', handle: titled('Nhà xe'), element: page(<OperatorDetailPage />) },
+      { path: 'members', handle: titled('Thành viên'), element: page(<MembersPage />) },
+      { path: 'notifications', handle: titled('Thông báo'), element: <ProtectedRoute>{page(<NotificationsPage />)}</ProtectedRoute> },
+      { path: 'me/activity', handle: titled('Hoạt động của tôi'), element: <ProtectedRoute>{page(<ActivityPage />)}</ProtectedRoute> },
       // Customer booking tracking (TASK 20): the backend scopes data to the caller.
-      { path: 'my-bookings', element: <ProtectedRoute allowedRoles={['CUSTOMER']}>{page(<MyBookingsPage />)}</ProtectedRoute> },
-      { path: 'my-bookings/:bookingId', element: <ProtectedRoute allowedRoles={['CUSTOMER']}>{page(<MyBookingsPage />)}</ProtectedRoute> },
-      { path: 'copilot', element: <ProtectedRoute allowedRoles={['CUSTOMER']}>{page(<CopilotPage />)}</ProtectedRoute> },
+      { path: 'my-bookings', handle: titled('Đơn thuê xe của tôi'), element: <ProtectedRoute allowedRoles={['CUSTOMER']}>{page(<MyBookingsPage />)}</ProtectedRoute> },
+      { path: 'my-bookings/:bookingId', handle: titled('Chi tiết đơn'), element: <ProtectedRoute allowedRoles={['CUSTOMER']}>{page(<MyBookingsPage />)}</ProtectedRoute> },
+      { path: 'copilot', handle: titled('Trợ lý AI'), element: <ProtectedRoute allowedRoles={['CUSTOMER']}>{page(<CopilotPage />)}</ProtectedRoute> },
       // Account and driver membership (TASK 21). The backend enforces every role.
-      { path: 'profile', element: <ProtectedRoute allowedRoles={['CUSTOMER', 'DRIVER', 'STAFF', 'ADMIN']}>{page(<ProfilePage />)}</ProtectedRoute> },
-      { path: 'driver-application', element: <ProtectedRoute allowedRoles={['CUSTOMER']}>{page(<DriverApplicationPage />)}</ProtectedRoute> },
-      { path: 'my-driver-application', element: <ProtectedRoute allowedRoles={['CUSTOMER', 'DRIVER']}>{page(<MyDriverApplicationPage />)}</ProtectedRoute> },
-    ],
+      { path: 'profile', handle: titled('Hồ sơ của tôi'), element: <ProtectedRoute allowedRoles={['CUSTOMER', 'DRIVER', 'STAFF', 'ADMIN']}>{page(<ProfilePage />)}</ProtectedRoute> },
+      { path: 'driver-application', handle: titled('Đăng ký làm tài xế'), element: <ProtectedRoute allowedRoles={['CUSTOMER']}>{page(<DriverApplicationPage />)}</ProtectedRoute> },
+      { path: 'my-driver-application', handle: titled('Đơn đăng ký tài xế của tôi'), element: <ProtectedRoute allowedRoles={['CUSTOMER', 'DRIVER']}>{page(<MyDriverApplicationPage />)}</ProtectedRoute> },
+    ] }],
   },
 
   // 2. Admin & Fleet Operations Shell (Protected: ADMIN, STAFF)
@@ -125,40 +127,42 @@ export const router = createBrowserRouter([
         <AdminLayout />
       </ProtectedRoute>
     ),
-    children: [
+    children: [{ errorElement: <RouteError />, children: [
       { index: true, element: <Navigate to="/admin/dashboard" replace /> },
-      { path: 'dashboard', element: page(<DashboardPage />) },
-      { path: 'vehicles', element: page(<VehiclesPage />) },
-      { path: 'vehicle-documents', element: page(<VehicleDocumentsPage />) },
-      { path: 'vehicle-costs', element: page(<VehicleCostsPage />) },
-      { path: 'profiles', element: page(<ProfilesPage />) },
-      { path: 'reviews', element: page(<ReviewsPage />) },
-      { path: 'social', element: page(<SocialModerationPage />) },
-      { path: 'blog', element: page(<BlogPage />) },
-      { path: 'drivers', element: page(<DriversPage />) },
-      { path: 'bookings', element: page(<BookingsPage />) },
-      { path: 'booking-analytics', element: page(<BookingAnalyticsPage />) },
-      { path: 'schedule', element: page(<SchedulePage />) },
-      { path: 'routes', element: page(<DeferredPage title="Tuyến đường và nhiên liệu" />) },
-      { path: 'trips', element: page(<TripsPage />) },
-      { path: 'shared-ride', element: page(<SharedRidePage />) },
-      { path: 'finance', element: page(<FinancePage />) },
-      { path: 'operations', element: page(<OperationsPage />) },
-      { path: 'customers', element: page(<CustomersPage />) },
-      { path: 'organization', element: page(<OrganizationPage />) },
-      { path: 'ai-assistant', element: page(<AIAssistantPage />) },
-      { path: 'copilot', element: page(<CopilotPage />) },
-      { path: 'ai-operations', element: page(<AIOperationsPage />) },
-      { path: 'reports', element: page(<DeferredPage title="Báo cáo" />) },
+      { path: 'dashboard', handle: titled('Tổng quan điều hành'), element: page(<DashboardPage />) },
+      { path: 'vehicles', handle: titled('Quản lý đội xe'), element: page(<VehiclesPage />) },
+      { path: 'vehicle-documents', handle: titled('Giấy tờ xe'), element: page(<VehicleDocumentsPage />) },
+      { path: 'vehicle-costs', handle: titled('Chi phí xe'), element: page(<VehicleCostsPage />) },
+      { path: 'profiles', handle: titled('Hồ sơ công khai'), element: page(<ProfilesPage />) },
+      { path: 'reviews', handle: titled('Đánh giá của khách'), element: page(<ReviewsPage />) },
+      { path: 'social', handle: titled('Kiểm duyệt bình luận'), element: page(<SocialModerationPage />) },
+      { path: 'blog', handle: titled('BusMaster Journal'), element: page(<BlogPage />) },
+      { path: 'drivers', handle: titled('Đội ngũ tài xế'), element: page(<DriversPage />) },
+      { path: 'bookings', handle: titled('Đơn thuê xe'), element: page(<BookingsPage />) },
+      { path: 'booking-analytics', handle: titled('Phân tích đặt xe'), element: page(<BookingAnalyticsPage />) },
+      { path: 'schedule', handle: titled('Lịch điều hành'), element: page(<SchedulePage />) },
+      { path: 'routes', handle: titled('Tuyến đường và nhiên liệu'), element: page(<DeferredPage title="Tuyến đường và nhiên liệu" />) },
+      { path: 'trips', handle: titled('Chuyến xe'), element: page(<TripsPage />) },
+      { path: 'shared-ride', handle: titled('Đi chung theo tuyến'), element: page(<SharedRidePage />) },
+      { path: 'finance', handle: titled('Thanh toán & giá'), element: page(<FinancePage />) },
+      { path: 'operations', handle: titled('Sự cố & bảo dưỡng'), element: page(<OperationsPage />) },
+      { path: 'customers', handle: titled('Khách hàng'), element: page(<CustomersPage />) },
+      { path: 'organization', handle: titled('Công ty & chi nhánh'), element: page(<OrganizationPage />) },
+      { path: 'ai-assistant', handle: titled('Trợ lý AI điều hành'), element: page(<AIAssistantPage />) },
+      { path: 'copilot', handle: titled('Trợ lý AI đa năng'), element: page(<CopilotPage />) },
+      { path: 'ai-operations', handle: titled('Copilot vận hành'), element: page(<AIOperationsPage />) },
+      { path: 'reports', handle: titled('Báo cáo'), element: page(<DeferredPage title="Báo cáo" />) },
       {
         path: 'users',
+        handle: titled('Tài khoản và phân quyền'),
         element: <ProtectedRoute allowedRoles={['ADMIN']}>{page(<UsersPage />)}</ProtectedRoute>,
       },
       {
         path: 'driver-applications',
+        handle: titled('Đơn đăng ký tài xế'),
         element: <ProtectedRoute allowedRoles={['ADMIN']}>{page(<DriverApplicationsPage />)}</ProtectedRoute>,
       },
-    ],
+    ] }],
   },
 
   // 3. Driver Mobile Portal Shell (Protected: DRIVER)
@@ -169,29 +173,32 @@ export const router = createBrowserRouter([
         <DriverLayout />
       </ProtectedRoute>
     ),
-    children: [
+    children: [{ errorElement: <RouteError />, children: [
       { index: true, element: <Navigate to="/driver/trips" replace /> },
-      { path: 'trips', element: page(<DriverTripsPage />) },
-      { path: 'rides', element: page(<DriverRidesPage />) },
-      { path: 'my-profile', element: page(<DriverProfilePage />) },
-      { path: 'blog', element: page(<DriverBlogPage />) },
-      { path: 'copilot', element: page(<CopilotPage />) },
-    ],
+      { path: 'trips', handle: titled('Chuyến được phân công'), element: page(<DriverTripsPage />) },
+      { path: 'rides', handle: titled('Chuyến đi chung'), element: page(<DriverRidesPage />) },
+      { path: 'my-profile', handle: titled('Hồ sơ công khai của tôi'), element: page(<DriverProfilePage />) },
+      { path: 'blog', handle: titled('BusMaster Journal'), element: page(<DriverBlogPage />) },
+      { path: 'copilot', handle: titled('Trợ lý AI'), element: page(<CopilotPage />) },
+    ] }],
   },
 
   // 4. Standalone Authentication
   {
     path: '/login',
+    handle: titled('Đăng nhập'),
     element: page(<LoginPage />),
   },
   {
     path: '/register',
+    handle: titled('Đăng ký tài khoản'),
     element: page(<RegisterPage />),
   },
 
   // 5. Fallback 404
   {
     path: '*',
+    handle: titled('Không tìm thấy trang'),
     element: <NotFoundPage />,
   },
-]);
+] }]);
