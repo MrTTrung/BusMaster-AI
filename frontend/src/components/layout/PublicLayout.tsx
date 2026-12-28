@@ -7,6 +7,7 @@ import { useAuth } from '@/context/AuthContext';
 import { NotificationBell } from '@/components/social/notification-bell';
 import { ThemeSwitch } from '@/components/layout/theme-switch';
 import { DemoBanner } from '@/components/layout/DemoBanner';
+import { SessionNotice } from '@/components/auth/session-unavailable';
 import { supportContact, hasSupportContact } from '@/lib/support-contact';
 import { ROLE_LABELS } from '@/services/users';
 import { cn } from '@/lib/utils';
@@ -40,6 +41,7 @@ export const PublicLayout: React.FC = () => {
         Bỏ qua tới nội dung chính
       </a>
       <DemoBanner checkPublicSite />
+      <SessionNotice />
 
       <header className="sticky top-0 z-30 border-b bg-card/95 backdrop-blur-md">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">

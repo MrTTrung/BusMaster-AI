@@ -41,6 +41,39 @@ export const setAccessToken = (token: string | null): void => {
   currentAccessToken = token && token.trim() ? token.trim() : null;
 };
 
+/**
+ * Reads running at the same time from this tab. A dashboard asks for 16 lists at
+ * once and the backend has 15 database connections for everybody
+ * (docs/frontend-redesign/STAGING_CONNECTION_AUDIT.md): the rest wait here instead.
+ * Writes are never queued.
+ */
+export const MAX_PARALLEL_READS = 4;
+let activeReads = 0;
+const waitingReads: Array<() => void> = [];
+
+const takeReadSlot = (signal?: AbortSignal | null): Promise<void> => {
+  if (activeReads < MAX_PARALLEL_READS) {
+    activeReads += 1;
+    return Promise.resolve();
+  }
+  return new Promise((resolve, reject) => {
+    const start = () => { signal?.removeEventListener('abort', cancel); resolve(); };
+    const cancel = () => {
+      const at = waitingReads.indexOf(start);
+      if (at >= 0) waitingReads.splice(at, 1);
+      reject(new DOMException('Request cancelled', 'AbortError'));
+    };
+    if (signal?.aborted) { cancel(); return; }
+    signal?.addEventListener('abort', cancel, { once: true });
+    waitingReads.push(start);
+  });
+};
+
+const freeReadSlot = (): void => {
+  const next = waitingReads.shift(); // the slot goes straight to the next one waiting
+  if (next) next(); else activeReads -= 1;
+};
+
 export const setUnauthorizedHandler = (handler: (() => void) | null): void => {
   unauthorizedHandler = handler;
 };
@@ -85,6 +118,13 @@ const extractFieldErrors = (issues: ValidationIssue[]): Record<string, string> =
 };
 
 export const NETWORK_ERROR_MESSAGE = 'Không kết nối được máy chủ. Vui lòng kiểm tra mạng rồi thử lại.';
+export const INVALID_RESPONSE_MESSAGE = 'Máy chủ trả về dữ liệu không đọc được. Vui lòng thử lại sau.';
+/** Added when a write got no clear answer: it may have been saved, so a blind resend could duplicate it. */
+export const UNCERTAIN_WRITE_NOTE = 'Nếu bạn vừa gửi dữ liệu, hãy kiểm tra xem đã được lưu chưa trước khi gửi lại.';
+
+const isRead = (method: string | undefined): boolean => !method || method.toUpperCase() === 'GET';
+const withWriteNote = (message: string, method: string | undefined): string =>
+  isRead(method) ? message : `${message} ${UNCERTAIN_WRITE_NOTE}`;
 
 export class ApiError extends Error {
   readonly status: number;
@@ -119,6 +159,11 @@ export class ApiError extends Error {
   get isValidationError(): boolean {
     return this.status === 422;
   }
+
+  /** The server gave no usable answer (offline, overloaded, restarting): it says nothing about the request or the session. */
+  get isTemporary(): boolean {
+    return this.status === 0 || this.status === 408 || this.status === 429 || this.status >= 500;
+  }
 }
 
 export const getErrorMessage = (err: unknown, fallback: string): string => {
@@ -126,26 +171,32 @@ export const getErrorMessage = (err: unknown, fallback: string): string => {
     // The API sends a Vietnamese `message` with a stable `code` for 401/403/404/409/422/429.
     if (err.code && err.message) return err.message;
     if (err.isForbidden) {
-      return err.message && !err.message.startsWith('Request failed')
+      return err.details
         ? `Không đủ quyền thực hiện thao tác này (${err.message}).`
         : 'Bạn không có quyền thực hiện thao tác này (HTTP 403).';
     }
     if (err.isConflict) {
-      return err.message && !err.message.startsWith('Request failed')
+      return err.details
         ? `Xung đột dữ liệu: ${err.message}`
         : 'Dữ liệu đang bị xung đột hoặc đã tồn tại (HTTP 409).';
     }
     return err.message;
   }
-  return err instanceof Error ? err.message : fallback;
+  // A programming error ("Cannot read properties of null") means nothing to a user.
+  if (err instanceof TypeError || err instanceof SyntaxError || err instanceof RangeError) return fallback;
+  return err instanceof Error && err.message ? err.message : fallback;
 };
 
 interface ApiRequestOptions extends RequestInit {
   auth?: boolean;
+  /** Skip the read queue: only for the request the whole screen waits for (the session check). */
+  urgent?: boolean;
 }
 
-const errorMessage = (details: unknown, status: number, fallback: string): string => {
-  if (typeof details === 'string' && details.trim()) return details.trim();
+const errorMessage = (details: unknown, status: number): string => {
+  // 5xx details are not translated by the API: show ours (Vietnamese), never an English internal text.
+  const text = typeof details === 'string' ? details.trim() : '';
+  if (text && (status < 500 || /[^\x20-\x7e]/.test(text))) return text;
   const issues = parseValidationIssues(details);
   if (issues.length > 0) {
     return issues
@@ -160,7 +211,13 @@ const errorMessage = (details: unknown, status: number, fallback: string): strin
   if (status === 403) return 'Bạn không có quyền thực hiện thao tác này';
   if (status === 409) return 'Dữ liệu bị xung đột hoặc đã tồn tại';
   if (status === 422) return 'Dữ liệu đầu vào không hợp lệ';
-  return fallback;
+  if (status === 401) return 'Phiên đăng nhập không còn hiệu lực. Vui lòng đăng nhập lại.';
+  if (status === 404) return 'Không tìm thấy dữ liệu yêu cầu';
+  if (status === 413) return 'Dữ liệu gửi lên quá lớn';
+  if (status === 429) return 'Bạn đã gửi quá nhiều yêu cầu. Vui lòng thử lại sau ít phút.';
+  if (status === 502 || status === 503 || status === 504) return 'Máy chủ đang bận hoặc tạm ngưng. Vui lòng thử lại sau ít phút.';
+  if (status >= 500) return 'Máy chủ gặp lỗi khi xử lý yêu cầu. Vui lòng thử lại sau.';
+  return `Yêu cầu không thực hiện được (HTTP ${status})`;
 };
 
 const buildUrl = (path: string): string => {
@@ -170,7 +227,23 @@ const buildUrl = (path: string): string => {
 
 export class ApiClient {
   async request<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
-    const { auth = true, headers, ...fetchOptions } = options;
+    if (options.urgent || !isRead(options.method)) return this.send<T>(path, options);
+    const askedWith = currentAccessToken;
+    await takeReadSlot(options.signal);
+    try {
+      // Signed out or changed account while waiting: never run one account's read as another.
+      if (options.auth !== false && askedWith !== null && askedWith !== currentAccessToken) {
+        throw new DOMException('Phiên đăng nhập đã thay đổi. Vui lòng tải lại trang.', 'AbortError');
+      }
+      return await this.send<T>(path, options);
+    } finally {
+      freeReadSlot();
+    }
+  }
+
+  private async send<T>(path: string, options: ApiRequestOptions): Promise<T> {
+    const { auth = true, urgent: _urgent, headers, ...fetchOptions } = options;
+    const sentToken = auth ? currentAccessToken : null;
     const requestHeaders = new Headers(headers);
 
     // A caller sending raw bytes (audio, documents) sets its own Content-Type.
@@ -178,8 +251,8 @@ export class ApiClient {
       requestHeaders.set('Content-Type', 'application/json');
     }
 
-    if (auth && currentAccessToken) {
-      requestHeaders.set('Authorization', `Bearer ${currentAccessToken}`);
+    if (sentToken) {
+      requestHeaders.set('Authorization', `Bearer ${sentToken}`);
     }
 
     let response: Response;
@@ -193,22 +266,28 @@ export class ApiClient {
       if (err instanceof DOMException && err.name === 'AbortError') throw err;
       // No HTTP answer at all (offline, server or proxy unreachable): the browser only says
       // "Failed to fetch". Show Vietnamese text; the original stays in details for debugging.
-      throw new ApiError(NETWORK_ERROR_MESSAGE, 0, err instanceof Error ? err.message : String(err), 'NETWORK_ERROR');
+      throw new ApiError(withWriteNote(NETWORK_ERROR_MESSAGE, fetchOptions.method), 0, err instanceof Error ? err.message : String(err), 'NETWORK_ERROR');
     }
 
     let payload: unknown = null;
+    let unreadable = false;
     const contentType = response.headers.get('content-type') ?? '';
     if (contentType.includes('application/json')) {
       try {
         payload = await response.json();
-      } catch {
-        payload = null;
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') throw err;
+        unreadable = true;
       }
+    } else {
+      // An HTML page instead of data: a proxy or a captive portal answered, not the API.
+      unreadable = contentType.includes('text/html');
     }
 
     if (!response.ok) {
       // Only HTTP 401 expires the session; 403/409/422 must preserve the active login.
-      if (auth && response.status === 401) {
+      // A late 401 for an earlier token says nothing about the session signed in since.
+      if (auth && response.status === 401 && sentToken === currentAccessToken) {
         setAccessToken(null);
         unauthorizedHandler?.();
       }
@@ -220,7 +299,9 @@ export class ApiClient {
       const code = typeof body?.code === 'string' ? body.code : null;
 
       throw new ApiError(
-        message ?? errorMessage(detail, response.status, `Request failed with status ${response.status}`),
+        message ?? (detail === null && (response.status === 502 || response.status === 504)
+          ? withWriteNote(errorMessage(detail, response.status), fetchOptions.method)
+          : errorMessage(detail, response.status)),
         response.status,
         detail,
         code,
@@ -228,6 +309,7 @@ export class ApiClient {
     }
 
     if (response.status === 204) return undefined as T;
+    if (unreadable) throw new ApiError(withWriteNote(INVALID_RESPONSE_MESSAGE, fetchOptions.method), 0, null, 'INVALID_RESPONSE');
     return payload as T;
   }
 

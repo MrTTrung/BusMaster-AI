@@ -290,14 +290,14 @@ export interface AIErrorInfo {
  * own detail is kept whenever it is specific (409 reasons, 503 configuration).
  */
 export function describeAIError(err: unknown): AIErrorInfo {
-  if (!(err instanceof ApiError)) {
+  if (!(err instanceof ApiError) || err.status === 0) {
     return {
       kind: 'network', status: null, retryable: true,
       title: 'Không kết nối được Backend',
       message: 'Không gửi được yêu cầu tới máy chủ. Kiểm tra Backend đang chạy và kết nối mạng, rồi thử lại.',
     };
   }
-  const detail = err.message && !err.message.startsWith('Request failed') ? err.message : '';
+  const detail = err.details ? err.message : '';
   switch (err.status) {
     case 401:
       return { kind: 'unauthorized', status: 401, retryable: false, title: 'Phiên đăng nhập đã hết hạn', message: 'Vui lòng đăng nhập lại.' };

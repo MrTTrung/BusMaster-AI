@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { apiClient, setAccessToken, setUnauthorizedHandler } from '@/lib/api-client';
+import { ApiError, apiClient, setAccessToken, setUnauthorizedHandler } from '@/lib/api-client';
 import {
   clearSession,
   isStoredSessionExpired,
@@ -15,7 +15,13 @@ import {
   type LoginResponseWire,
 } from '@/types/auth';
 
-type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated';
+/**
+ * "unavailable": there is a stored session but the server could not confirm it
+ * (offline, 5xx). The session is kept and nothing that needs a role is shown.
+ */
+type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated' | 'unavailable';
+
+const SESSION_CHECK_TIMEOUT_MS = 15_000;
 
 interface AuthContextValue {
   status: AuthStatus;
@@ -77,18 +83,42 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     setAccessToken(token);
+    const check = new AbortController();
+    const timeout = window.setTimeout(() => check.abort(), SESSION_CHECK_TIMEOUT_MS);
     try {
-      const wire = await apiClient.get<AuthUserWire>('/api/v1/auth/me');
+      const wire = await apiClient.get<AuthUserWire>('/api/v1/auth/me', {
+        urgent: true,
+        signal: check.signal,
+      });
+      if (readStoredToken() !== token) return; // signed out or in again meanwhile
       const authenticatedUser = mapAuthUser(wire);
       const expiresAt = readStoredExpiresAt();
       writeSession(token, authenticatedUser, expiresAt);
       setUser(authenticatedUser);
       setStatus('authenticated');
       scheduleExpiry(expiresAt);
-    } catch {
-      expireSession();
+    } catch (err: unknown) {
+      if (readStoredToken() !== token) return;
+      // Only a definite refusal (401, 403 for a disabled account...) ends the session.
+      if (err instanceof ApiError && !err.isTemporary) {
+        expireSession();
+        return;
+      }
+      scheduleExpiry(readStoredExpiresAt());
+      // A failed re-check does not sign out somebody the server has already confirmed.
+      setStatus((current) => (current === 'authenticated' ? current : 'unavailable'));
+    } finally {
+      window.clearTimeout(timeout);
     }
   }, [expireSession, scheduleExpiry]);
+
+  // Back online: check the kept session again without waiting for a click.
+  useEffect(() => {
+    if (status !== 'unavailable') return undefined;
+    const retry = () => { void refresh(); };
+    window.addEventListener('online', retry);
+    return () => window.removeEventListener('online', retry);
+  }, [status, refresh]);
 
   useEffect(() => {
     setUnauthorizedHandler(expireSession);

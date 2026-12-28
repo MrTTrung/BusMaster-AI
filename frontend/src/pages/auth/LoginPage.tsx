@@ -7,7 +7,8 @@ import { FormAlert, FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import { PasswordInput } from '@/components/ui/password-input';
 import { useAuth } from '@/context/AuthContext';
-import { ApiError } from '@/lib/api-client';
+import { ApiError, getErrorMessage } from '@/lib/api-client';
+import { safeDestination } from '@/lib/redirect';
 
 // Login errors shown in Vietnamese; other errors keep the backend detail.
 const loginErrorMessage = (err: unknown): string => {
@@ -16,33 +17,7 @@ const loginErrorMessage = (err: unknown): string => {
     if (err.status === 403) return 'Tài khoản đã bị vô hiệu hóa. Vui lòng liên hệ quản trị viên.';
     if (err.status === 429) return 'Bạn đã đăng nhập sai quá nhiều lần. Vui lòng thử lại sau ít phút.';
   }
-  return err instanceof Error ? err.message : 'Đăng nhập thất bại';
-};
-
-const routeForRole = (role: string): string => {
-  const normalized = role.trim().toUpperCase();
-  if (normalized === 'ADMIN' || normalized === 'STAFF') return '/admin/dashboard';
-  if (normalized === 'DRIVER') return '/driver/trips';
-  return '/';
-};
-
-const safeDestination = (role: string, redirect: string | null): string => {
-  const home = routeForRole(role);
-  if (!redirect || !redirect.startsWith('/') || redirect.startsWith('//')) return home;
-  // Social pages are open to every role; only these exact shapes are accepted.
-  if (/^\/(trips\/[\w-]+|operators?(\/[\w-]+)?|members|notifications|me\/activity)$/.test(redirect)) return redirect;
-  const normalized = role.trim().toUpperCase();
-  if ((normalized === 'ADMIN' || normalized === 'STAFF') && redirect.startsWith('/admin')) {
-    return redirect;
-  }
-  if (normalized === 'DRIVER' && redirect.startsWith('/driver')) return redirect;
-  // Customers return to the booking page or their own bookings (TASK 20).
-  if (normalized === 'CUSTOMER' && (redirect === '/book' || redirect === '/my-bookings' || redirect.startsWith('/my-bookings/')
-    || redirect === '/profile' || redirect === '/driver-application' || redirect === '/my-driver-application'
-    || redirect === '/rides' || redirect.startsWith('/rides?') || redirect === '/my-rides' || redirect === '/my-reviews')) {
-    return redirect;
-  }
-  return home;
+  return getErrorMessage(err, 'Đăng nhập thất bại');
 };
 
 /**
