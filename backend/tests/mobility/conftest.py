@@ -32,6 +32,7 @@ client = TestClient(app)
 BRANCH_SCOPED_CLEANUP = (
     ("ride_trip_locations", "ride_trip_id", "ride_trips"),
     ("ride_seat_segments", "ride_trip_id", "ride_trips"),
+    ("ride_guest_bookings", "booking_id", "ride_bookings"),
     ("ride_bookings", None, None),
     ("ride_trip_stops", "ride_trip_id", "ride_trips"),
     ("ride_trips", None, None),
@@ -160,6 +161,10 @@ class World:
                           {"ob": self.org_b, "d": f"%@{DOMAIN}"})
                 o.execute(text("DELETE FROM blog_categories WHERE organization_id = :ob OR name LIKE 'PYM%'"),
                           {"ob": self.org_b})
+            # Passengers without an account (guest bookings) of pytest trips; deleted after their bookings.
+            guests = [r[0] for r in o.execute(text(
+                "SELECT c.id FROM customers c JOIN ride_bookings b ON b.customer_id = c.id WHERE c.user_id IS NULL "
+                "AND b.booked_by IS NULL AND b.branch_id IN (SELECT id FROM branches WHERE code LIKE 'PYM%')"))]
             for table, parent_col, parent in BRANCH_SCOPED_CLEANUP:
                 if o.execute(text("SELECT to_regclass(:t)"), {"t": f"public.{table}"}).scalar() is None:
                     continue
@@ -186,6 +191,7 @@ class World:
             o.execute(text("DELETE FROM bookings WHERE customer_id IN (SELECT id FROM customers WHERE user_id = "
                            "ANY(:u) OR email LIKE :d) OR organization_id = :ob"),
                       {"u": user_ids, "ob": self.org_b, "d": f"%@{DOMAIN}"})
+            o.execute(text("DELETE FROM customers WHERE id = ANY(:g)"), {"g": guests})
             o.execute(text("DELETE FROM customers WHERE user_id = ANY(:u) OR organization_id = :ob "
                            "OR user_id IN (SELECT id FROM users WHERE email LIKE :d)"),
                       {"u": user_ids, "ob": self.org_b, "d": f"%@{DOMAIN}"})

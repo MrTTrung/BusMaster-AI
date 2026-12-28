@@ -67,6 +67,16 @@ class Settings(BaseSettings):
     # Comment reports per account, counted apart from comments (SOC-A5, approved 2026-12-28)
     SOCIAL_REPORT_MAX_PER_WINDOW: int = 10
     SOCIAL_REPORT_WINDOW_SECONDS: int = 600
+    # Guest booking (services/mobility/guest.py). Technical anti-abuse limits, not business rules; 0 disables a
+    # limit. GUEST_BOOKING_ENABLED=false stops new guest bookings at once (lookup keeps working).
+    GUEST_BOOKING_ENABLED: bool = True
+    GUEST_BOOKING_MAX_SEATS: int = Field(5, ge=1, le=20)
+    GUEST_BOOKING_MAX_PER_IP: int = 10
+    GUEST_BOOKING_MAX_PER_PHONE: int = 5
+    GUEST_BOOKING_WINDOW_SECONDS: int = 3600
+    GUEST_LOOKUP_MAX_FAILURES: int = 5  # per IP and code
+    GUEST_LOOKUP_MAX_FAILURES_PER_IP: int = 20
+    GUEST_LOOKUP_WINDOW_SECONDS: int = 900
     # DEMO network (services/social/network.py): comma-separated codes of demo organizations
     # shown together on the demo site. Empty: off. Ignored on a production deployment.
     DEMO_NETWORK_ORGANIZATION_CODES: str = ""

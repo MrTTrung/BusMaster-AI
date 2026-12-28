@@ -5,6 +5,7 @@ import { Input } from '@/components/ui/input';
 import { Pagination } from '@/components/ui/pagination';
 import { useToast } from '@/components/ui/toast';
 import { getErrorMessage } from '@/lib/api-client';
+import { GuestLine } from '@/components/domain/guest-booking';
 import { LoadState, RideBookingStatusBadge, Section, nativeSelect } from '@/components/domain/ride-parts';
 import { BOOKING_STATUS_LABELS, formatTime, formatVnd, mobilityService, type RideBooking, type RideBookingStatus } from '@/services/mobility';
 
@@ -68,6 +69,7 @@ export const BookingsTab: React.FC = () => {
                     {b.seats} ghế{b.seatNumbers.length ? ` · số ${b.seatNumbers.join(', ')}` : ''} · đón {formatTime(b.pickupTime)} · đặt {formatTime(b.createdAt)}
                     {b.cancelReason && ` · lý do huỷ: ${b.cancelReason}`}
                   </p>
+                  <GuestLine guest={b.guest} />
                   {b.status === 'BOOKED' && (cancelId === b.id ? (
                     <div className="flex flex-col gap-2 sm:flex-row">
                       <Input aria-label="Lý do huỷ vé" placeholder="Lý do huỷ (≥ 5 ký tự)" value={reason} onChange={(e) => setReason(e.target.value)} />

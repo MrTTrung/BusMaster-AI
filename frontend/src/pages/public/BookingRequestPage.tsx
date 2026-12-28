@@ -324,7 +324,8 @@ export const BookingRequestPage: React.FC = () => {
             <div>
               <p className="font-semibold text-sm">Quý khách chưa đăng nhập</p>
               <p className="text-amber-700 dark:text-amber-300 mt-0.5">
-                Đặt xe trực tuyến cần tài khoản khách hàng (đặt xe không cần tài khoản chưa được mở, D-03).
+                Thuê nguyên xe trực tuyến cần tài khoản khách hàng. Đặt ghế đi chung theo tuyến thì không cần:{' '}
+                <Link to="/rides" className="font-medium underline">tìm chuyến</Link>.
                 {supportContact.phone ? ' Quý khách có thể đăng nhập hoặc gọi điều hành.' : ' Quý khách vui lòng đăng nhập hoặc đăng ký.'}
               </p>
             </div>

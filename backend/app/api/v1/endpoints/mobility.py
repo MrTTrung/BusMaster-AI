@@ -11,7 +11,7 @@ from datetime import date, datetime
 from typing import Literal, Optional
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request, Response
 from sqlalchemy.orm import Session
 
 from app.api.deps.auth import require_roles
@@ -19,12 +19,12 @@ from app.api.deps.db import get_db
 from app.api.deps.tenant import get_public_db
 from app.models.user import User
 from app.schemas.mobility import (
-    DriverTripResponse, FareResponse, FaresReplace, LiveTripResponse, LocationAck, LocationIn, MobilitySettings, MobilitySettingsUpdate, OptionalReasonIn,
+    DriverTripResponse, FareResponse, FaresReplace, GuestBookingCreate, GuestBookingLookup, GuestBookingResponse, LiveTripResponse, LocationAck, LocationIn, MobilitySettings, MobilitySettingsUpdate, OptionalReasonIn,
     PublicStop, PublicTrip, ReasonIn, RideBookingCreate, RideBookingResponse, RideTripCreate, RideTripResponse,
     RideTripUpdate, RouteCreate, RouteResponse, RouteStopsReplace, RouteUpdate, StopCreate, StopResponse,
     StopStatusUpdate, StopUpdate,
 )
-from app.services.mobility import bookings, live, public, routes, stops, trips
+from app.services.mobility import bookings, guest, live, public, routes, stops, trips
 from app.services.mobility.views import booking_views, route_view, trip_view
 
 router = APIRouter()
@@ -37,6 +37,10 @@ Page = dict
 
 def _page(result: dict, items: list) -> Page:
     return {"items": items, "total": result["total"], "skip": result["skip"], "limit": result["limit"]}
+
+
+def _staff(user: User) -> bool:
+    return user.role in ("ADMIN", "STAFF")
 
 
 # ---- stops --------------------------------------------------------------------
@@ -149,7 +153,7 @@ def cancel_trip(trip_id: UUID, data: ReasonIn, db: Session = Depends(get_db), us
 
 @router.get("/trips/{trip_id}/bookings", response_model=list[RideBookingResponse])
 def trip_bookings(trip_id: UUID, db: Session = Depends(get_db), user: User = Depends(STAFF)):
-    return booking_views(db, bookings.staff_trip_bookings(db, user, trip_id))
+    return booking_views(db, bookings.staff_trip_bookings(db, user, trip_id), guest_contact=True)
 
 
 # ---- bookings --------------------------------------------------------------------
@@ -163,18 +167,20 @@ def list_bookings(db: Session = Depends(get_db), user: User = Depends(BOOKERS), 
                   status: Optional[Literal["BOOKED", "BOARDED", "COMPLETED", "CANCELLED", "NO_SHOW"]] = None,
                   skip: int = Query(0, ge=0), limit: int = Query(50, ge=1, le=200)) -> Page:
     result = bookings.list_bookings(db, user, trip_id=trip_id, status=status, skip=skip, limit=limit)
-    return _page(result, [RideBookingResponse.model_validate(v) for v in booking_views(db, result["items"])])
+    return _page(result, [RideBookingResponse.model_validate(v) for v in
+                          booking_views(db, result["items"], guest_contact=_staff(user))])
 
 
 @router.get("/bookings/{booking_id}", response_model=RideBookingResponse)
 def get_booking(booking_id: UUID, db: Session = Depends(get_db), user: User = Depends(BOOKERS)):
-    return booking_views(db, [bookings.get_booking(db, user, booking_id)])[0]
+    return booking_views(db, [bookings.get_booking(db, user, booking_id)], guest_contact=_staff(user))[0]
 
 
 @router.post("/bookings/{booking_id}/cancel", response_model=RideBookingResponse)
 def cancel_booking(booking_id: UUID, data: OptionalReasonIn, db: Session = Depends(get_db),
                    user: User = Depends(BOOKERS)):
-    return booking_views(db, [bookings.cancel_booking(db, user, booking_id, data.reason)])[0]
+    return booking_views(db, [bookings.cancel_booking(db, user, booking_id, data.reason)],
+                         guest_contact=_staff(user))[0]
 
 
 # ---- driver ---------------------------------------------------------------------
@@ -250,3 +256,20 @@ def public_stops(db: Session = Depends(get_public_db), search: Optional[str] = Q
 def public_trips(from_stop_id: UUID, to_stop_id: UUID, on: Optional[date] = None,
                  db: Session = Depends(get_public_db)):
     return public.search_trips(db, from_stop_id, to_stop_id, on)
+
+
+def _peer(request: Request) -> str:  # X-Forwarded-For only through the trusted proxy (uvicorn setting)
+    return request.client.host if request.client else "unknown"
+
+
+@router.post("/public/bookings", response_model=GuestBookingResponse, status_code=201)
+def guest_booking(data: GuestBookingCreate, request: Request, response: Response, db: Session = Depends(get_public_db)):
+    response.headers["Cache-Control"] = "no-store"
+    return guest.create(db, data, _peer(request))
+
+
+@router.post("/public/bookings/lookup", response_model=GuestBookingResponse)  # POST: no phone number in a URL or log
+def guest_booking_lookup(data: GuestBookingLookup, request: Request, response: Response,
+                         db: Session = Depends(get_public_db)):
+    response.headers["Cache-Control"] = "no-store"
+    return guest.lookup(db, data, _peer(request))

@@ -15,7 +15,7 @@ from app.models.maintenance import Maintenance
 from app.models.audit_log import AuditLog
 from app.models.driver_application import DriverApplication
 from app.models.mobility import (
-    RideBooking, RideSeatSegment, RideTrip, RideTripLocation, RideTripStop, Route, RouteFare, RouteStop, Stop,
+    RideBooking, RideGuestBooking, RideSeatSegment, RideTrip, RideTripLocation, RideTripStop, Route, RouteFare, RouteStop, Stop,
 )
 
 from app.models.vehicle_document import VehicleDocument
@@ -67,5 +67,6 @@ __all__ = [
     "TripSave",
     "RideTripStop",
     "RideBooking",
+    "RideGuestBooking",
     "RideSeatSegment",
 ]

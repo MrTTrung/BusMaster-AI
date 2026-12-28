@@ -9,14 +9,15 @@ import { useToast } from '@/components/ui/toast';
 import { useAuth } from '@/context/AuthContext';
 import { getErrorMessage } from '@/lib/api-client';
 import { LoadState, RideBookingStatusBadge, nativeSelect, useList } from '@/components/domain/ride-parts';
+import { GuestBookDialog } from '@/components/domain/guest-booking';
 import { LiveTripPanel } from '@/components/domain/live-trip-panel';
 import { formatTime, formatVnd, mobilityService, type PublicStop, type PublicTrip } from '@/services/mobility';
 
 /*
  * Shared Ride for customers (SM-B5, SM-B8). Search is public and shows only
- * what the backend allows (no plate, driver or other passengers). Booking
- * needs a customer account; seats are assigned by the system. No payment is
- * taken here (SM-Q3 open).
+ * what the backend allows (no plate, driver or other passengers). A visitor
+ * books as a guest or signs in; seats are assigned by the system. No payment
+ * is taken here (SM-Q3 open).
  */
 
 const today = () => new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10); // Asia/Ho_Chi_Minh
@@ -46,6 +47,7 @@ export const RideSearchPage: React.FC = () => {
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [selected, setSelected] = useState<PublicTrip | null>(null);
+  const [guestTrip, setGuestTrip] = useState<PublicTrip | null>(null);
 
   const search = React.useCallback(async (q: { from: string; to: string; day: string }) => {
     setSearching(true); setSearchError(null);
@@ -65,6 +67,7 @@ export const RideSearchPage: React.FC = () => {
   }, [stops, from, to, day, search]);
 
   const formError = !from || !to ? 'Chọn điểm đón và điểm đến.' : from === to ? 'Điểm đón và điểm đến phải khác nhau.' : null;
+  const login = () => navigate(`/login?redirect=${encodeURIComponent(query && preset.from ? `/rides?${new URLSearchParams(query).toString()}` : '/rides')}`);
   const stopName = (id: string) => stops?.find((s) => s.id === id)?.name ?? '';
 
   return (
@@ -130,8 +133,8 @@ export const RideSearchPage: React.FC = () => {
                         {t.availableSeats > 0 ? `Còn ${t.availableSeats} ghế` : 'Hết ghế'}
                       </span>
                       <Button size="sm" disabled={t.availableSeats < 1 || t.farePerSeat == null}
-                        onClick={() => (isCustomer ? setSelected(t) : navigate(`/login?redirect=${encodeURIComponent(query && preset.from ? `/rides?${new URLSearchParams(query).toString()}` : '/rides')}`))}>
-                        {t.farePerSeat == null ? 'Chưa có giá' : isCustomer ? 'Đặt ghế' : 'Đăng nhập để đặt'}
+                        onClick={() => (isCustomer ? setSelected(t) : user ? login() : setGuestTrip(t))}>
+                        {t.farePerSeat == null ? 'Chưa có giá' : isCustomer ? 'Đặt ghế' : user ? 'Đăng nhập để đặt' : 'Đặt xe'}
                       </Button>
                     </div>
                   </li>
@@ -147,6 +150,8 @@ export const RideSearchPage: React.FC = () => {
         toast('success', 'Đặt ghế thành công.');
         navigate('/my-rides');
       }} />
+      <GuestBookDialog trip={guestTrip} pickupName={stopName(guestTrip?.pickupStopId ?? '')} dropoffName={stopName(guestTrip?.dropoffStopId ?? '')}
+        onLogin={login} onClose={(booked) => { setGuestTrip(null); if (booked && query) void search(query); }} />
     </div>
   );
 };

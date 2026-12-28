@@ -20,6 +20,13 @@ beforeEach(() => { vi.clearAllMocks(); });
 afterEach(cleanup);
 
 describe('BookingsTab (SM-H2)', () => {
+  it('marks a booking made without an account', async () => {
+    svc.listBookings.mockResolvedValue({ items: [b({ guest: { bookingCode: 'ABCDE23456', fullName: 'Khách A', phone: '0912345678', email: null, note: null } })], total: 1, skip: 0, limit: 20 });
+    render(<BookingsTab />);
+    expect(await screen.findByText('Khách không tài khoản')).toBeTruthy();
+    expect(screen.getByRole('link', { name: '0912345678' })).toBeTruthy();
+  });
+
   it('filters by status, pages, and cancels a booked ticket with a reason', async () => {
     svc.listBookings.mockResolvedValue({ items: [b(), b({ id: 'k2', status: 'COMPLETED' })], total: 45, skip: 0, limit: 20 });
     svc.cancelBooking.mockResolvedValue(b({ status: 'CANCELLED' }));

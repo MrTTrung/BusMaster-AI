@@ -62,6 +62,18 @@ export interface RideBooking {
   pickupName: string; dropoffName: string; pickupTime: string; dropoffTime: string; seats: number;
   seatNumbers: number[]; farePerSeat: string; totalAmount: string; status: RideBookingStatus;
   tripStatus: RideTripStatus; cancelReason: string | null; createdAt: string;
+  /** Only for ADMIN/STAFF, when the booking was made without an account. */
+  guest?: { bookingCode: string; fullName: string; phone: string; email: string | null; note: string | null } | null;
+}
+/** What the holder of booking code + phone sees: no personal data. */
+export interface GuestBooking {
+  bookingCode: string; status: RideBookingStatus; tripStatus: RideTripStatus; operatorName: string; routeName: string;
+  departureTime: string; pickupName: string; pickupAddress: string; pickupTime: string; dropoffName: string;
+  dropoffAddress: string; dropoffTime: string; seats: number; seatNumbers: number[]; farePerSeat: string; totalAmount: string;
+}
+export interface GuestBookingInput {
+  rideTripId: string; pickupStopId: string; dropoffStopId: string; seats: number;
+  fullName: string; phone: string; email: string; note: string; idempotencyKey: string;
 }
 export interface ManifestEntry {
   bookingId: string; customerName: string; seats: number; seatNumbers: number[]; pickupOrder: number;
@@ -119,6 +131,14 @@ const booking = (w: any): RideBooking => ({
   pickupTime: w.pickup_time, dropoffTime: w.dropoff_time, seats: w.seats, seatNumbers: w.seat_numbers || [],
   farePerSeat: String(w.fare_per_seat), totalAmount: String(w.total_amount), status: w.status,
   tripStatus: w.trip_status, cancelReason: w.cancel_reason ?? null, createdAt: w.created_at,
+  guest: w.guest ? { bookingCode: w.guest.booking_code, fullName: w.guest.full_name, phone: w.guest.phone,
+    email: w.guest.email ?? null, note: w.guest.note ?? null } : null,
+});
+const guestBooking = (w: any): GuestBooking => ({
+  bookingCode: w.booking_code, status: w.status, tripStatus: w.trip_status, operatorName: w.operator_name,
+  routeName: w.route_name, departureTime: w.departure_time, pickupName: w.pickup_name, pickupAddress: w.pickup_address,
+  pickupTime: w.pickup_time, dropoffName: w.dropoff_name, dropoffAddress: w.dropoff_address, dropoffTime: w.dropoff_time,
+  seats: w.seats, seatNumbers: w.seat_numbers || [], farePerSeat: String(w.fare_per_seat), totalAmount: String(w.total_amount),
 });
 const manifestEntry = (w: any): ManifestEntry => ({
   bookingId: w.booking_id, customerName: w.customer_name, seats: w.seats, seatNumbers: w.seat_numbers || [],
@@ -294,6 +314,17 @@ export const mobilityService = {
   async searchTrips(params: { fromStopId: string; toStopId: string; on?: string }) {
     const raw = await apiClient.get(`${BASE}/public/trips${qs({ from_stop_id: params.fromStopId, to_stop_id: params.toStopId, on: params.on })}`);
     return (raw as unknown[]).map(publicTrip);
+  },
+  /** Books without an account; the same idempotencyKey never makes a second booking. */
+  async guestBook(input: GuestBookingInput): Promise<GuestBooking> {
+    return guestBooking(await apiClient.post(`${BASE}/public/bookings`, {
+      ride_trip_id: input.rideTripId, pickup_stop_id: input.pickupStopId, dropoff_stop_id: input.dropoffStopId, seats: input.seats,
+      full_name: input.fullName, phone: input.phone, email: input.email || null, note: input.note || null,
+      idempotency_key: input.idempotencyKey,
+    }));
+  },
+  async guestLookup(bookingCode: string, phone: string): Promise<GuestBooking> {
+    return guestBooking(await apiClient.post(`${BASE}/public/bookings/lookup`, { booking_code: bookingCode, phone }));
   },
 };
 

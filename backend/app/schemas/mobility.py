@@ -11,7 +11,12 @@ from decimal import Decimal
 from typing import Literal, Optional
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+
+from app.schemas.validators import normalize_phone
+
+
+_NO_CONTROL = r"^[^\x00-\x1f\x7f]*$"
 
 
 class _In(BaseModel):
@@ -237,6 +242,80 @@ class RideBookingCreate(_In):
     customer_id: Optional[UUID] = None  # ADMIN/STAFF booking for a customer
 
 
+class GuestBookingCreate(_In):
+    """No account: name and phone are required, the rest is optional (D-03)."""
+
+    ride_trip_id: UUID
+    pickup_stop_id: UUID
+    dropoff_stop_id: UUID
+    seats: int = Field(ge=1, le=20)
+    full_name: str = Field(min_length=2, max_length=255, pattern=_NO_CONTROL)
+    phone: str = Field(max_length=50)
+    email: Optional[EmailStr] = Field(default=None, max_length=255)
+    note: Optional[str] = Field(default=None, max_length=500, pattern=r"^[^\x00]*$")
+    idempotency_key: UUID  # made once per form; the same key never makes a second booking
+
+    @field_validator("phone")
+    @classmethod
+    def clean_phone(cls, value: str) -> str:
+        return normalize_phone(value)
+
+    @field_validator("email", "note", mode="before")
+    @classmethod
+    def blank_is_none(cls, value):
+        return None if isinstance(value, str) and not value.strip() else value
+
+
+class GuestBookingLookup(_In):
+    booking_code: str = Field(max_length=20)
+    phone: str = Field(max_length=50)
+
+    @field_validator("booking_code")
+    @classmethod
+    def clean_code(cls, value: str) -> str:
+        cleaned = value.replace("-", "").replace(" ", "").upper()
+        if len(cleaned) != 10 or not (cleaned.isascii() and cleaned.isalnum()):
+            raise ValueError("booking_code: 10 letters and digits")
+        return cleaned
+
+    @field_validator("phone")
+    @classmethod
+    def clean_phone(cls, value: str) -> str:
+        return normalize_phone(value)
+
+
+class GuestBookingResponse(BaseModel):
+    """For the holder of code + phone. No name, phone, e-mail or internal id."""
+
+    booking_code: str
+    status: str
+    trip_status: str
+    operator_name: str
+    route_name: str
+    departure_time: datetime
+    pickup_name: str
+    pickup_address: str
+    pickup_time: datetime
+    dropoff_name: str
+    dropoff_address: str
+    dropoff_time: datetime
+    seats: int
+    seat_numbers: list[int]
+    fare_per_seat: Decimal
+    total_amount: Decimal
+    created_at: datetime
+
+
+class GuestInfo(BaseModel):
+    """Guest passenger of a booking, for ADMIN/STAFF only."""
+
+    booking_code: str
+    full_name: str
+    phone: str
+    email: Optional[str] = None
+    note: Optional[str] = None
+
+
 class RideBookingResponse(_Out):
     id: UUID
     ride_trip_id: UUID
@@ -258,6 +337,7 @@ class RideBookingResponse(_Out):
     boarded_at: Optional[datetime] = None
     alighted_at: Optional[datetime] = None
     created_at: datetime
+    guest: Optional[GuestInfo] = None  # set for ADMIN/STAFF when the booking was made without an account
 
 
 class ManifestEntry(BaseModel):

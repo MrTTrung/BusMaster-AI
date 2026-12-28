@@ -166,6 +166,17 @@ class RideBooking(TenantScoped, Base):
     customer = relationship("Customer")
 
 
+class RideGuestBooking(TenantScoped, Base):
+    """Code and idempotency key of a booking made without an account (migration c4e6a8b0d2f4)."""
+
+    __tablename__ = "ride_guest_bookings"
+
+    booking_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("ride_bookings.id"), primary_key=True)
+    booking_code: Mapped[str] = mapped_column(String(10), nullable=False, unique=True)
+    idempotency_key: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    created_at: Mapped[datetime] = _created()
+
+
 class RideSeatSegment(TenantScoped, Base):
     """One sold (seat, segment). The primary key is the no-double-booking guarantee."""
 

@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from sqlalchemy.orm import Session
 
-from app.models.mobility import RideBooking, RideTrip, Route
+from app.models.customer import Customer
+from app.models.mobility import RideBooking, RideGuestBooking, RideTrip, Route
 from app.models.vehicle import Vehicle
 from app.services.mobility import inventory
 
@@ -41,7 +42,22 @@ def trip_view(db: Session, trip: RideTrip) -> dict:
     }
 
 
-def booking_views(db: Session, bookings: list[RideBooking]) -> list[dict]:
+def _guests(db: Session, bookings: list[RideBooking]) -> dict:
+    """Booking id -> code and contact of the guest passenger. Guest bookings have no booked_by."""
+    ids = [b.id for b in bookings if b.booked_by is None]
+    if not ids:
+        return {}
+    rows = (db.query(RideGuestBooking, Customer)
+            .join(RideBooking, RideBooking.id == RideGuestBooking.booking_id)
+            .join(Customer, Customer.id == RideBooking.customer_id)
+            .filter(RideGuestBooking.booking_id.in_(ids)))
+    return {g.booking_id: {"booking_code": g.booking_code, "full_name": c.full_name, "phone": c.phone,
+                           "email": c.email, "note": c.notes} for g, c in rows}
+
+
+def booking_views(db: Session, bookings: list[RideBooking], *, guest_contact: bool = False) -> list[dict]:
+    """``guest_contact``: only for ADMIN/STAFF; a driver never gets contact data (P-08)."""
+    guests = _guests(db, bookings) if guest_contact else {}
     seats = inventory.seat_numbers(db, [b.id for b in bookings])
     out = []
     for b in bookings:
@@ -55,6 +71,6 @@ def booking_views(db: Session, bookings: list[RideBooking]) -> list[dict]:
             "seats": b.seats, "seat_numbers": seats.get(b.id, []), "fare_per_seat": b.fare_per_seat,
             "total_amount": b.total_amount, "status": b.status, "trip_status": b.trip.status,
             "cancel_reason": b.cancel_reason, "cancelled_at": b.cancelled_at, "boarded_at": b.boarded_at,
-            "alighted_at": b.alighted_at, "created_at": b.created_at,
+            "alighted_at": b.alighted_at, "created_at": b.created_at, "guest": guests.get(b.id),
         })
     return out

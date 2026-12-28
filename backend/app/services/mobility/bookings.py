@@ -2,7 +2,8 @@
 
 Booking:
 - CUSTOMER books for itself (its customer profile); ADMIN/STAFF (trip's
-  branch) book for a customer of the company.
+  branch) book for a customer of the company. A visitor without an account
+  books through guest.py.
 - The trip row is locked (SELECT ... FOR UPDATE): concurrent bookings of one
   trip run one after the other; the seat primary key is the second guard.
 - Trip OPEN, or IN_PROGRESS while the pickup stop has not been left.
@@ -80,6 +81,17 @@ def create_booking(db: Session, user: User, data: RideBookingCreate) -> RideBook
     trip = load_trip(db, data.ride_trip_id, lock=True)
     if user.role in STAFF_ROLES:
         require_branch(user, trip.branch_id, not_found="Trip not found")
+    booking = place(db, trip, customer, data, booked_by=user)
+    commit(db, "The seat was just taken: please try again")
+    return get_booking_row(db, booking.id)
+
+
+def place(db: Session, trip: RideTrip, customer: Customer, data, *, booked_by: Optional[User],
+          **audit_extra) -> RideBooking:
+    """Check the trip and take the seats; ``trip`` is already locked and the caller commits.
+
+    The only way to make a booking: accounts (create_booking) and guests (guest.create).
+    """
     if demo.is_demo(db, trip.organization_id):
         raise fail(db, conflict(demo.DEMO_REFUSAL))
     if trip.status not in ("OPEN", "IN_PROGRESS"):
@@ -109,14 +121,13 @@ def create_booking(db: Session, user: User, data: RideBookingCreate) -> RideBook
         id=uuid.uuid4(), branch_id=trip.branch_id, ride_trip_id=trip.id, customer_id=customer.id,
         pickup_order=pickup.stop_order, dropoff_order=dropoff.stop_order, seats=data.seats,
         fare_per_seat=fare.amount_per_seat, total_amount=fare.amount_per_seat * data.seats,
-        status="BOOKED", booked_by=user.id)
+        status="BOOKED", booked_by=booked_by.id if booked_by else None)
     db.add(booking)
     db.flush()
     inventory.hold(db, trip.id, booking.id, free[:data.seats], pickup.stop_order, dropoff.stop_order)
-    audit.stage(db, user, "ride_booking.create", target=booking,
-                after=lambda b: audit.snapshot(b, BOOKING_FIELDS))
-    commit(db, "The seat was just taken: please try again")
-    return get_booking_row(db, booking.id)
+    audit.stage(db, booked_by, "ride_booking.create", target=booking,
+                after=lambda b: audit.snapshot(b, BOOKING_FIELDS), **audit_extra)
+    return booking
 
 
 def get_booking_row(db: Session, booking_id: uuid.UUID) -> RideBooking:

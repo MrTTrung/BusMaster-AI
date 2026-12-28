@@ -329,7 +329,7 @@ All: ADMIN, STAFF.
 - A CUSTOMER without a linked customer profile receives `403`.
 - A CUSTOMER cannot set `quoted_price` / `confirmed_price`.
 - New bookings are always created with `status="PENDING"`; the client cannot choose an initial status.
-- There is no guest path. Anonymous booking creation is not supported.
+- There is no guest path for Charter. Shared Ride has one: see §16.2, guest booking.
 - `passenger_count > 0` and `requested_seat_capacity > 0` are required by validation.
 - `return_time` must not be earlier than `departure_time`.
 
@@ -1237,6 +1237,19 @@ Prefix `/api/v1/mobility`. Branch scope as in §16.1 on every operations endpoin
 **Public (no account, the public company)** — an allow-list of fields only.
 - `GET /public/stops?search` → `{id, code, name, address, lat, lng}` of approved stops.
 - `GET /public/trips?from_stop_id&to_stop_id&on=YYYY-MM-DD` (day in Asia/Ho_Chi_Minh).
+
+**Guest booking (no account, 2026-12-28, migration `c4e6a8b0d2f4`)**
+
+- `POST /public/bookings`: `ride_trip_id`, `pickup_stop_id`, `dropoff_stop_id`, `seats`, `full_name`, `phone`, optional `email` and `note`, and `idempotency_key` (UUID made once per form). `201` with the ticket.
+  - Same trip, stop, fare and seat checks as every booking, under the same trip lock. Status `BOOKED`; no payment is created.
+  - The same key and same data return the first booking; the same key with other data: `409 GUEST_REQUEST_REUSED`.
+  - `403 GUEST_BOOKING_OFF`, `422 GUEST_TOO_MANY_SEATS`, `429 GUEST_BOOKING_RATE_LIMITED` (with `Retry-After`).
+- `POST /public/bookings/lookup`: `booking_code` and `phone`, both required (POST keeps the phone out of URLs and logs). Any mismatch: the same `404 GUEST_BOOKING_NOT_FOUND`. Too many failures: `429 GUEST_LOOKUP_RATE_LIMITED`.
+- The ticket has code, status, route, operator name, times, stops, seats and amounts. It has no name, phone, e-mail, note, cancel reason or internal id.
+- Each guest booking creates its own customer row with no user. It is never matched to an existing customer or account by phone.
+- ADMIN/STAFF get `guest` (`booking_code`, `full_name`, `phone`, `email`, `note`) on bookings in their scope; it is `null` for account bookings. DRIVER sees the passenger name only (P-08).
+- A guest cannot cancel online; staff cancel as usual.
+- Settings: `GUEST_BOOKING_ENABLED` (true), `GUEST_BOOKING_MAX_SEATS` (5), `GUEST_BOOKING_MAX_PER_IP` (10), `GUEST_BOOKING_MAX_PER_PHONE` (5), `GUEST_BOOKING_WINDOW_SECONDS` (3600), `GUEST_LOOKUP_MAX_FAILURES` (5, per IP and code), `GUEST_LOOKUP_MAX_FAILURES_PER_IP` (20), `GUEST_LOOKUP_WINDOW_SECONDS` (900). Counters live in the memory of one backend process.
   - Returns `{ride_trip_id, route_code, route_name, status, vehicle_type, seat_capacity, pickup_stop_id, dropoff_stop_id, pickup_time, dropoff_time, available_seats, fare_per_seat|null}`.
   - No plate, driver or customer data.
 

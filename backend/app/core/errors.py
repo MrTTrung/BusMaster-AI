@@ -60,6 +60,13 @@ MESSAGES: dict[str, tuple[str, str]] = {
     "Profile not created yet": ("PROFILE_NOT_FOUND", "Hồ sơ chưa được tạo."),
     "Too many comments, try again later": ("COMMENT_RATE_LIMITED", "Bạn bình luận quá nhanh. Vui lòng thử lại sau ít phút."),
     "Too many reports, try again later": ("COMMENT_REPORT_RATE_LIMITED", "Bạn báo cáo quá nhanh. Vui lòng thử lại sau ít phút."),
+    # guest booking (D-03, D-04)
+    "Guest booking is switched off": ("GUEST_BOOKING_OFF", "Đặt vé không cần tài khoản đang tạm tắt. Vui lòng đăng nhập để đặt."),
+    "Too many guest bookings, try again later": ("GUEST_BOOKING_RATE_LIMITED", "Bạn đặt vé quá nhiều lần. Vui lòng thử lại sau hoặc liên hệ nhà xe."),
+    "Too many booking lookups, try again later": ("GUEST_LOOKUP_RATE_LIMITED", "Bạn tra cứu sai quá nhiều lần. Vui lòng thử lại sau ít phút."),
+    "Too many seats for a guest booking": ("GUEST_TOO_MANY_SEATS", "Số ghế vượt quá mức cho phép khi đặt không cần tài khoản. Vui lòng đăng nhập để đặt."),
+    "This booking request was already used: please start again": ("GUEST_REQUEST_REUSED", "Yêu cầu đặt vé này đã được dùng. Vui lòng mở lại biểu mẫu và đặt lại."),
+    "Guest booking not found": ("GUEST_BOOKING_NOT_FOUND", "Không tìm thấy vé khớp với mã đặt chỗ và số điện thoại này."),
     # Social Mobility (SOC-5)
     "Comment is empty": ("COMMENT_EMPTY", "Bình luận không được để trống."),
     "Comment is too long": ("COMMENT_TOO_LONG", "Bình luận quá dài (tối đa 1000 ký tự)."),

@@ -7,6 +7,7 @@ import { FormAlert, FormField } from '@/components/ui/form-field';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useToast } from '@/components/ui/toast';
 import { getErrorMessage } from '@/lib/api-client';
+import { GuestLine } from '@/components/domain/guest-booking';
 import { LoadState, RideBookingStatusBadge, Section, TripStatusBadge, nativeSelect, useList } from '@/components/domain/ride-parts';
 import { LiveTripPanel } from '@/components/domain/live-trip-panel';
 import {
@@ -289,6 +290,7 @@ const TripBookingsDialog: React.FC<{ trip: RideTrip | null; onClose: () => void 
                   <p className="text-xs text-muted-foreground">
                     {b.seats} ghế{b.seatNumbers.length ? ` · số ${b.seatNumbers.join(', ')}` : ''} · đón {formatTime(b.pickupTime)}
                   </p>
+                  <GuestLine guest={b.guest} />
                   {b.status === 'BOOKED' && (cancelId === b.id ? (
                     <div className="flex gap-2">
                       <Input aria-label="Lý do huỷ vé" placeholder="Lý do huỷ (≥ 5 ký tự)" value={reason} onChange={(e) => setReason(e.target.value)} />
