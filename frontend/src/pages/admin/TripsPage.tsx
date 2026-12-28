@@ -34,12 +34,12 @@ const BOOKING_RESULTS_LIMIT = 10;
 const OPTION_LIMIT = 1000; // API maximum page size
 
 const STATUS_STYLES: Record<string, string> = {
-  PLANNED: 'bg-blue-50 dark:bg-blue-950/40 border-blue-200 text-blue-700 dark:text-blue-300',
-  STARTED: 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 text-emerald-700 dark:text-emerald-300',
-  ARRIVED_PICKUP: 'bg-indigo-50 dark:bg-indigo-950/40 border-indigo-200 text-indigo-700 dark:text-indigo-300',
-  COMPLETED: 'bg-muted border-border text-muted-foreground',
-  INCIDENT: 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 text-rose-700 dark:text-rose-300',
-  CANCELLED: 'bg-muted border-border text-muted-foreground line-through',
+  PLANNED: 'bg-info-subtle border-info-border text-info-text',
+  STARTED: 'bg-active-subtle border-active-border text-active-text',
+  ARRIVED_PICKUP: 'bg-warning-subtle border-warning-border text-warning-text',
+  COMPLETED: 'bg-success-subtle border-success-border text-success-text',
+  INCIDENT: 'bg-danger-subtle border-danger-border text-danger-text',
+  CANCELLED: 'bg-danger-subtle border-danger-border text-danger-text line-through',
 };
 
 const INCIDENT_TYPE_LABELS: Record<IncidentType, string> = {

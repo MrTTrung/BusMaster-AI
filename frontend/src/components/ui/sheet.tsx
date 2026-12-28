@@ -36,7 +36,7 @@ const SheetContent = React.forwardRef<React.ElementRef<typeof DialogPrimitive.Co
     const returnFocusRef = React.useRef<HTMLElement | null>(null);
     return (
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-slate-950/40 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
+        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/60 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
         <DialogPrimitive.Content
           ref={ref}
           onOpenAutoFocus={(event) => {
@@ -51,15 +51,15 @@ const SheetContent = React.forwardRef<React.ElementRef<typeof DialogPrimitive.Co
             if (el && el.isConnected) { event.preventDefault(); el.focus(); }
           }}
           className={cn(
-            'fixed inset-y-0 right-0 z-50 flex h-full w-full flex-col border-l bg-background shadow-xl sm:max-w-lg',
-            'duration-300 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=open]:slide-in-from-right data-[state=closed]:slide-out-to-right',
+            'fixed inset-y-0 right-0 z-50 flex h-full w-full flex-col border-l bg-card text-card-foreground shadow-lg sm:max-w-lg',
+            'duration-base data-[state=closed]:duration-fast data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=open]:slide-in-from-right data-[state=closed]:slide-out-to-right',
             className,
           )}
           {...props}
         >
           <div className="flex items-start justify-between gap-4 border-b px-5 py-4 sm:px-6">
             <div className="min-w-0 space-y-1">{header}</div>
-            <DialogPrimitive.Close className="-mr-1 rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <DialogPrimitive.Close className="-mr-2 -mt-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
               <X className="h-4 w-4" aria-hidden="true" />
               <span className="sr-only">Đóng</span>
             </DialogPrimitive.Close>

@@ -12,14 +12,15 @@ import {
 /* Shared Ride UI pieces: status badges (label + colour, never colour alone)
  * and one loading / error / empty / content switch used by every list. */
 
-type Tone = 'success' | 'warning' | 'danger' | 'info' | 'secondary';
+// One meaning per colour everywhere: running is `active`, done is `success`.
+type Tone = 'success' | 'warning' | 'danger' | 'info' | 'active' | 'neutral';
 
-const STOP_TONE: Record<StopStatus, Tone> = { PENDING_APPROVAL: 'warning', APPROVED: 'success', INACTIVE: 'secondary' };
+const STOP_TONE: Record<StopStatus, Tone> = { PENDING_APPROVAL: 'warning', APPROVED: 'success', INACTIVE: 'neutral' };
 const TRIP_TONE: Record<RideTripStatus, Tone> = {
-  SCHEDULED: 'secondary', OPEN: 'info', IN_PROGRESS: 'warning', COMPLETED: 'success', CANCELLED: 'danger',
+  SCHEDULED: 'neutral', OPEN: 'info', IN_PROGRESS: 'active', COMPLETED: 'success', CANCELLED: 'danger',
 };
 const BOOKING_TONE: Record<RideBookingStatus, Tone> = {
-  BOOKED: 'info', BOARDED: 'warning', COMPLETED: 'success', CANCELLED: 'secondary', NO_SHOW: 'danger',
+  BOOKED: 'info', BOARDED: 'active', COMPLETED: 'success', CANCELLED: 'danger', NO_SHOW: 'warning',
 };
 
 export const StopStatusBadge = ({ status }: { status: StopStatus }) => (
@@ -81,4 +82,4 @@ export const Section = ({ title, actions, children, id }: { title: string; actio
   </section>
 );
 
-export const nativeSelect = 'h-9 rounded-md border bg-background px-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring';
+export const nativeSelect = 'h-9 rounded-md border border-input bg-card px-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring';

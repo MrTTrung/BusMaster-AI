@@ -23,6 +23,7 @@ import { Button } from '@/components/ui/button';
 import { SimpleTooltip } from '@/components/ui/tooltip';
 import { AdminTriggerFace, adminTriggerClass } from './account-trigger';
 import { cn } from '@/lib/utils';
+import { useTheme } from '@/lib/theme';
 import { useAuth } from '@/context/AuthContext';
 import { DemoBanner } from '@/components/layout/DemoBanner';
 import { ROLE_LABELS } from '@/services/users';
@@ -70,16 +71,12 @@ export const AdminLayout: React.FC = () => {
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
-  const [isDarkMode, setIsDarkMode] = useState(() => document.documentElement.classList.contains('dark'));
+  const { isDark: isDarkMode, setPreference } = useTheme();
   const location = useLocation();
   const { user, logout } = useAuth();
   const isAdmin = user?.role?.toUpperCase() === 'ADMIN';
 
-  const toggleDarkMode = () => {
-    const next = !isDarkMode;
-    setIsDarkMode(next);
-    document.documentElement.classList.toggle('dark', next);
-  };
+  const toggleDarkMode = () => setPreference(isDarkMode ? 'light' : 'dark');
 
   const toggleCollapsed = () => {
     const next = !collapsed;
@@ -168,7 +165,7 @@ export const AdminLayout: React.FC = () => {
   const iconOnly = collapsed && !mobileOpen;
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-background flex flex-col antialiased">
+    <div className="min-h-screen bg-background flex flex-col antialiased">
       <a
         href={`#${MAIN_ID}`}
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-md focus:bg-primary focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-primary-foreground"
@@ -180,7 +177,7 @@ export const AdminLayout: React.FC = () => {
       {mobileOpen && (
         <div
           aria-hidden="true"
-          className="fixed inset-0 z-40 bg-slate-900/50 lg:hidden"
+          className="fixed inset-0 z-40 bg-black/60 lg:hidden"
           onClick={() => setMobileOpen(false)}
         />
       )}
@@ -188,7 +185,7 @@ export const AdminLayout: React.FC = () => {
       <div ref={topRef} className="sticky top-0 z-30">
       <DemoBanner />
       {/* Top Header */}
-      <header className="h-16 border-b bg-background/95 backdrop-blur-md px-4 lg:px-6 flex items-center justify-between">
+      <header className="h-16 border-b bg-card/95 backdrop-blur-md px-4 lg:px-6 flex items-center justify-between">
         <div className="flex items-center gap-3">
           <Button
             variant="ghost"
@@ -252,8 +249,8 @@ export const AdminLayout: React.FC = () => {
           aria-label="Điều hướng quản trị"
           style={{ top: topHeight, height: `calc(100vh - ${topHeight}px)` }}
           className={cn(
-            'fixed lg:sticky z-40 border-r bg-background flex flex-col',
-            'transition-[width,transform] duration-200 ease-out motion-reduce:transition-none',
+            'fixed lg:sticky z-40 border-r bg-card flex flex-col',
+            'transition-[width,transform] duration-base ease-enter motion-reduce:transition-none',
             collapsed ? 'lg:w-[72px] w-64' : 'w-64',
             // Off-canvas on mobile: hidden from the tab order when closed.
             mobileOpen ? 'translate-x-0 shadow-xl' : '-translate-x-full lg:translate-x-0 max-lg:invisible'
@@ -265,7 +262,7 @@ export const AdminLayout: React.FC = () => {
                 {iconOnly ? (
                   gi > 0 && <div className="mx-2 mb-3 h-px bg-border" aria-hidden="true" />
                 ) : (
-                  <p className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  <p className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                     {group.label}
                   </p>
                 )}
@@ -286,7 +283,7 @@ export const AdminLayout: React.FC = () => {
                               iconOnly && 'justify-center px-0',
                               isActive
                                 ? 'bg-primary/10 text-primary'
-                                : 'text-slate-600 dark:text-slate-300 hover:bg-muted hover:text-foreground'
+                                : 'text-muted-foreground hover:bg-muted hover:text-foreground'
                             )}
                           >
                             {isActive && !iconOnly && (

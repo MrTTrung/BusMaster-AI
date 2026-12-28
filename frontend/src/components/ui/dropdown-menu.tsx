@@ -1,5 +1,6 @@
 import * as React from 'react';
 import * as MenuPrimitive from '@radix-ui/react-dropdown-menu';
+import { Check } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 /**
@@ -21,7 +22,7 @@ const DropdownMenuContent = React.forwardRef<
       align={align}
       className={cn(
         'z-50 min-w-[14rem] overflow-hidden rounded-lg border bg-popover p-1 text-popover-foreground shadow-lg',
-        'motion-safe:data-[state=open]:animate-in motion-safe:data-[state=open]:fade-in-0 motion-safe:data-[state=open]:zoom-in-95',
+        'motion-safe:data-[state=open]:animate-in motion-safe:data-[state=open]:fade-in-0 motion-safe:data-[state=open]:zoom-in-95 duration-fast',
         className
       )}
       {...props}
@@ -39,7 +40,7 @@ const DropdownMenuItem = React.forwardRef<
     className={cn(
       'flex cursor-pointer select-none items-center gap-2 rounded-md px-2.5 py-2 text-sm outline-none transition-colors',
       'data-[highlighted]:bg-muted data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
-      tone === 'danger' && 'text-rose-700 data-[highlighted]:bg-rose-50 dark:text-rose-300 dark:data-[highlighted]:bg-rose-950/40',
+      tone === 'danger' && 'text-danger-text data-[highlighted]:bg-danger-subtle',
       '[&_svg]:h-4 [&_svg]:w-4 [&_svg]:shrink-0 [&_svg]:text-muted-foreground',
       className
     )}
@@ -47,6 +48,31 @@ const DropdownMenuItem = React.forwardRef<
   />
 ));
 DropdownMenuItem.displayName = 'DropdownMenuItem';
+
+const DropdownMenuRadioGroup = MenuPrimitive.RadioGroup;
+
+/** One choice of a radio group; the tick marks the current one. */
+const DropdownMenuRadioItem = React.forwardRef<
+  React.ElementRef<typeof MenuPrimitive.RadioItem>,
+  React.ComponentPropsWithoutRef<typeof MenuPrimitive.RadioItem>
+>(({ className, children, ...props }, ref) => (
+  <MenuPrimitive.RadioItem
+    ref={ref}
+    className={cn(
+      'flex cursor-pointer select-none items-center gap-2 rounded-md px-2.5 py-2 text-sm outline-none transition-colors',
+      'data-[highlighted]:bg-muted data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
+      '[&_svg]:h-4 [&_svg]:w-4 [&_svg]:shrink-0 [&_svg]:text-muted-foreground',
+      className
+    )}
+    {...props}
+  >
+    {children}
+    <MenuPrimitive.ItemIndicator className="ml-auto">
+      <Check aria-hidden="true" />
+    </MenuPrimitive.ItemIndicator>
+  </MenuPrimitive.RadioItem>
+));
+DropdownMenuRadioItem.displayName = 'DropdownMenuRadioItem';
 
 const DropdownMenuLabel = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => (
   <div className={cn('px-2.5 py-2 text-sm', className)} {...props} />
@@ -65,6 +91,8 @@ export {
   DropdownMenuTrigger,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
 };

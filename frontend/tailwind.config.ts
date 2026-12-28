@@ -1,5 +1,13 @@
 import type { Config } from 'tailwindcss';
 
+const tone = (name: string) => ({
+  DEFAULT: `hsl(var(--${name}))`,
+  foreground: `hsl(var(--${name}-foreground))`,
+  subtle: `hsl(var(--${name}-subtle))`,
+  text: `hsl(var(--${name}-text))`,
+  border: `hsl(var(--${name}-border))`,
+});
+
 const config: Config = {
   darkMode: ['class'],
   content: [
@@ -49,62 +57,65 @@ const config: Config = {
           DEFAULT: 'hsl(var(--card))',
           foreground: 'hsl(var(--card-foreground))',
         },
-        // Transportation & Domain Status Tokens
-        status: {
-          available: {
-            DEFAULT: '#059669',
-            bg: '#ECFDF5',
-            border: '#A7F3D0',
-            text: '#065F46',
-          },
-          reserved: {
-            DEFAULT: '#2563EB',
-            bg: '#EFF6FF',
-            border: '#BFDBFE',
-            text: '#1E40AF',
-          },
-          inTrip: {
-            DEFAULT: '#7C3AED',
-            bg: '#F5F3FF',
-            border: '#DDD6FE',
-            text: '#5B21B6',
-          },
-          maintenance: {
-            DEFAULT: '#D97706',
-            bg: '#FFFBEB',
-            border: '#FDE68A',
-            text: '#92400E',
-          },
-          inactive: {
-            DEFAULT: '#64748B',
-            bg: '#F1F5F9',
-            border: '#E2E8F0',
-            text: '#334155',
-          },
-        },
-        // Mobility brand accents (TASK 22). Additive: the app-wide `primary`
-        // token is unchanged; these are used by the auth shell and account pages.
+        // Semantic tones, one meaning each (values in src/index.css):
+        // bg-success text-success-foreground | bg-success-subtle text-success-text border-success-border
+        success: tone('success'),
+        warning: tone('warning'),
+        danger: tone('danger'),
+        info: tone('info'),
+        active: tone('active'),
+        ai: tone('ai'),
+        neutral: tone('neutral'),
+        // Brand accents. `navy` and `sky` are fixed (the navy panels look the same in
+        // both themes); the others follow the theme tokens.
         brand: {
           navy: '#102A43',
           'navy-soft': '#1B3A5C',
-          blue: '#2563EB',
           sky: '#38BDF8',
-          teal: '#0D9488',
-          ink: '#172B4D',
-          mist: '#F8FAFC',
-        },
-        ai: {
-          DEFAULT: '#7C3AED',
-          light: '#F5F3FF',
-          border: '#DDD6FE',
-          dark: '#4C1D95',
-          text: '#5B21B6',
+          blue: 'hsl(var(--primary))',
+          teal: 'hsl(var(--ai))',
+          ink: 'hsl(var(--foreground))',
+          mist: 'hsl(var(--background))',
         },
       },
       borderRadius: {
-        lg: 'var(--radius)',
-        md: 'calc(var(--radius) - 2px)',
-        sm: 'calc(var(--radius) - 4px)',
+        // 6 / 8 / 10 / 12 / 16 px: small parts, controls, inner boxes, cards, dialogs
+        sm: 'calc(var(--radius) - 2px)',
+        md: 'var(--radius)',
+        lg: 'calc(var(--radius) + 2px)',
+        xl: 'calc(var(--radius) + 4px)',
+        '2xl': 'calc(var(--radius) + 8px)',
+      },
+      boxShadow: {
+        xs: 'var(--shadow-xs)',
+        sm: 'var(--shadow-sm)',
+        DEFAULT: 'var(--shadow-sm)',
+        md: 'var(--shadow-md)',
+        lg: 'var(--shadow-lg)',
+        xl: 'var(--shadow-lg)',
+      },
+      // Named text styles; lib/utils.ts tells tailwind-merge that these are sizes.
+      fontSize: {
+        display: ['2.5rem', { lineHeight: '3rem', letterSpacing: '-0.02em', fontWeight: '700' }],
+        h1: ['1.5rem', { lineHeight: '2rem', letterSpacing: '-0.015em', fontWeight: '600' }],
+        h2: ['1.125rem', { lineHeight: '1.75rem', letterSpacing: '-0.01em', fontWeight: '600' }],
+        h3: ['1rem', { lineHeight: '1.5rem', fontWeight: '600' }],
+        body: ['0.875rem', { lineHeight: '1.375rem' }],
+        label: ['0.875rem', { lineHeight: '1.25rem', fontWeight: '500' }],
+        caption: ['0.75rem', { lineHeight: '1.125rem' }],
+        stat: ['1.75rem', { lineHeight: '2.25rem', letterSpacing: '-0.015em', fontWeight: '600' }],
+      },
+      transitionDuration: {
+        DEFAULT: 'var(--duration-fast)',
+        instant: 'var(--duration-instant)',
+        fast: 'var(--duration-fast)',
+        base: 'var(--duration-base)',
+        slow: 'var(--duration-slow)',
+      },
+      transitionTimingFunction: {
+        DEFAULT: 'var(--ease-enter)',
+        enter: 'var(--ease-enter)',
+        exit: 'var(--ease-exit)',
       },
       fontFamily: {
         sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],

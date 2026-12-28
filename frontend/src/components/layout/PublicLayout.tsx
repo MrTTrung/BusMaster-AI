@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { PublicTriggerFace, publicTriggerClass } from './account-trigger';
 import { useAuth } from '@/context/AuthContext';
 import { NotificationBell } from '@/components/social/notification-bell';
+import { ThemeSwitch } from '@/components/layout/theme-switch';
 import { DemoBanner } from '@/components/layout/DemoBanner';
 import { supportContact, hasSupportContact } from '@/lib/support-contact';
 import { ROLE_LABELS } from '@/services/users';
@@ -16,7 +17,7 @@ const PublicAccountMenu = lazy(() => import('./account-menus').then((m) => ({ de
 const navClass = ({ isActive }: { isActive: boolean }) =>
   cn(
     'rounded-md px-1 py-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-    isActive ? 'text-primary font-semibold' : 'text-slate-600 hover:text-foreground dark:text-slate-300'
+    isActive ? 'text-primary font-semibold' : 'text-muted-foreground hover:text-foreground'
   );
 
 export const PublicLayout: React.FC = () => {
@@ -40,7 +41,7 @@ export const PublicLayout: React.FC = () => {
       </a>
       <DemoBanner checkPublicSite />
 
-      <header className="sticky top-0 z-30 border-b bg-background/95 backdrop-blur-md">
+      <header className="sticky top-0 z-30 border-b bg-card/95 backdrop-blur-md">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
           <Link
             to="/"
@@ -81,7 +82,7 @@ export const PublicLayout: React.FC = () => {
               </Suspense>
             ) : (
               <>
-                <Button variant="ghost" size="sm" onClick={() => navigate('/login')} className="text-slate-600">
+                <Button variant="ghost" size="sm" onClick={() => navigate('/login')} className="text-muted-foreground">
                   Đăng nhập
                 </Button>
                 <Button variant="outline" size="sm" onClick={() => navigate('/register')} className="hidden sm:inline-flex">
@@ -133,7 +134,7 @@ export const PublicLayout: React.FC = () => {
           {supportContact.phoneHref && (
             <a
               href={supportContact.phoneHref}
-              className="flex items-center gap-2 rounded-full bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white shadow-lg hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+              className="flex items-center gap-2 rounded-full bg-success px-4 py-2.5 text-sm font-semibold text-success-foreground shadow-lg hover:bg-success/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
             >
               <PhoneCall className="h-4 w-4" aria-hidden="true" />
               Gọi {supportContact.phone}
@@ -142,7 +143,7 @@ export const PublicLayout: React.FC = () => {
         </div>
       )}
 
-      <footer className="border-t bg-slate-50 dark:bg-muted/30 text-sm text-muted-foreground">
+      <footer className="border-t bg-muted/50 text-sm text-muted-foreground">
         <div className="max-w-7xl mx-auto grid gap-8 px-4 sm:px-6 lg:px-8 py-10 md:grid-cols-3">
           <div className="space-y-2">
             <div className="flex items-center gap-2 font-semibold text-foreground">
@@ -172,7 +173,10 @@ export const PublicLayout: React.FC = () => {
           </div>
         </div>
         <div className="border-t">
-          <p className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 text-xs">© {new Date().getFullYear()} AI Smart Bus</p>
+          <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 lg:px-8 py-4">
+            <p className="text-xs">© {new Date().getFullYear()} AI Smart Bus</p>
+            <ThemeSwitch />
+          </div>
         </div>
       </footer>
     </div>

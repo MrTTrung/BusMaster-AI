@@ -1,5 +1,15 @@
 import { type ClassValue, clsx } from 'clsx';
-import { twMerge } from 'tailwind-merge';
+import { extendTailwindMerge } from 'tailwind-merge';
+
+// The named text styles in tailwind.config.ts are sizes. Without this,
+// tailwind-merge would read `text-h1` as a colour and drop it next to `text-foreground`.
+const twMerge = extendTailwindMerge({
+  extend: {
+    classGroups: {
+      'font-size': [{ text: ['display', 'h1', 'h2', 'h3', 'body', 'label', 'caption', 'stat'] }],
+    },
+  },
+});
 
 /**
  * Combines tailwind and conditional class names safely

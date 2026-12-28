@@ -7,15 +7,19 @@ const badgeVariants = cva(
   {
     variants: {
       variant: {
-        default: 'border-transparent bg-primary text-primary-foreground shadow',
+        default: 'border-transparent bg-primary text-primary-foreground',
         secondary: 'border-transparent bg-secondary text-secondary-foreground',
-        destructive: 'border-transparent bg-rose-600 text-white',
+        destructive: 'border-transparent bg-destructive text-destructive-foreground',
         outline: 'text-foreground',
-        success: 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300',
-        warning: 'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300',
-        danger: 'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300',
-        info: 'border-sky-200 bg-sky-50 text-sky-700 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-300',
-        ai: 'border-teal-200 bg-teal-50 text-teal-800 dark:border-teal-800 dark:bg-teal-950/40 dark:text-teal-300',
+        // Tones: success done | warning waiting | danger failed or cancelled | info planned |
+        // active confirmed or running | ai suggested by AI | neutral not in use
+        success: 'border-success-border bg-success-subtle text-success-text',
+        warning: 'border-warning-border bg-warning-subtle text-warning-text',
+        danger: 'border-danger-border bg-danger-subtle text-danger-text',
+        info: 'border-info-border bg-info-subtle text-info-text',
+        active: 'border-active-border bg-active-subtle text-active-text',
+        ai: 'border-ai-border bg-ai-subtle text-ai-text',
+        neutral: 'border-neutral-border bg-neutral-subtle text-neutral-text',
       },
     },
     defaultVariants: {

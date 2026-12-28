@@ -9,7 +9,10 @@ import { AnimatePresence, LazyMotion, MotionConfig, domAnimation, m, useReducedM
  * would still fade opacity).
  */
 
+// Same values as --ease-enter and --duration-* in src/index.css (seconds here).
 const EASE = [0.22, 1, 0.36, 1] as const;
+const FAST = 0.16;
+const BASE = 0.24;
 const INSTANT = { duration: 0 } as const;
 
 export const MotionScope: React.FC<{ children: React.ReactNode }> = ({ children }) => (
@@ -26,7 +29,7 @@ export const FadeIn: React.FC<{ children: React.ReactNode; delay?: number; class
   const reduce = useReducedMotion();
   return (
     <Tag className={className} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
-      transition={reduce ? INSTANT : { duration: 0.35, ease: EASE, delay }}>
+      transition={reduce ? INSTANT : { duration: BASE, ease: EASE, delay }}>
       {children}
     </Tag>
   );
@@ -50,7 +53,7 @@ export const StepTransition: React.FC<{ stepKey: string | number; direction: 1 |
       initial="enter"
       animate="center"
       exit="exit"
-      transition={reduce ? INSTANT : { duration: 0.22, ease: EASE }}
+      transition={reduce ? INSTANT : { duration: BASE, ease: EASE }}
     >
       {children}
     </m.div>
@@ -64,7 +67,7 @@ export const SwapFade: React.FC<{ swapKey: string; children: React.ReactNode; cl
   return (
     <AnimatePresence mode="wait" initial={false}>
       <m.div key={swapKey} className={className} initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }}
-        exit={{ opacity: 0, scale: 0.98 }} transition={reduce ? INSTANT : { duration: 0.18, ease: EASE }}>
+        exit={{ opacity: 0, scale: 0.98 }} transition={reduce ? INSTANT : { duration: FAST, ease: EASE }}>
         {children}
       </m.div>
     </AnimatePresence>

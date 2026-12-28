@@ -23,11 +23,11 @@ import type { Trip } from '@/types';
  * departure time and route are only shown when the trip has stops.
  */
 
-const TONE: Record<string, 'info' | 'success' | 'warning' | 'danger' | 'secondary'> = {
+const TONE: Record<string, 'info' | 'active' | 'success' | 'warning' | 'danger'> = {
   PLANNED: 'info',
-  STARTED: 'success',
+  STARTED: 'active',
   ARRIVED_PICKUP: 'warning',
-  COMPLETED: 'secondary',
+  COMPLETED: 'success',
   INCIDENT: 'danger',
   CANCELLED: 'danger',
 };
@@ -193,7 +193,7 @@ export const DriverTripsPage: React.FC = () => {
           </ul>
 
           {selected && (
-            <section ref={detailRef} aria-labelledby="trip-detail-title" className="scroll-mt-20 rounded-xl border bg-card shadow-xs">
+            <section ref={detailRef} aria-labelledby="trip-detail-title" className="scroll-mt-32 rounded-xl border bg-card shadow-xs">
               <div className="flex flex-wrap items-start justify-between gap-2 border-b p-4">
                 <div>
                   <h2 id="trip-detail-title" className="text-base font-semibold text-foreground">Chi tiết chuyến</h2>

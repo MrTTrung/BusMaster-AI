@@ -27,8 +27,8 @@ const AUTO_DISMISS_MS = 5000;
 
 const variantStyles: Record<ToastVariant, string> = {
   success:
-    'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-200',
-  error: 'border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-800 dark:bg-rose-950 dark:text-rose-200',
+    'border-success-border bg-success-subtle text-success-text',
+  error: 'border-danger-border bg-danger-subtle text-danger-text',
   info: 'border-border bg-popover text-popover-foreground',
 };
 
@@ -82,7 +82,7 @@ function ToastProvider({ children }: { children: React.ReactNode }) {
               key={item.id}
               className={cn(
                 'pointer-events-auto flex w-full items-start gap-2 rounded-lg border p-3 text-sm shadow-lg',
-                'motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-2',
+                'motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-2 duration-base',
                 variantStyles[item.variant]
               )}
             >

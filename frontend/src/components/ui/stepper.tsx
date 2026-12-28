@@ -19,9 +19,9 @@ export function Stepper({ steps, current, className }: StepperProps) {
           <li key={label} className="flex min-w-0 flex-1 items-center gap-2" aria-current={active ? 'step' : undefined}>
             <span className={cn(
               'flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold transition-colors duration-300',
-              done && 'bg-brand-navy text-white',
-              active && 'bg-brand-blue text-white ring-4 ring-brand-blue/15',
-              !done && !active && 'border border-slate-300 bg-white text-slate-500 dark:bg-card',
+              done && 'bg-primary/15 text-primary',
+              active && 'bg-primary text-primary-foreground ring-4 ring-primary/15',
+              !done && !active && 'border border-input bg-card text-muted-foreground',
             )}>
               {done ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : i + 1}
             </span>
@@ -29,7 +29,7 @@ export function Stepper({ steps, current, className }: StepperProps) {
               {label}
               {done && <span className="sr-only"> (đã xong)</span>}
             </span>
-            {i < steps.length - 1 && <span aria-hidden="true" className={cn('h-px flex-1 transition-colors duration-300', done ? 'bg-brand-navy' : 'bg-slate-200 dark:bg-border')} />}
+            {i < steps.length - 1 && <span aria-hidden="true" className={cn('h-px flex-1 transition-colors duration-300', done ? 'bg-primary' : 'bg-border')} />}
           </li>
         );
       })}

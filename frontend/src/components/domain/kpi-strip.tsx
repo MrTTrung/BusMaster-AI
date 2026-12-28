@@ -21,10 +21,10 @@ const COLUMNS: Record<number, string> = {
 };
 
 const TONE: Record<NonNullable<KpiItem['tone']>, string> = {
-  default: 'text-slate-500 bg-slate-100 dark:bg-muted',
-  warning: 'text-amber-700 bg-amber-50 dark:bg-amber-950/40 dark:text-amber-300',
-  danger: 'text-rose-700 bg-rose-50 dark:bg-rose-950/40 dark:text-rose-300',
-  success: 'text-emerald-700 bg-emerald-50 dark:bg-emerald-950/40 dark:text-emerald-300',
+  default: 'text-muted-foreground bg-muted',
+  warning: 'text-warning-text bg-warning-subtle',
+  danger: 'text-danger-text bg-danger-subtle',
+  success: 'text-success-text bg-success-subtle',
 };
 
 /**
@@ -65,7 +65,7 @@ export const KpiStrip: React.FC<{ items: KpiItem[]; className?: string; label?: 
         items.length % 2 === 1 && i === items.length - 1 && 'col-span-2 sm:col-span-1'
       );
       return to ? (
-        <Link key={l} to={to} className={cn(cell, 'transition-colors hover:bg-slate-50 dark:hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring')}>
+        <Link key={l} to={to} className={cn(cell, 'transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring')}>
           {body}
         </Link>
       ) : (

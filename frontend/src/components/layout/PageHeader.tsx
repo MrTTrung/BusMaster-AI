@@ -45,7 +45,7 @@ export const PageHeader: React.FC<PageHeaderProps> = ({ title, description, brea
           </ol>
         </nav>
       )}
-      <h1 className="text-2xl font-semibold tracking-tight text-foreground">{title}</h1>
+      <h1 className="text-h1 text-foreground">{title}</h1>
       {description && <p className="max-w-3xl text-sm text-muted-foreground">{description}</p>}
     </div>
     {actions && <div className="flex min-w-0 flex-wrap items-center gap-2 sm:justify-end">{actions}</div>}

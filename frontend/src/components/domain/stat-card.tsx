@@ -29,25 +29,25 @@ export const StatCard: React.FC<StatCardProps> = ({
   const getIconContainerStyle = () => {
     switch (variant) {
       case 'success':
-        return 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800';
+        return 'bg-success-subtle text-success-text border-success-border';
       case 'warning':
-        return 'bg-amber-50 text-amber-600 dark:bg-amber-950/40 dark:text-amber-400 border-amber-200 dark:border-amber-800';
+        return 'bg-warning-subtle text-warning-text border-warning-border';
       case 'danger':
-        return 'bg-rose-50 text-rose-600 dark:bg-rose-950/40 dark:text-rose-400 border-rose-200 dark:border-rose-800';
+        return 'bg-danger-subtle text-danger-text border-danger-border';
       case 'primary':
-        return 'bg-blue-50 text-blue-600 dark:bg-blue-950/40 dark:text-blue-400 border-blue-200 dark:border-blue-800';
+        return 'bg-primary/10 text-primary border-primary/20';
       default:
         return 'bg-muted text-muted-foreground border-border';
     }
   };
 
   return (
-    <Card className={cn('relative overflow-hidden transition-shadow duration-200 hover:shadow-md', className)}>
+    <Card className={cn('relative overflow-hidden transition-shadow duration-fast hover:shadow-md', className)}>
       <CardContent className="p-5">
         <div className="flex items-center justify-between">
-          <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{title}</p>
+          <p className="text-xs font-medium text-muted-foreground">{title}</p>
           <div className={cn('flex h-10 w-10 items-center justify-center rounded-lg border shadow-xs', getIconContainerStyle())}>
-            <Icon className="h-5 w-5" />
+            <Icon className="h-5 w-5" aria-hidden="true" />
           </div>
         </div>
 
@@ -57,14 +57,14 @@ export const StatCard: React.FC<StatCardProps> = ({
 
         {change && (
           <div className="mt-2 flex items-center text-xs">
-            {change.trend === 'up' && <TrendingUp className="mr-1 h-3.5 w-3.5 text-emerald-600" />}
-            {change.trend === 'down' && <TrendingDown className="mr-1 h-3.5 w-3.5 text-rose-600" />}
+            {change.trend === 'up' && <TrendingUp className="mr-1 h-3.5 w-3.5 text-success-text" />}
+            {change.trend === 'down' && <TrendingDown className="mr-1 h-3.5 w-3.5 text-danger-text" />}
             {change.trend === 'neutral' && <Minus className="mr-1 h-3.5 w-3.5 text-muted-foreground" />}
             <span
               className={cn(
                 'font-medium mr-1',
-                change.trend === 'up' && 'text-emerald-600 dark:text-emerald-400',
-                change.trend === 'down' && 'text-rose-600 dark:text-rose-400',
+                change.trend === 'up' && 'text-success-text',
+                change.trend === 'down' && 'text-danger-text',
                 change.trend === 'neutral' && 'text-muted-foreground'
               )}
             >

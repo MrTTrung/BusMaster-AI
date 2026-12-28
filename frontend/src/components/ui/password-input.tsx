@@ -38,7 +38,7 @@ export function PasswordStrength({ value, id }: { value: string; id?: string }) 
   if (/[^A-Za-z0-9]/.test(value)) score++;
   const level = value.length < 8 ? 0 : score <= 2 ? 1 : score <= 3 ? 2 : 3;
   const labels = ['Quá ngắn', 'Yếu', 'Khá', 'Mạnh'];
-  const colors = ['bg-rose-500', 'bg-amber-500', 'bg-sky-500', 'bg-emerald-600'];
+  const colors = ['bg-danger', 'bg-warning', 'bg-info', 'bg-success'];
   return (
     <div id={id} className="space-y-1" aria-live="polite">
       <div className="flex gap-1" aria-hidden="true">

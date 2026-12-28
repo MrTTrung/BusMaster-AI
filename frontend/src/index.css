@@ -1,69 +1,160 @@
+/*
+ * Design tokens (docs/frontend-redesign/03_DESIGN_SYSTEM_SPEC.md).
+ * This file is the single source for colour, radius, shadow and motion values;
+ * tailwind.config.ts only gives them class names. Colours are HSL triples so
+ * Tailwind can add opacity (bg-primary/10). design-tokens.test.ts checks every
+ * text/background pair below in both themes.
+ *
+ * Each tone (success, warning, danger, info, active, ai, neutral) has:
+ *   --<tone>             solid fill, and --<tone>-foreground for text on it
+ *   --<tone>-subtle      tinted background, --<tone>-text for text on it,
+ *   --<tone>-border      and its (decorative) border
+ */
+@import './styles/fonts.css';
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @layer base {
   :root {
-    --background: 0 0% 100%;
-    --foreground: 222 47% 11%;
+    color-scheme: light;
 
+    --background: 216 38.5% 97.5%;
+    --foreground: 216 50% 11.8%;
     --card: 0 0% 100%;
-    --card-foreground: 222 47% 11%;
-
+    --card-foreground: 216 50% 11.8%;
     --popover: 0 0% 100%;
-    --popover-foreground: 222 47% 11%;
-
-    /* Brand Primary: Transportation Blue (#1E40AF) */
-    --primary: 224 76% 40%;
+    --popover-foreground: 216 50% 11.8%;
+    --primary: 225.9 70.7% 40.2%; /* #1E40AF, brand blue */
     --primary-foreground: 0 0% 100%;
-
-    --secondary: 210 40% 96%;
-    --secondary-foreground: 222 47% 11%;
-
-    --muted: 210 40% 96.1%;
-    --muted-foreground: 215.4 16.3% 46.9%;
-
-    --accent: 214 100% 97%;
-    --accent-foreground: 224 76% 48%;
-
-    --destructive: 346 84% 61%;
+    --secondary: 213.3 36% 95.1%;
+    --secondary-foreground: 216 50% 11.8%;
+    --muted: 213.3 36% 95.1%;
+    --muted-foreground: 214.5 19.6% 40%;
+    --accent: 219 90.9% 95.7%;
+    --accent-foreground: 225.9 70.7% 40.2%;
+    --destructive: 345.3 82.7% 40.8%;
     --destructive-foreground: 0 0% 100%;
+    --border: 213.8 29.6% 89.4%;
+    --input: 215.4 17.5% 56.3%;
+    --ring: 225.9 70.7% 40.2%;
 
-    --border: 214 32% 91%;
-    --input: 214 32% 91%;
-    --ring: 224 76% 40%;
+    --success: 142.4 71.8% 29.2%;
+    --success-foreground: 0 0% 100%;
+    --success-subtle: 148 45.5% 93.5%;
+    --success-text: 152.7 69.9% 22.2%;
+    --success-border: 145.1 40.2% 79%;
+    --warning: 26 90.5% 37.1%;
+    --warning-foreground: 0 0% 100%;
+    --warning-subtle: 42.9 100% 93.1%;
+    --warning-text: 33.1 93.7% 24.7%;
+    --warning-border: 41.4 77% 77.8%;
+    --danger: 345.3 82.7% 40.8%;
+    --danger-foreground: 0 0% 100%;
+    --danger-subtle: 352.9 81% 95.9%;
+    --danger-text: 347.7 78.9% 35.3%;
+    --danger-border: 350.6 71.8% 86.1%;
+    --info: 201.3 96.3% 32.2%;
+    --info-foreground: 0 0% 100%;
+    --info-subtle: 208.7 85.2% 94.7%;
+    --info-text: 206.8 84.8% 28.4%;
+    --info-border: 208.1 76.2% 83.5%;
+    --active: 243.7 54.5% 41.4%;
+    --active-foreground: 0 0% 100%;
+    --active-subtle: 233.7 90.5% 95.9%;
+    --active-text: 243.7 54.5% 41.4%;
+    --active-border: 234.1 83.6% 88%;
+    --ai: 175.3 77.4% 26.1%;
+    --ai-foreground: 0 0% 100%;
+    --ai-subtle: 169.4 45.9% 92.7%;
+    --ai-text: 176.1 69.4% 21.8%;
+    --ai-border: 171.3 42.9% 78%;
+    --neutral: 214.5 19.6% 40%;
+    --neutral-foreground: 0 0% 100%;
+    --neutral-subtle: 213.3 36% 95.1%;
+    --neutral-text: 215 22.8% 31%;
+    --neutral-border: 214.7 27.5% 86.5%;
 
-    --radius: 0.5rem;
+    --radius: 0.5rem; /* controls; cards and dialogs step up from here */
+
+    --shadow-xs: 0 1px 2px 0 rgb(15 27 45 / 0.05);
+    --shadow-sm: 0 1px 3px 0 rgb(15 27 45 / 0.08), 0 1px 2px -1px rgb(15 27 45 / 0.06);
+    --shadow-md: 0 4px 10px -2px rgb(15 27 45 / 0.1), 0 2px 4px -2px rgb(15 27 45 / 0.06);
+    --shadow-lg: 0 12px 28px -6px rgb(15 27 45 / 0.16), 0 4px 10px -4px rgb(15 27 45 / 0.08);
+
+    --duration-instant: 100ms;
+    --duration-fast: 160ms;
+    --duration-base: 240ms;
+    --duration-slow: 360ms;
+    --ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
+    --ease-exit: cubic-bezier(0.4, 0, 1, 1);
   }
 
   .dark {
-    --background: 222 47% 7%;
-    --foreground: 210 40% 98%;
+    color-scheme: dark;
 
-    --card: 222 36% 11%;
-    --card-foreground: 210 40% 98%;
+    --background: 220 48.8% 8.4%;
+    --foreground: 216 48.4% 93.9%;
+    --card: 219.2 41.9% 12.2%;
+    --card-foreground: 216 48.4% 93.9%;
+    --popover: 219.2 41.9% 12.2%;
+    --popover-foreground: 216 48.4% 93.9%;
+    --primary: 219.7 100% 73.9%;
+    --primary-foreground: 220 48.8% 8.4%;
+    --secondary: 220.5 40.7% 17.8%;
+    --secondary-foreground: 216 48.4% 93.9%;
+    --muted: 220.5 40.7% 17.8%;
+    --muted-foreground: 214.5 26.3% 70.2%;
+    --accent: 220.5 40.7% 17.8%;
+    --accent-foreground: 216 48.4% 93.9%;
+    --destructive: 351.3 94.5% 71.4%;
+    --destructive-foreground: 220 48.8% 8.4%;
+    --border: 218.5 33.9% 22.5%;
+    --input: 220 21.3% 49.8%;
+    --ring: 219.7 100% 73.9%;
 
-    --popover: 222 36% 11%;
-    --popover-foreground: 210 40% 98%;
+    --success: 141.9 69.2% 58%;
+    --success-foreground: 220 48.8% 8.4%;
+    --success-subtle: 154.3 50% 11%;
+    --success-text: 146.7 59.2% 70.2%;
+    --success-border: 153.6 48.8% 23.7%;
+    --warning: 43.3 96.4% 56.3%;
+    --warning-foreground: 220 48.8% 8.4%;
+    --warning-subtle: 39.4 61.4% 11.2%;
+    --warning-text: 41.2 90.7% 66.3%;
+    --warning-border: 37.1 59.4% 25.1%;
+    --danger: 351.3 94.5% 71.4%;
+    --danger-foreground: 220 48.8% 8.4%;
+    --danger-subtle: 345 44.4% 14.1%;
+    --danger-text: 349.2 95.7% 81.8%;
+    --danger-border: 346.8 43.6% 30.6%;
+    --info: 198.4 93.2% 59.6%;
+    --info-foreground: 220 48.8% 8.4%;
+    --info-subtle: 208.6 62.9% 13.7%;
+    --info-text: 205.6 91.7% 76.5%;
+    --info-border: 207.9 57.5% 28.6%;
+    --active: 229.7 93.5% 81.8%;
+    --active-foreground: 220 48.8% 8.4%;
+    --active-subtle: 233.2 49.5% 21%;
+    --active-text: 233.6 100% 85.3%;
+    --active-border: 232.9 41.9% 39.8%;
+    --ai: 172.5 66% 50.4%;
+    --ai-foreground: 220 48.8% 8.4%;
+    --ai-subtle: 180 56.4% 10.8%;
+    --ai-text: 170.6 76.9% 64.3%;
+    --ai-border: 177.1 52.5% 23.1%;
+    --neutral: 214.5 26.3% 70.2%;
+    --neutral-foreground: 220 48.8% 8.4%;
+    --neutral-subtle: 220.5 40.7% 17.8%;
+    --neutral-text: 214.8 28.4% 78.6%;
+    --neutral-border: 218.2 30.1% 28.6%;
 
-    --primary: 217 91% 60%;
-    --primary-foreground: 0 0% 100%;
-
-    --secondary: 217 33% 18%;
-    --secondary-foreground: 210 40% 98%;
-
-    --muted: 217 33% 18%;
-    --muted-foreground: 215 20% 65%;
-
-    --accent: 217 33% 18%;
-    --accent-foreground: 210 40% 98%;
-
-    --destructive: 346 84% 61%;
-    --destructive-foreground: 0 0% 100%;
-
-    --border: 217 28% 22%;
-    --input: 217 28% 22%;
-    --ring: 217 91% 60%;
+    /* On dark surfaces depth comes from lighter cards and borders. */
+    --shadow-xs: 0 0 #0000;
+    --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.3);
+    --shadow-md: 0 4px 10px -2px rgb(0 0 0 / 0.4);
+    --shadow-lg: 0 12px 28px -6px rgb(0 0 0 / 0.55);
   }
 }
 
@@ -100,7 +191,7 @@
 
 /* Tabular numbers for financial and scheduling data */
 .font-tabular {
-  font-feature-settings: 'tnum' 1;
+  font-variant-numeric: tabular-nums;
 }
 
 /* Custom scrollbar for operations tables */
@@ -117,4 +208,20 @@
 }
 ::-webkit-scrollbar-thumb:hover {
   background: hsl(var(--muted-foreground) / 0.5);
+}
+
+/*
+ * Pages not redesigned yet still write these three palette colours by hand,
+ * without a dark variant: too dark on dark cards, and amber/emerald were also
+ * below 4.5:1 on white. Point them at the tone tokens in one place; a `dark:` or
+ * `hover:` class still wins. Delete each line once no page uses the class.
+ */
+.text-rose-600 {
+  color: hsl(var(--danger-text));
+}
+.text-amber-600 {
+  color: hsl(var(--warning-text));
+}
+.text-emerald-600 {
+  color: hsl(var(--success-text));
 }

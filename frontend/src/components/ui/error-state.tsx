@@ -26,7 +26,7 @@ function ErrorState({
       size="sm"
       variant="outline"
       onClick={onRetry}
-      className="gap-1.5 border-rose-300 text-rose-800 hover:bg-rose-100 dark:border-rose-800 dark:text-rose-200 dark:hover:bg-rose-950"
+      className="gap-1.5 border-danger-border text-danger-text hover:bg-danger-border/40 hover:text-danger-text"
     >
       <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" /> {retryLabel}
     </Button>
@@ -37,7 +37,7 @@ function ErrorState({
       <div
         role="alert"
         className={cn(
-          'flex flex-col gap-3 rounded-lg border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800 sm:flex-row sm:items-center sm:justify-between dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300',
+          'flex flex-col gap-3 rounded-lg border border-danger-border bg-danger-subtle p-4 text-sm text-danger-text sm:flex-row sm:items-center sm:justify-between',
           className
         )}
       >
@@ -56,13 +56,13 @@ function ErrorState({
     <div
       role="alert"
       className={cn(
-        'flex flex-col items-center justify-center rounded-lg border border-rose-200 bg-rose-50/60 px-6 py-14 text-center dark:border-rose-800 dark:bg-rose-950/30',
+        'flex flex-col items-center justify-center rounded-xl border border-danger-border bg-danger-subtle px-6 py-14 text-center',
         className
       )}
     >
-      <AlertTriangle className="mb-3 h-10 w-10 text-rose-600 dark:text-rose-400" aria-hidden="true" />
-      <p className="font-medium text-rose-900 dark:text-rose-200">{title}</p>
-      <p className="mt-1 max-w-md text-sm text-rose-800 dark:text-rose-300">{message}</p>
+      <AlertTriangle className="mb-3 h-10 w-10 text-danger" aria-hidden="true" />
+      <p className="font-medium text-danger-text">{title}</p>
+      <p className="mt-1 max-w-md text-sm text-danger-text">{message}</p>
       {retry && <div className="mt-4">{retry}</div>}
     </div>
   );

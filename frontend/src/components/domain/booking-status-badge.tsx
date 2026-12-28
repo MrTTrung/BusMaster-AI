@@ -15,42 +15,42 @@ export const BookingStatusBadge: React.FC<BookingStatusBadgeProps> = ({ status, 
     case 'PENDING':
       return (
         <Badge variant="warning" className="gap-1 font-medium">
-          {showIcon && <Clock className="w-3 h-3 text-amber-600 dark:text-amber-400" aria-hidden="true" />}
+          {showIcon && <Clock className="w-3 h-3" aria-hidden="true" />}
           Chờ xác nhận
         </Badge>
       );
     case 'QUOTED':
       return (
         <Badge variant="info" className="gap-1 font-medium">
-          {showIcon && <FileText className="w-3 h-3 text-sky-600 dark:text-sky-400" aria-hidden="true" />}
+          {showIcon && <FileText className="w-3 h-3" aria-hidden="true" />}
           Đã báo giá
         </Badge>
       );
     case 'CONFIRMED':
       return (
-        <Badge variant="default" className="gap-1 font-medium shadow-none">
-          {showIcon && <Lock className="w-3 h-3 text-white" aria-hidden="true" />}
+        <Badge variant="active" className="gap-1 font-medium">
+          {showIcon && <Lock className="w-3 h-3" aria-hidden="true" />}
           Đã xác nhận
         </Badge>
       );
     case 'COMPLETED':
       return (
         <Badge variant="success" className="gap-1 font-medium">
-          {showIcon && <CheckCircle className="w-3 h-3 text-emerald-600" aria-hidden="true" />}
+          {showIcon && <CheckCircle className="w-3 h-3" aria-hidden="true" />}
           Hoàn thành
         </Badge>
       );
     case 'REJECTED':
       return (
         <Badge variant="danger" className="gap-1 font-medium">
-          {showIcon && <Ban className="w-3 h-3 text-rose-600" aria-hidden="true" />}
+          {showIcon && <Ban className="w-3 h-3" aria-hidden="true" />}
           Đã từ chối
         </Badge>
       );
     case 'CANCELLED':
       return (
         <Badge variant="danger" className="gap-1 font-medium">
-          {showIcon && <XCircle className="w-3 h-3 text-rose-600" aria-hidden="true" />}
+          {showIcon && <XCircle className="w-3 h-3" aria-hidden="true" />}
           Đã hủy
         </Badge>
       );
@@ -63,9 +63,9 @@ export const BookingStatusBadge: React.FC<BookingStatusBadgeProps> = ({ status, 
 export const BookingOperationalBadge: React.FC<{ status: BookingOperationalStatus | null }> = ({ status }) => {
   if (!status) return null;
   return status === 'IN_TRIP' ? (
-    <Badge variant="ai" className="gap-1 font-medium"><PlayCircle className="w-3 h-3" aria-hidden="true" /> Đang chạy</Badge>
+    <Badge variant="active" className="gap-1 font-medium"><PlayCircle className="w-3 h-3" aria-hidden="true" /> Đang chạy</Badge>
   ) : (
-    <Badge variant="info" className="gap-1 font-medium"><ShieldCheck className="w-3 h-3" aria-hidden="true" /> Đã xếp xe</Badge>
+    <Badge variant="active" className="gap-1 font-medium"><ShieldCheck className="w-3 h-3" aria-hidden="true" /> Đã xếp xe</Badge>
   );
 };
 

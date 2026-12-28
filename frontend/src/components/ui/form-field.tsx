@@ -32,13 +32,13 @@ export function FormField({ id, label, required, hint, error, className, labelAs
       <div className="flex items-baseline justify-between gap-2">
         <label htmlFor={id} className="text-sm font-medium text-foreground">
           {label}
-          {required && <span className="ml-0.5 text-rose-600" aria-hidden="true">*</span>}
+          {required && <span className="ml-0.5 text-danger-text" aria-hidden="true">*</span>}
         </label>
         {labelAside}
       </div>
       {children({ id, 'aria-invalid': error ? true : undefined, 'aria-describedby': describedBy, error: Boolean(error) })}
       {error ? (
-        <p id={errorId} className="flex items-start gap-1 text-xs text-rose-600 dark:text-rose-400">
+        <p id={errorId} className="flex items-start gap-1 text-xs text-danger-text">
           <AlertCircle className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           {error}
         </p>
@@ -52,9 +52,9 @@ export function FormField({ id, label, required, hint, error, className, labelAs
 /** A form-level message (error or success) announced to screen readers. */
 export function FormAlert({ tone = 'error', children }: { tone?: 'error' | 'success' | 'info'; children: React.ReactNode }) {
   const styles = {
-    error: 'border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-900 dark:bg-rose-950/30 dark:text-rose-300',
-    success: 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-300',
-    info: 'border-sky-200 bg-sky-50 text-sky-900 dark:border-sky-900 dark:bg-sky-950/30 dark:text-sky-200',
+    error: 'border-danger-border bg-danger-subtle text-danger-text',
+    success: 'border-success-border bg-success-subtle text-success-text',
+    info: 'border-info-border bg-info-subtle text-info-text',
   }[tone];
   return (
     <div role={tone === 'error' ? 'alert' : 'status'} className={cn('rounded-lg border px-3.5 py-2.5 text-sm', styles)}>

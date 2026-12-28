@@ -6,9 +6,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>AI Smart Bus — Hệ Thống Đặt Xe & Quản Lý Đội Xe Thông Minh</title>
     <meta name="description" content="Nền tảng quản lý đội xe bus và đặt xe thông minh tích hợp trợ lý AI" />
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <!-- Sets the light/dark class before first paint. A separate file: the CSP forbids inline scripts. -->
+    <script src="/theme-init.js"></script>
+    <link rel="preload" as="font" type="font/woff2" href="/src/assets/fonts/inter-latin.woff2" crossorigin>
+    <link rel="preload" as="font" type="font/woff2" href="/src/assets/fonts/inter-vietnamese.woff2" crossorigin>
   </head>
   <body class="min-h-screen bg-background font-sans text-foreground antialiased selection:bg-primary/20 selection:text-primary">
     <div id="root"></div>

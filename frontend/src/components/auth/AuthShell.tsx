@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Bus, CalendarCheck2, ClipboardList, IdCard } from 'lucide-react';
 import { CoachIllustration } from '@/components/brand/coach-illustration';
 import { FadeIn, MotionScope } from '@/components/motion/motion';
+import { ThemeSwitch } from '@/components/layout/theme-switch';
 import { DemoBanner } from '@/components/layout/DemoBanner';
 
 /**
@@ -25,7 +26,7 @@ const BrandMark: React.FC<{ inverted?: boolean }> = ({ inverted }) => (
       : 'flex h-9 w-9 items-center justify-center rounded-xl bg-brand-navy text-white'}>
       <Bus className="h-5 w-5" aria-hidden="true" />
     </span>
-    <span className={inverted ? 'font-bold tracking-tight text-white' : 'font-bold tracking-tight text-brand-ink'}>AI SMART BUS</span>
+    <span className={inverted ? 'font-bold tracking-tight text-white' : 'font-bold tracking-tight text-foreground'}>AI SMART BUS</span>
   </Link>
 );
 
@@ -39,7 +40,7 @@ export interface AuthShellProps {
 export const AuthShell: React.FC<AuthShellProps> = ({ title, description, children, footer }) => (
   <MotionScope>
     <DemoBanner checkPublicSite />
-    <div className="min-h-screen bg-brand-mist lg:grid lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
+    <div className="min-h-screen bg-background lg:grid lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
       {/* Brand panel (desktop) */}
       <aside className="relative hidden overflow-hidden bg-brand-navy text-white lg:flex lg:flex-col lg:justify-between lg:p-12 xl:p-16">
         <div aria-hidden="true" className="pointer-events-none absolute -right-40 -top-40 h-[28rem] w-[28rem] rounded-full bg-brand-blue/20 blur-3xl" />
@@ -63,21 +64,22 @@ export const AuthShell: React.FC<AuthShellProps> = ({ title, description, childr
             ))}
           </ul>
         </div>
-        <p className="relative text-xs text-slate-400">© {new Date().getFullYear()} AI Smart Bus</p>
+        <p className="relative text-xs text-slate-300">© {new Date().getFullYear()} AI Smart Bus</p>
       </aside>
 
       {/* Form panel */}
       <main className="flex min-h-screen flex-col px-5 py-8 sm:px-8 lg:min-h-0 lg:justify-center lg:px-12">
         <div className="mx-auto w-full max-w-md lg:hidden"><BrandMark /></div>
         <FadeIn className="mx-auto mt-8 w-full max-w-md lg:mt-0">
-          <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm sm:p-8 dark:border-border dark:bg-card">
+          <div className="rounded-2xl border bg-card p-6 shadow-sm sm:p-8">
             <div className="mb-6 space-y-1.5">
-              <h1 className="text-2xl font-semibold tracking-tight text-brand-ink dark:text-foreground">{title}</h1>
-              {description && <p className="text-sm text-slate-600 dark:text-muted-foreground">{description}</p>}
+              <h1 className="text-2xl font-semibold tracking-tight text-foreground">{title}</h1>
+              {description && <p className="text-sm text-muted-foreground">{description}</p>}
             </div>
             {children}
           </div>
-          {footer && <div className="mt-6 text-center text-sm text-slate-600 dark:text-muted-foreground">{footer}</div>}
+          {footer && <div className="mt-6 text-center text-sm text-muted-foreground">{footer}</div>}
+          <div className="mt-6 flex justify-center"><ThemeSwitch /></div>
         </FadeIn>
       </main>
     </div>

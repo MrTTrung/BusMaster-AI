@@ -17,7 +17,7 @@ export interface TableSkeletonProps {
 /** Loading state for data tables: announces progress once, renders placeholder rows. */
 function TableSkeleton({ rows = 5, columns = 5, label = 'Đang tải dữ liệu...', className }: TableSkeletonProps) {
   return (
-    <div role="status" aria-live="polite" className={cn('rounded-lg border bg-card', className)}>
+    <div role="status" aria-live="polite" className={cn('rounded-xl border bg-card', className)}>
       <span className="sr-only">{label}</span>
       <div className="border-b bg-muted/30 px-4 py-3">
         <Skeleton className="h-3 w-1/3" />
@@ -53,7 +53,7 @@ function CardGridSkeleton({
     <div role="status" aria-live="polite" className={className}>
       <span className="sr-only">{label}</span>
       {Array.from({ length: cards }).map((_, i) => (
-        <div key={i} className="rounded-lg border bg-card p-5 space-y-4">
+        <div key={i} className="rounded-xl border bg-card p-5 space-y-4">
           <div className="flex items-start justify-between gap-4">
             <Skeleton className="h-5 w-1/2" />
             <Skeleton className="h-5 w-16 rounded-full" />

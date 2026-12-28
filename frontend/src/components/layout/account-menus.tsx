@@ -1,12 +1,16 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Activity, Bus, ClipboardList, ExternalLink, IdCard, LayoutDashboard, LogOut, MessagesSquare, UserRound } from 'lucide-react';
-import { AdminTriggerFace, PublicTriggerFace, adminTriggerClass, publicTriggerClass } from './account-trigger';
+import { AdminTriggerFace, DriverTriggerFace, PublicTriggerFace, adminTriggerClass, driverTriggerClass, publicTriggerClass } from './account-trigger';
+import { THEME_OPTIONS } from './theme-switch';
+import { THEME_LABELS, useTheme, type ThemePreference } from '@/lib/theme';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
@@ -34,6 +38,23 @@ const Identity: React.FC<Pick<AccountMenuProps, 'displayName' | 'email' | 'roleL
   </DropdownMenuLabel>
 );
 
+/** Same three choices in every account menu; picking one keeps the menu open. */
+const ThemeChoices: React.FC = () => {
+  const { preference, setPreference } = useTheme();
+  return (
+    <>
+      <p className="px-2.5 pb-1 pt-1.5 text-xs font-medium text-muted-foreground" aria-hidden="true">Giao diện</p>
+      <DropdownMenuRadioGroup aria-label="Giao diện" value={preference} onValueChange={(v) => setPreference(v as ThemePreference)}>
+        {THEME_OPTIONS.map(({ value, icon: Icon }) => (
+          <DropdownMenuRadioItem key={value} value={value} onSelect={(event) => event.preventDefault()}>
+            <Icon aria-hidden="true" /> {THEME_LABELS[value]}
+          </DropdownMenuRadioItem>
+        ))}
+      </DropdownMenuRadioGroup>
+    </>
+  );
+};
+
 export const AdminAccountMenu: React.FC<AccountMenuProps> = (props) => {
   const navigate = useNavigate();
   return (
@@ -50,6 +71,8 @@ export const AdminAccountMenu: React.FC<AccountMenuProps> = (props) => {
         <DropdownMenuItem onSelect={() => window.open('/', '_blank', 'noopener,noreferrer')}>
           <ExternalLink aria-hidden="true" /> Xem web khách hàng
         </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <ThemeChoices />
         <DropdownMenuSeparator />
         <DropdownMenuItem tone="danger" onSelect={props.onLogout}>
           <LogOut aria-hidden="true" /> Đăng xuất
@@ -101,6 +124,33 @@ export const PublicAccountMenu: React.FC<AccountMenuProps> = (props) => {
             <Bus aria-hidden="true" /> Chuyến được phân công
           </DropdownMenuItem>
         )}
+        <DropdownMenuSeparator />
+        <ThemeChoices />
+        <DropdownMenuSeparator />
+        <DropdownMenuItem tone="danger" onSelect={props.onLogout}>
+          <LogOut aria-hidden="true" /> Đăng xuất
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+};
+
+export const DriverAccountMenu: React.FC<AccountMenuProps> = (props) => {
+  const navigate = useNavigate();
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger aria-label={`Tài khoản: ${props.displayName}`} className={driverTriggerClass}>
+        <DriverTriggerFace initials={props.initials} />
+      </DropdownMenuTrigger>
+      {/* Items are at least 44px high: this menu is used by touch. */}
+      <DropdownMenuContent className="w-64 max-w-[calc(100vw-2rem)] [&_[role^=menuitem]]:min-h-11">
+        <Identity {...props} />
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={() => navigate('/profile')}>
+          <UserRound aria-hidden="true" /> Hồ sơ của tôi
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <ThemeChoices />
         <DropdownMenuSeparator />
         <DropdownMenuItem tone="danger" onSelect={props.onLogout}>
           <LogOut aria-hidden="true" /> Đăng xuất
