@@ -606,3 +606,50 @@ def test_writes_advice_and_reports_agree(env):
         for row in db.query(Trip).filter(Trip.vehicle_id == v.id):  # keep the LIMITed report short
             row.status = "CANCELLED"
         db.commit()
+
+
+# ---- Phase 2.7: a request without a return time ---------------------------------------
+
+@pytest.mark.parametrize("given,clock", [({"return_date": None, "return_time": None}, None), ({"return_date": None, "return_time": "18:00"}, "18:00")])
+def test_parse_without_a_full_return_time_asks_for_it_and_invents_nothing(env, given, clock):
+    class Recording(FakeLLM):
+        def generate_json(self, system, prompt, schema):
+            if "vehicle_id" in schema["properties"]:
+                self.offered = json.loads(prompt)
+            return super().generate_json(system, prompt, schema)
+
+    dep, staff = env["departure"], env["user"]("STAFF")
+    env["vehicle"](seats=29), env["driver"]()
+    fake = Recording(_extraction(dep, **given))
+    app.dependency_overrides[get_llm_client] = lambda: fake
+    before = _counts(env["db"])
+    body = client.post(f"{BASE}/parse-booking", json={"text": "Tạo chuyến Thái Nguyên đi Hà Nội, 25 khách"}, headers=_headers(staff)).json()
+    assert body["extracted"]["return_time"] is None and body["extracted"]["return_clock"] == clock
+    assert "Giờ về (giờ kết thúc dự kiến)" in body["missing_fields"] and body["missing_fields"][-1].startswith("Khách hàng")
+    assert any(q.startswith("Chuyến về ngày nào") for q in body["clarification_questions"])
+    assert body["availability"]["window_end"] is None
+    assert any("Chưa có giờ về" in n for n in body["availability"]["notes"])
+    assert fake.offered["yeu_cau"]["gio_ve"] == "chưa xác định"
+    assert _counts(env["db"]) == before
+
+
+def test_parse_with_a_return_time_is_unchanged(env):
+    dep, staff = env["departure"], env["user"]("STAFF")
+    env["vehicle"](seats=29), env["driver"]()
+    ret = dep + timedelta(hours=9)
+    app.dependency_overrides[get_llm_client] = lambda: FakeLLM(
+        _extraction(dep, return_date=ret.date().isoformat(), return_time=ret.strftime("%H:%M")))
+    body = client.post(f"{BASE}/parse-booking", json={"text": "Tạo chuyến Thái Nguyên đi Hà Nội, 25 khách"}, headers=_headers(staff)).json()
+    assert datetime.fromisoformat(body["availability"]["window_end"]) == ret
+    assert not any("Giờ về" in f for f in body["missing_fields"])
+
+
+def test_confirm_does_not_accept_a_stand_in_end(env):
+    """The departure (or an earlier time) sent as the end does not get past the P1 rule."""
+    dep, staff = env["departure"], env["user"]("STAFF")
+    v, d, c = env["vehicle"](seats=29), env["driver"](), env["customer"]()
+    before = _counts(env["db"])
+    for value in (None, "", dep.isoformat(), (dep - timedelta(minutes=1)).isoformat(), "Chưa xác định giờ kết thúc"):
+        r = client.post(f"{BASE}/confirm", json=_confirm_payload(dep, c, v, d, return_time=value), headers=_headers(staff))
+        assert r.status_code == 422, (value, r.text)
+    assert _counts(env["db"]) == before

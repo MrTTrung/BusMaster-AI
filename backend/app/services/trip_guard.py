@@ -68,6 +68,9 @@ VN_TZ = timezone(timedelta(hours=7), name="Asia/Ho_Chi_Minh")
 END_REQUIRED = "The booking needs a return_time before a trip is assigned"
 END_IN_USE = "return_time cannot be removed while the booking has trips"
 END_NOT_AFTER_START = "return_time must be later than departure_time"
+# What people and the AI read when an end is not known; never replaced by another time.
+NO_END = "Chưa xác định giờ kết thúc"
+NO_END_HOLDS = f"{NO_END}: xe và tài xế vẫn được giữ lịch cho đến khi đơn có giờ về hợp lệ"
 CHANGED_MEANWHILE = "The trip was changed by someone else, please try again"
 # A writer waits for a lock and then finds that the vehicle, driver or booking
 # is no longer the one it locked: it starts again, this many times.
@@ -119,6 +122,22 @@ def booking_window(departure: datetime, return_time: Optional[datetime]) -> tupl
 
 def overlaps(a_start: datetime, a_end: datetime, b_start: datetime, b_end: datetime) -> bool:
     return a_start < b_end and a_end > b_start
+
+
+def valid_return(booking: Booking) -> Optional[datetime]:
+    """The booking's return time, or None when it is missing or not after the departure."""
+    end = booking.return_time
+    return end if end is not None and end > booking.departure_time else None
+
+
+def known_end(trip: Trip, booking: Booking) -> Optional[datetime]:
+    """For display and AI input: the end that is really known, never a stand-in.
+
+    None for an unfinished trip means the vehicle and driver stay held
+    (occupied_until is 'infinity' for the same rows). Decides nothing.
+    """
+    end = valid_return(booking)
+    return trip.actual_end if end is None and is_finished(trip.status) else end
 
 
 def occupied_until(trip=Trip, booking=Booking):

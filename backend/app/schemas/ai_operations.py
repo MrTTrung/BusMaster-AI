@@ -75,6 +75,8 @@ class OpsTripIssue(BaseModel):
     trip_status: str
     departure_time: datetime
     return_time: Optional[datetime] = None
+    # The end that is really known; null = unknown (see OpsConflict.end_time).
+    end_time: Optional[datetime] = None
     license_plate: str
     driver_name: Optional[str] = None
     reasons: list[str]
@@ -85,9 +87,11 @@ class OpsConflict(BaseModel):
     other_trip_id: UUID
     shared: Literal["vehicle", "driver", "vehicle+driver"]
     departure_time: datetime
-    end_time: datetime
+    # null: the booking has no valid return time, so the vehicle and driver
+    # stay held until one is entered. Never filled with another time.
+    end_time: Optional[datetime] = None
     other_departure_time: datetime
-    other_end_time: datetime
+    other_end_time: Optional[datetime] = None
     license_plate: str
     other_license_plate: str
     driver_name: Optional[str] = None
@@ -181,7 +185,8 @@ class ConflictResolution(BaseModel):
     trip_id: UUID
     booking_id: UUID
     departure_time: datetime
-    end_time: datetime
+    # null = unknown; no alternatives are listed then.
+    end_time: Optional[datetime] = None
     required_seats: int
     replace: Literal["vehicle", "driver", "vehicle+driver"]
     vehicle_alternatives: list[AltVehicle]

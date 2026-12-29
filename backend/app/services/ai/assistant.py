@@ -75,6 +75,7 @@ Quy tắc bắt buộc:
 - Mọi ngày giờ là giờ Việt Nam (Asia/Ho_Chi_Minh). departure_date/return_date dạng YYYY-MM-DD,
   departure_time/return_time dạng HH:MM (24 giờ). Quy đổi "hôm nay", "ngày mai", "thứ Bảy này", "7 giờ sáng",
   "8h tối"... dựa trên thời điểm hiện tại được cung cấp. Không đoán giờ nếu yêu cầu không nêu giờ.
+  return_date/return_time chỉ điền khi yêu cầu nêu rõ; không suy ra từ ngày khởi hành, quãng đường hay thời lượng.
 - passenger_count là số khách. vehicle_capacity chỉ điền khi yêu cầu nêu rõ số chỗ (ví dụ "xe 29 chỗ").
   vehicle_class chỉ điền khi yêu cầu nêu loại xe bằng chữ (ví dụ "limousine", "giường nằm").
 - customer_phone chỉ gồm chữ số.
@@ -121,6 +122,8 @@ Quy tắc bắt buộc:
   gọi là "tài xế được chọn" và nêu hạng bằng, hạn bằng.
 - Chỉ dựa vào dữ liệu được cung cấp (số chỗ so với số khách, cảnh báo đăng kiểm/bảo hiểm, hạn bằng lái).
 - Nếu xe có cảnh báo, hãy nêu rõ trong lý do.
+- Nếu gio_ve là "chưa xác định": danh sách mới chỉ được kiểm tra tại thời điểm khởi hành. Không đoán giờ về; hãy nêu rõ
+  cần bổ sung giờ về trước khi tạo chuyến.
 - Đây chỉ là đề xuất; người điều hành sẽ quyết định.
 - Mỗi xe có "diem" (0-100) do hệ thống tính; ưu tiên xe điểm cao trừ khi có lý do rõ ràng từ dữ liệu."""
 
@@ -177,16 +180,18 @@ def _positive_int(value: Any) -> Optional[int]:
 
 
 RETURN_DATE_QUESTION = "Quý khách về ngày nào?"
+# Staff only: a trip cannot be created without it. Customers may leave it out.
+RETURN_MISSING = ("Giờ về (giờ kết thúc dự kiến)", "Chuyến về ngày nào, lúc mấy giờ?")
 
 
 def _normalize_extraction(
-    raw: dict[str, Any], warnings: list[str], *, assume_return_date: bool = True
+    raw: dict[str, Any], warnings: list[str]
 ) -> AIExtractedBooking:
     """Validate the model output; compose datetimes in Asia/Ho_Chi_Minh.
 
-    assume_return_date: the operator flow (TASK 17) reads a lone return clock
-    as the departure day, with a warning. The customer copilot (TASK 23) never
-    fills a missing value: the clock is kept in return_clock and asked about.
+    A lone return clock is kept in return_clock and its day is asked for. It is
+    never read as the departure day: on a trip of several days that would free
+    the vehicle and driver too early.
     """
     phone = _clean_text(raw.get("customer_phone"), 50)
     if phone:
@@ -200,10 +205,7 @@ def _normalize_extraction(
     ret_clock = _parse_clock(raw.get("return_time"), "Giờ về", warnings)
     return_at = None
     lone_return_clock = None
-    if ret_clock and not ret_date and dep_date and assume_return_date:
-        ret_date = dep_date
-        warnings.append("Yêu cầu chỉ nêu giờ về; hệ thống hiểu là về trong ngày khởi hành, vui lòng kiểm tra.")
-    elif ret_clock and not ret_date:
+    if ret_clock and not ret_date:
         lone_return_clock = ret_clock.strftime("%H:%M")
         warnings.append("Có giờ về nhưng chưa có ngày về; vui lòng cho biết ngày về.")
     if ret_date and ret_clock:
@@ -263,7 +265,7 @@ def _clarification_questions(raw: dict[str, Any], extracted: AIExtractedBooking)
 def availability_to_schema(result: AvailabilityResult) -> AIAvailabilityResponse:
     return AIAvailabilityResponse(
         window_start=result.window.start,
-        window_end=result.window.end,
+        window_end=None if result.window.open_ended else result.window.end,
         required_seats=result.required_seats,
         vehicle_candidates=[
             AIVehicleCandidate(
@@ -367,7 +369,7 @@ def _ai_recommendation(
             "diem_don": extracted.pickup_address,
             "diem_den": extracted.destination,
             "khoi_hanh": result.window.start.isoformat(),
-            "gio_ve": None if result.window.open_ended else result.window.end.isoformat(),
+            "gio_ve": "chưa xác định" if result.window.open_ended else result.window.end.isoformat(),
             "so_khach": extracted.passenger_count,
             "so_cho_toi_thieu": result.required_seats,
         },
@@ -473,7 +475,6 @@ def _extract(
     *,
     speaker: str,
     include_customer: bool,
-    assume_return_date: bool = True,
 ) -> _Extraction:
     now = datetime.now(VN_TZ)
     previous_raw = _context_as_raw(previous, include_customer=include_customer) if previous else {}
@@ -490,7 +491,7 @@ def _extract(
         raw["customer_phone"] = None
     warnings: list[str] = []
     try:
-        extracted = _normalize_extraction(raw, warnings, assume_return_date=assume_return_date)
+        extracted = _normalize_extraction(raw, warnings)
     except ValidationError as exc:  # defensive: normalisation already type-checks
         raise HTTPException(status_code=502, detail="AI trả về dữ liệu không hợp lệ") from exc
     return _Extraction(
@@ -515,6 +516,10 @@ def parse_booking_request(
     # In a running conversation an off-topic message must not drop the draft.
     use_draft = ex.is_booking or ex.in_conversation
     missing, questions = _clarification_questions(raw, extracted) if use_draft else ([], [])
+    if use_draft and extracted.return_time is None:
+        at = len(missing) - 1  # after the required fields, before the customer
+        missing.insert(at, RETURN_MISSING[0])
+        questions.insert(at, "Chuyến về ngày nào?" if extracted.return_clock else RETURN_MISSING[1])
 
     availability = None
     recommendation = None
@@ -558,7 +563,7 @@ def customer_booking_draft(llm: LLMClient, text: str, previous: Optional[AIDraft
     The booking belongs to the caller's own customer profile, so no customer
     is matched, and fleet availability is not disclosed to customers (D-13).
     """
-    ex = _extract(llm, text, previous, speaker="khách hàng", include_customer=False, assume_return_date=False)
+    ex = _extract(llm, text, previous, speaker="khách hàng", include_customer=False)
     use_draft = ex.is_booking or ex.in_conversation
     missing: list[str] = []
     questions: list[str] = []

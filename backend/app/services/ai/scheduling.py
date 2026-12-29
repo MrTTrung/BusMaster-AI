@@ -35,6 +35,7 @@ from app.schemas.ai_operations import (
 from app.services.ai.assistant import _no_option_reason
 from app.services.ai.availability import VN_TZ, check_availability
 from app.services.ai.operations import BLOCKING_VEHICLE_STATUSES, find_trip_conflicts, trips_in_window
+from app.services.trip_guard import NO_END, NO_END_HOLDS, known_end
 
 MAX_ALTERNATIVES = 3
 
@@ -55,14 +56,18 @@ def _fmt(value: datetime) -> str:
 
 def _resolution(db: Session, trip: Trip, replace: str) -> ConflictResolution:
     booking = trip.booking
-    departure, ret = booking.departure_time, booking.return_time
-    end = ret or departure
+    departure, end = booking.departure_time, known_end(trip, booking)
     required = max(booking.passenger_count, booking.requested_seat_capacity)
-    result = check_availability(db, departure, ret, required)
+    if end is None:
+        # Nobody can be called free for a window whose end is unknown.
+        return ConflictResolution(
+            trip_id=trip.id, booking_id=booking.id, departure_time=departure, end_time=None, required_seats=required,
+            replace=replace, vehicle_alternatives=[], driver_alternatives=[],
+            notes=[f"Bổ sung giờ về hợp lệ cho đơn #{str(booking.id)[:8]} trước; khi đó hệ thống mới tìm được xe, tài xế thay thế."],
+        )
+    result = check_availability(db, departure, end, required)
     window = f"{_fmt(departure)}–{_fmt(end)}"
     notes: list[str] = []
-    if ret is None:
-        notes.append("Đơn chưa có giờ về: cần bổ sung trước khi đổi xe hoặc tài xế; gợi ý chỉ xét thời điểm khởi hành.")
 
     vehicles: list[AltVehicle] = []
     if "vehicle" in replace:
@@ -123,13 +128,20 @@ def scheduling_report(db: Session, horizon_days: int = 7, now: Optional[datetime
             continue
         # TASK 26 (ISSUE-05): describe the other trip by its departure time,
         # never by (a slice of) its internal id.
-        other_departure = c.departure_time if str(target.id) == str(c.other_trip_id) else c.other_departure_time
+        other_departure, other_end = (
+            (c.departure_time, c.end_time) if str(target.id) == str(c.other_trip_id) else (c.other_departure_time, c.other_end_time)
+        )
         other = f"chuyến xe liên quan khởi hành {other_departure.astimezone(VN_TZ):%d/%m/%Y %H:%M}"
         reasons = []
         if "vehicle" in c.shared:
             reasons.append(f"Trùng xe {c.license_plate} với {other}")
         if "driver" in c.shared:
             reasons.append(f"Trùng tài xế {c.driver_name or ''} với {other}".replace("  ", " "))
+        if other_end is None:
+            held = {"vehicle": "xe", "driver": "tài xế"}.get(c.shared, "xe và tài xế")
+            reasons.append(f"{NO_END} của {other}: {held} vẫn được giữ lịch cho đến khi đơn đó có giờ về hợp lệ")
+        if known_end(target, target.booking) is None:
+            reasons.append(NO_END_HOLDS)
         items.append(SchedulingConflictItem(kind="conflict", conflict=c, reasons=reasons, resolution=_resolution(db, target, c.shared)))
         handled.add(str(target.id))
 
@@ -145,6 +157,8 @@ def scheduling_report(db: Session, horizon_days: int = 7, now: Optional[datetime
             reasons.append(f"Tài xế đang ở trạng thái {d.status}")
             replace.append("driver")
         if replace:
+            if known_end(t, t.booking) is None:
+                reasons.append(NO_END_HOLDS)
             items.append(SchedulingConflictItem(
                 kind="resource_status", conflict=None, reasons=reasons,
                 resolution=_resolution(db, t, "+".join(replace)),

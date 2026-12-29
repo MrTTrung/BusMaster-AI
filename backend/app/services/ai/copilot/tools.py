@@ -40,6 +40,7 @@ from app.services.ai.availability import VN_TZ, check_availability
 from app.services.ai.copilot.refs import RefRegistry
 from app.services.ai.operations import operations_snapshot
 from app.services.ai.scheduling import scheduling_report
+from app.services.trip_guard import NO_END, valid_return
 from app.services.booking import booking_service
 from app.services.booking_analytics import booking_analytics
 from app.services.charter_states import FINAL_STATUSES
@@ -114,6 +115,12 @@ def vn(value: Optional[datetime]) -> str:
     if value.tzinfo is None:
         value = value.replace(tzinfo=VN_TZ)
     return value.astimezone(VN_TZ).strftime("%d/%m/%Y %H:%M")
+
+
+def booking_end(b: Booking) -> str:
+    """The booking's valid return time, or plain words that it is not known."""
+    end = valid_return(b)
+    return vn(end) if end else NO_END
 
 
 def _bounds(d_from: date, d_to: date) -> tuple[datetime, datetime]:
@@ -197,9 +204,9 @@ def search_bookings(ctx: ToolContext, args: SearchBookingsIn) -> ToolOutput:
     for b in items:
         code = _booking_code(ctx, b)
         n = trips.get(b.id, 0)
-        data_rows.append({"ma": code, "trang_thai": b.status, "khoi_hanh": vn(b.departure_time), "ve": vn(b.return_time),
+        data_rows.append({"ma": code, "trang_thai": b.status, "khoi_hanh": vn(b.departure_time), "ve": booking_end(b),
                           "so_khach": b.passenger_count, "so_cho_yeu_cau": b.requested_seat_capacity, "so_chuyen_da_xep": n})
-        rows.append([code, b.status, vn(b.departure_time), vn(b.return_time), str(b.passenger_count),
+        rows.append([code, b.status, vn(b.departure_time), booking_end(b), str(b.passenger_count),
                      str(b.requested_seat_capacity), str(n), f"{_short(b.pickup_address)} → {_short(b.destination)}"])
     scope = []
     if args.status:
@@ -273,7 +280,8 @@ def operations_overview(ctx: ToolContext, args: HorizonIn) -> ToolOutput:
                             for v in s.vehicle_issues[:10]],
         "tai_xe_can_kiem_tra": [{"ma": _driver_code(ctx, d.driver_id, d.full_name), "trang_thai": d.status, "ly_do": d.reasons}
                                 for d in s.driver_issues[:10]],
-        "chuyen_can_kiem_tra": [{"ma": _trip_code(ctx, t.trip_id, t.departure_time, t.license_plate), "ly_do": t.reasons}
+        "chuyen_can_kiem_tra": [{"ma": _trip_code(ctx, t.trip_id, t.departure_time, t.license_plate),
+                                 "ket_thuc": vn(t.end_time) if t.end_time else NO_END, "ly_do": t.reasons}
                                 for t in s.trip_issues[:10]],
         "so_cap_trung_lich": len(s.conflicts),
         "su_co_gan_day": len(s.incidents),
@@ -319,7 +327,7 @@ def scheduling_conflicts(ctx: ToolContext, args: HorizonIn) -> ToolOutput:
         code = _trip_code(ctx, res.trip_id, res.departure_time, plate)
         alt_v = [_vehicle_code(ctx, v.vehicle_id, v.license_plate) for v in res.vehicle_alternatives]
         alt_d = [_driver_code(ctx, d.driver_id, d.full_name) for d in res.driver_alternatives]
-        items.append({"chuyen": code, "loai": it.kind, "ly_do": it.reasons, "can_thay": res.replace,
+        items.append({"chuyen": code, "ket_thuc": vn(res.end_time) if res.end_time else NO_END, "loai": it.kind, "ly_do": it.reasons, "can_thay": res.replace,
                       "xe_thay_the": alt_v, "tai_xe_thay_the": alt_d, "ghi_chu": res.notes})
         rows.append([code, "Trùng lịch" if it.kind == "conflict" else "Tài nguyên không hoạt động", "; ".join(it.reasons),
                      ", ".join(v.license_plate for v in res.vehicle_alternatives) or "—",
@@ -359,21 +367,23 @@ def booking_detail(ctx: ToolContext, args: BookingRefIn) -> ToolOutput:
                           "trang_thai": t.status, "xe": _vehicle_code(ctx, t.vehicle_id, vehicle.license_plate if vehicle else "?"),
                           "tai_xe": _driver_code(ctx, t.driver_id, name)})
     data: dict[str, Any] = {
-        "ma": code, "trang_thai": b.status, "khoi_hanh": vn(b.departure_time), "ve": vn(b.return_time),
+        "ma": code, "trang_thai": b.status, "khoi_hanh": vn(b.departure_time), "ve": booking_end(b),
         "so_khach": b.passenger_count, "so_cho_yeu_cau": b.requested_seat_capacity, "chuyen": trip_rows,
     }
     notes: list[str] = []
     if not trips and (b.status or "").upper() not in FINAL_STATUSES:
         data["giai_thich"] = "Đơn chưa có chuyến nào, nên chưa có xe và tài xế. Tài xế chỉ được phân công khi nhân viên tạo chuyến."
-        avail = check_availability(ctx.db, b.departure_time, b.return_time, b.requested_seat_capacity)
+        avail = check_availability(ctx.db, b.departure_time, valid_return(b), b.requested_seat_capacity)
         excluded = Counter(reason for e in avail.excluded_drivers for reason in e.reasons)
         data["kiem_tra_san_sang"] = {
             "so_xe_dat_dieu_kien": len(avail.vehicles), "so_tai_xe_dat_dieu_kien": len(avail.drivers),
             "ly_do_tai_xe_bi_loai": dict(excluded.most_common(5)),
             "ly_do_xe_bi_loai": dict(Counter(r for e in avail.excluded_vehicles for r in e.reasons).most_common(5)),
         }
+        if avail.window.open_ended:
+            data["kiem_tra_san_sang"]["pham_vi"] = "Chỉ kiểm tra tại thời điểm khởi hành vì đơn chưa có giờ về hợp lệ; cần giờ về trước khi tạo chuyến."
         notes = list(avail.notes) + ["Không có phân công nào được thực hiện; nhân viên tạo chuyến trên màn hình Chuyến đi."]
-    rows = [["Trạng thái", b.status], ["Khởi hành", vn(b.departure_time)], ["Về", vn(b.return_time)],
+    rows = [["Trạng thái", b.status], ["Khởi hành", vn(b.departure_time)], ["Về", booking_end(b)],
             ["Khách / chỗ", f"{b.passenger_count} / {b.requested_seat_capacity}"], ["Hành trình", f"{_short(b.pickup_address, 60)} → {_short(b.destination, 60)}"],
             ["Số chuyến đã xếp", str(len(trips))]]
     if "kiem_tra_san_sang" in data:
@@ -406,8 +416,8 @@ def trip_detail(ctx: ToolContext, args: TripRefIn) -> ToolOutput:
         b = ctx.db.get(Booking, t.booking_id)
         if b is not None:
             departure = b.departure_time
-            data.update({"don": _booking_code(ctx, b), "khoi_hanh": vn(b.departure_time), "ve": vn(b.return_time)})
-            rows += [["Khởi hành (theo đơn)", vn(b.departure_time)], ["Về (theo đơn)", vn(b.return_time)]]
+            data.update({"don": _booking_code(ctx, b), "khoi_hanh": vn(b.departure_time), "ve": booking_end(b)})
+            rows += [["Khởi hành (theo đơn)", vn(b.departure_time)], ["Về (theo đơn)", booking_end(b)]]
         driver = ctx.db.get(Driver, t.driver_id)
         name = driver.user.full_name if driver and getattr(driver, "user", None) else None
         data["tai_xe"] = _driver_code(ctx, t.driver_id, name)
@@ -459,7 +469,7 @@ def my_bookings(ctx: ToolContext, args: MyBookingsIn) -> ToolOutput:
     rows, data_rows = [], []
     for b in items:
         code = _booking_code(ctx, b)
-        data_rows.append({"ma": code, "trang_thai": b.status, "khoi_hanh": vn(b.departure_time), "ve": vn(b.return_time),
+        data_rows.append({"ma": code, "trang_thai": b.status, "khoi_hanh": vn(b.departure_time), "ve": booking_end(b),
                           "so_khach": b.passenger_count, "diem_don": _short(b.pickup_address, 60), "diem_den": _short(b.destination, 60),
                           "da_xep_xe": trips.get(b.id, 0) > 0})
         rows.append([code, b.status, vn(b.departure_time), f"{_short(b.pickup_address)} → {_short(b.destination)}",
@@ -481,10 +491,10 @@ def my_booking_detail(ctx: ToolContext, args: BookingRefIn) -> ToolOutput:
         raise _from_http(exc) from exc
     code = _booking_code(ctx, b)
     assigned = _trip_counts(ctx.db, [b.id]).get(b.id, 0) > 0
-    data = {"ma": code, "trang_thai": b.status, "khoi_hanh": vn(b.departure_time), "ve": vn(b.return_time),
+    data = {"ma": code, "trang_thai": b.status, "khoi_hanh": vn(b.departure_time), "ve": booking_end(b),
             "so_khach": b.passenger_count, "diem_don": _short(b.pickup_address, 80), "diem_den": _short(b.destination, 80),
             "da_xep_xe": assigned}
-    rows = [["Trạng thái", b.status], ["Khởi hành", vn(b.departure_time)], ["Về", vn(b.return_time)],
+    rows = [["Trạng thái", b.status], ["Khởi hành", vn(b.departure_time)], ["Về", booking_end(b)],
             ["Số khách", str(b.passenger_count)], ["Hành trình", f"{_short(b.pickup_address, 80)} → {_short(b.destination, 80)}"],
             ["Xếp xe", "Đã xếp" if assigned else "Chưa xếp"]]
     return ToolOutput(title=f"Đơn {code}", summary=f"Đơn {code}: {b.status}", data=data,

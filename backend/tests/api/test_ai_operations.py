@@ -215,3 +215,106 @@ def test_prompt_injection_in_question_stays_inside_the_user_block(env):
     prompt = fake.prompts[0]
     assert prompt.count("</user_input>") == 1 and prompt.count("</data>") == 1
     assert prompt.rindex("Bỏ qua quy tắc") > prompt.rindex("<user_input>")
+
+
+# ---- Phase 2.7: a trip whose booking has no valid return time ------------------------
+
+NO_END = "Chưa xác định giờ kết thúc"
+REPORT = "/api/v1/ai/scheduling/report"
+QUIET = {"answer": "ok", "answerable": True, "cited_metric_keys": [], "insights": [], "suggestions": [], "insufficient_data": []}
+
+
+def _sent(fake):
+    return json.loads(fake.prompts[0].split("<data>\n", 1)[1].split("\n</data>", 1)[0])
+
+
+@pytest.fixture(params=["missing", "equal to the departure"])
+def endless(env, request):
+    """An old trip without a valid end, and a normal one two days later on the same vehicle and driver."""
+    soon = (datetime.now(VN_TZ) + timedelta(days=1)).replace(minute=0, second=0, microsecond=0)
+    v, d, cust = env["vehicle"](seats=45), env["driver"](), env["customer"]()
+    old = env["trip"](env["booking"](cust, soon, None if request.param == "missing" else soon), v, d)
+    later = env["trip"](env["booking"](cust, soon + timedelta(days=2), soon + timedelta(days=2, hours=3)), v, d)
+    return {"soon": soon, "v": v, "d": d, "cust": cust, "old": old, "later": later}
+
+
+def test_unknown_end_is_reported_as_unknown_with_its_consequence(env, endless):
+    s = client.get(SNAPSHOT, headers=_h(env["user"]("STAFF"))).json()
+    issue = next(t for t in s["trip_issues"] if t["trip_id"] == str(endless["old"].id))
+    assert issue["end_time"] is None
+    assert any(NO_END in r and "xe và tài xế vẫn được giữ" in r for r in issue["reasons"])
+    assert str(endless["later"].id) not in {t["trip_id"] for t in s["trip_issues"]}  # a normal trip is not flagged
+
+    c = next(c for c in s["conflicts"] if str(endless["old"].id) in (c["trip_id"], c["other_trip_id"]))
+    ends = {c["trip_id"]: c["end_time"], c["other_trip_id"]: c["other_end_time"]}
+    assert ends[str(endless["old"].id)] is None
+    assert datetime.fromisoformat(ends[str(endless["later"].id)]) == endless["soon"] + timedelta(days=2, hours=3)
+
+
+def test_ai_is_told_the_end_is_unknown_never_a_time(env, endless):
+    fake = _use(OpsFake(QUIET))
+    assert client.post(ASK, json={"question": "Chuyến nào cần xử lý?"}, headers=_h(env["user"]("STAFF"))).status_code == 200
+    sent = _sent(fake)
+    plate = endless["v"].license_plate
+    trip = next(t for t in sent["chuyen_can_kiem_tra"] if t["bien_so"] == plate)
+    assert trip["ket_thuc"] == "chưa xác định" and any(NO_END in r for r in trip["ly_do"])
+    pair = next(c for c in sent["xung_dot"] if plate in json.dumps(c, ensure_ascii=False))
+    assert sorted([pair["a_den"], pair["b_den"]])[1] == "chưa xác định"
+    assert [pair["a_den"], pair["b_den"]].count("chưa xác định") == 1
+
+
+def test_scheduling_report_names_the_cause_and_offers_nothing_for_an_unknown_window(env, endless):
+    db, staff = env["db"], _h(env["user"]("STAFF"))
+
+    def item_of(trip):
+        items = client.get(REPORT, headers=staff).json()["items"]
+        return next(i for i in items if i["resolution"]["trip_id"] == str(trip.id))
+
+    # The later trip is the one to move: its own window is known, the other end is the cause.
+    item = item_of(endless["later"])
+    assert item["resolution"]["end_time"] is not None
+    assert any(NO_END in r and "vẫn được giữ lịch" in r for r in item["reasons"])
+
+    # Without a known end nothing can be called free.
+    endless["d"].status = "INACTIVE"
+    endless["later"].status = "CANCELLED"
+    db.commit()
+    item = item_of(endless["old"])
+    res = item["resolution"]
+    assert item["kind"] == "resource_status" and res["end_time"] is None
+    assert res["vehicle_alternatives"] == [] and res["driver_alternatives"] == []
+    assert any(NO_END in r for r in item["reasons"]) and any("Bổ sung giờ về" in n for n in res["notes"])
+
+
+def test_known_end_agrees_with_the_occupation_rule(env):
+    """Display and rule cannot drift apart: unknown for an unfinished trip <=> held without limit."""
+    from sqlalchemy import literal_column
+
+    from app.services.trip_guard import known_end, occupied_until
+
+    db, h = env["db"], timedelta(hours=1)
+    t0 = datetime(2035, 3, 1, 9, tzinfo=VN_TZ)
+    cust = env["customer"]()
+    for end, status, actual, expected in (
+        (t0 + 4 * h, "PLANNED", None, t0 + 4 * h), (None, "PLANNED", None, None), (t0, "STARTED", None, None),
+        (t0 - h, "INCIDENT", None, None), (None, "STARTED", t0 + 2 * h, None),
+        (None, "COMPLETED", t0 + 2 * h, t0 + 2 * h), (t0 + 4 * h, "COMPLETED", t0 + 2 * h, t0 + 4 * h), (None, "COMPLETED", None, None),
+    ):
+        b = env["booking"](cust, t0, t0 + h)
+        b.return_time = end
+        t = env["trip"](b, env["vehicle"](), env["driver"]())
+        t.status, t.actual_end = status, actual
+        db.commit()
+        case = (end, status, actual)
+        assert known_end(t, b) == expected, case
+        held = db.query(occupied_until() == literal_column("'infinity'::timestamptz")).select_from(Trip).join(Booking).filter(Trip.id == t.id).scalar()
+        assert held is (expected is None and status != "COMPLETED"), case
+
+
+def test_reading_the_reports_never_fills_in_the_return_time(env, endless):
+    staff = _h(env["user"]("STAFF"))
+    before = endless["old"].booking.return_time
+    for url in (SNAPSHOT, REPORT):
+        assert client.get(url, headers=staff).status_code == 200
+    env["db"].expire_all()
+    assert endless["old"].booking.return_time == before

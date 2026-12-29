@@ -251,3 +251,18 @@ def test_tool_list_and_validation(env):
     assert client.post(ASK, json={"message": "x" * 2001}, headers=staff).status_code == 422
     assert client.post(ASK, json={"message": "Hi", "page": "../../etc"}, headers=staff).status_code == 422
     assert client.post(ASK, json={"message": "Hi", "conversation_id": "nope"}, headers=staff).status_code == 404
+
+
+def test_missing_or_invalid_return_time_is_said_in_words(env):
+    """Phase 2.7: neither an empty mark nor the departure stands for the end."""
+    cust = env["customer"]()
+    for at, end in ((DAY, None), (DAY.replace(hour=14), DAY.replace(hour=14))):
+        b = env["booking"](cust, at, status="PENDING")
+        b.return_time = end
+    env["db"].commit()
+    fake = _use(PlanFake([tools_plan(("search_bookings", {"status": "PENDING", "date_from": "2034-05-10", "date_to": "2034-05-10"}))]))
+    r = client.post(ASK, json={"message": "Tìm đơn ngày 10/5/2034"}, headers=_h(env["user"]("STAFF")))
+    assert r.status_code == 200, r.text
+    rows = r.json()["tool_results"][0]["rows"]
+    assert len(rows) == 2 and all(row[3] == "Chưa xác định giờ kết thúc" for row in rows)
+    assert fake.calls[1][2].count("Chưa xác định giờ kết thúc") == 2

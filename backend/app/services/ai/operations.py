@@ -42,7 +42,7 @@ from app.schemas.ai_operations import (
 )
 from app.services.ai.availability import VN_TZ
 from app.services.charter_states import NOT_PROCEEDING
-from app.services.trip_guard import trip_occupies, trips_collide
+from app.services.trip_guard import NO_END_HOLDS, known_end, trip_occupies, trips_collide
 
 CANCELLED = "CANCELLED"
 PENDING = "PENDING"
@@ -112,8 +112,8 @@ def find_trip_conflicts(db: Session, start: datetime, end: datetime, limit: int 
         out.append(OpsConflict(
             trip_id=a.id, other_trip_id=b.id,
             shared="vehicle+driver" if same_v and same_d else ("vehicle" if same_v else "driver"),
-            departure_time=ba.departure_time, end_time=ba.return_time or ba.departure_time,
-            other_departure_time=bb.departure_time, other_end_time=bb.return_time or bb.departure_time,
+            departure_time=ba.departure_time, end_time=known_end(a, ba),
+            other_departure_time=bb.departure_time, other_end_time=known_end(b, bb),
             license_plate=plates.get(a.vehicle_id, "?"), other_license_plate=plates.get(b.vehicle_id, "?"),
             driver_name=names.get(a.driver_id), other_driver_name=names.get(b.driver_id),
         ))
@@ -197,7 +197,8 @@ def operations_snapshot(db: Session, horizon_days: int = 7, now: Optional[dateti
     maint_by_vehicle: dict = defaultdict(list)
     if trips:
         first = min(_local_date(t.booking.departure_time) for t in trips)
-        last = max(_local_date(t.booking.return_time or t.booking.departure_time) for t in trips)
+        # A trip without a known end is only checked on its departure day.
+        last = max(_local_date(known_end(t, t.booking) or t.booking.departure_time) for t in trips)
         for m in db.query(Maintenance).filter(Maintenance.start_date <= last, Maintenance.end_date >= first):
             maint_by_vehicle[m.vehicle_id].append(m)
 
@@ -205,8 +206,10 @@ def operations_snapshot(db: Session, horizon_days: int = 7, now: Optional[dateti
     for t in trips:
         b, v, d = t.booking, t.vehicle, t.driver
         dep_day = _local_date(b.departure_time)
-        end_day = _local_date(b.return_time or b.departure_time)
-        reasons = []
+        end = known_end(t, b)
+        end_day = _local_date(end) if end else dep_day
+        until, on_days = ("khi chuyến kết thúc", "ngày chuyến") if end else ("ngày khởi hành", "ngày khởi hành")
+        reasons = [] if end else [NO_END_HOLDS]
         if v is not None:
             if not v.is_active:
                 reasons.append("Xe đã ngừng hoạt động (is_active = false)")
@@ -214,10 +217,10 @@ def operations_snapshot(db: Session, horizon_days: int = 7, now: Optional[dateti
                 reasons.append(f"Xe đang ở trạng thái {v.status}")
             for label, expiry in (("Đăng kiểm", v.registration_expiry), ("Bảo hiểm", v.insurance_expiry)):
                 if expiry is not None and expiry < end_day:
-                    reasons.append(f"{label} xe hết hạn {_d(expiry)}, trước khi chuyến kết thúc")
+                    reasons.append(f"{label} xe hết hạn {_d(expiry)}, trước {until}")
             for m in maint_by_vehicle.get(v.id, []):
                 if m.start_date <= end_day and m.end_date >= dep_day:
-                    reasons.append(f"Xe có lịch bảo dưỡng {_d(m.start_date)}–{_d(m.end_date)} trùng ngày chuyến")
+                    reasons.append(f"Xe có lịch bảo dưỡng {_d(m.start_date)}–{_d(m.end_date)} trùng {on_days}")
         if d is not None:
             if d.status != "ACTIVE":
                 reasons.append(f"Tài xế đang ở trạng thái {d.status}")
@@ -226,7 +229,7 @@ def operations_snapshot(db: Session, horizon_days: int = 7, now: Optional[dateti
         if reasons:
             trip_issues.append(OpsTripIssue(
                 trip_id=t.id, booking_id=b.id, trip_status=t.status, departure_time=b.departure_time,
-                return_time=b.return_time, license_plate=v.license_plate if v else "?",
+                return_time=b.return_time, end_time=end, license_plate=v.license_plate if v else "?",
                 driver_name=_driver_name(d), reasons=reasons,
             ))
 

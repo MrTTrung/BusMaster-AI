@@ -140,7 +140,8 @@ class AIExcludedResource(BaseModel):
 
 class AIAvailabilityResponse(BaseModel):
     window_start: datetime
-    window_end: datetime
+    # null: no return time was given, only the departure was checked.
+    window_end: Optional[datetime] = None
     required_seats: int
     vehicle_candidates: list[AIVehicleCandidate]
     driver_candidates: list[AIDriverCandidate]

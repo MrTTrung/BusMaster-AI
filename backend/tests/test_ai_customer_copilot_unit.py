@@ -56,11 +56,12 @@ def test_customer_return_date_in_a_follow_up_completes_the_return_time():
     assert assistant.RETURN_DATE_QUESTION not in res.clarification_questions
 
 
-def test_operator_flow_keeps_the_approved_same_day_reading():
+def test_operator_flow_no_longer_assumes_the_same_day():
+    """Phase 2.7: replaces the TASK 17 reading; an inferred end would free the vehicle too early."""
     warnings: list[str] = []
     extracted = assistant._normalize_extraction(_raw(return_time="18:00"), warnings)
-    assert extracted.return_time is not None and extracted.return_clock is None
-    assert any("về trong ngày khởi hành" in w for w in warnings)
+    assert extracted.return_time is None and extracted.return_clock == "18:00"
+    assert any("chưa có ngày về" in w for w in warnings)
 
 
 def test_customer_missing_fields_are_asked_never_filled():

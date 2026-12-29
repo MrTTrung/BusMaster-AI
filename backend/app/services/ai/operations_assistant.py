@@ -22,7 +22,7 @@ from __future__ import annotations
 import json
 import re
 from datetime import datetime
-from typing import Any
+from typing import Any, Optional
 
 from sqlalchemy.orm import Session
 
@@ -55,6 +55,8 @@ Quy tắc bắt buộc:
   chưa được phê duyệt: không khẳng định xe/tài xế "không được phép" chạy, chỉ nói cần kiểm tra.
 - Không nói về doanh thu, lợi nhuận hay giá vé: các định nghĩa này đang chờ phê duyệt.
 - Tài xế được gọi bằng mã TX-xx, chuyến bằng mã CH-xx; dùng đúng các mã đó, không đoán tên.
+- Chuyến có thời điểm kết thúc "chưa xác định" là chuyến thiếu giờ về: xe và tài xế vẫn đang được giữ lịch. Không đoán giờ
+  kết thúc hay thời lượng; hãy nói rõ là thiếu dữ liệu và đề nghị bổ sung giờ về cho đơn.
 - Nếu câu hỏi không liên quan tới vận hành xe, tài xế, chuyến, đơn, bảo dưỡng hay sự cố: answerable = false.
 """ + UNTRUSTED_INPUT_RULE
 
@@ -83,6 +85,11 @@ _ALIAS = re.compile(r"\b(TX|CH)-(\d{2,3})\b")
 
 def _iso(value: datetime) -> str:
     return value.astimezone(VN_TZ).strftime("%Y-%m-%d %H:%M")
+
+
+def _end(value: Optional[datetime]) -> str:
+    """An unknown end is said to be unknown, never replaced by the departure."""
+    return _iso(value) if value else "chưa xác định"
 
 
 def build_payload(snapshot: OperationsSnapshot) -> tuple[dict[str, Any], dict[str, str]]:
@@ -126,15 +133,15 @@ def build_payload(snapshot: OperationsSnapshot) -> tuple[dict[str, Any], dict[st
         ],
         "chuyen_can_kiem_tra": [
             {"ma": ch(str(t.trip_id), t.departure_time, t.license_plate), "khoi_hanh": _iso(t.departure_time),
-             "ket_thuc": _iso(t.return_time or t.departure_time), "trang_thai": t.trip_status, "bien_so": t.license_plate,
+             "ket_thuc": _end(t.end_time), "trang_thai": t.trip_status, "bien_so": t.license_plate,
              "ly_do": t.reasons}
             for t in snapshot.trip_issues
         ],
         "xung_dot": [
             {"chuyen_a": ch(str(c.trip_id), c.departure_time, c.license_plate),
              "chuyen_b": ch(str(c.other_trip_id), c.other_departure_time, c.other_license_plate),
-             "dung_chung": c.shared, "a_tu": _iso(c.departure_time), "a_den": _iso(c.end_time),
-             "b_tu": _iso(c.other_departure_time), "b_den": _iso(c.other_end_time),
+             "dung_chung": c.shared, "a_tu": _iso(c.departure_time), "a_den": _end(c.end_time),
+             "b_tu": _iso(c.other_departure_time), "b_den": _end(c.other_end_time),
              "xe_a": c.license_plate, "xe_b": c.other_license_plate}
             for c in snapshot.conflicts
         ],

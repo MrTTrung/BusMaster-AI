@@ -216,14 +216,14 @@ def test_parser_rejects_invalid_date_or_time(date_value, time_value, expected_wa
     assert any(expected_warning in w for w in warnings)
 
 
-def test_parser_return_time_only_means_same_day_with_warning():
+def test_parser_never_assumes_the_day_of_a_lone_return_clock():
     warnings: list[str] = []
     day = _tomorrow()
     out = assistant._normalize_extraction(
         {"departure_date": day.isoformat(), "departure_time": "06:00", "return_time": "20:00"}, warnings
     )
-    assert out.return_time == datetime(day.year, day.month, day.day, 20, 0, tzinfo=VN_TZ)
-    assert any("về trong ngày khởi hành" in w for w in warnings)
+    assert out.return_time is None and out.return_clock == "20:00"
+    assert any("chưa có ngày về" in w for w in warnings)
 
 
 def test_parser_drops_return_before_departure_and_flags_past_and_capacity():
