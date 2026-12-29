@@ -377,3 +377,20 @@ Statuses: `PENDING`, `QUOTED`, `CONFIRMED`, `COMPLETED`, `REJECTED`, `CANCELLED`
 | STAFF only reaches Charter data of its assigned branch | `APPROVED`, **NOT IMPLEMENTED – BLOCKED**: `bookings`, `trips`, `vehicles`, `drivers` and `customers` have no branch column. It needs a migration, a rule for assigning a branch to existing and online bookings, and a rule for STAFF without a branch. Until then STAFF sees the Charter data of the whole company, as before |
 
 Historical bookings whose trip really ran but was never recorded: no shortcut to `COMPLETED` exists. When the real price, vehicle, driver and times are known, staff record them through the normal steps, and the audit log shows the real time of entry. When any of them is unknown, the booking stays as it is until the owner approves a way to close it without that evidence.
+
+## 18. Vehicle and driver time windows (P1, approved by the owner 2026-12-29)
+
+This replaces the overlap rule written in the D-08 row (`<=`, `>=`, and "departure only" for a booking without a return time). Buffer, rest time and maintenance blocking (Q6, D-08) stay open.
+
+| Rule | Status |
+|---|---|
+| The booking's return time is the expected end: the moment the vehicle and driver are free again | `APPROVED`, implemented |
+| All trips of a booking share its window | `APPROVED`, implemented |
+| No trip is created or reassigned while the booking has no return time; a duration is never guessed | `APPROVED`, implemented for manual trips and confirmed AI drafts |
+| An old unfinished trip without a return time blocks its vehicle and driver until a valid one is entered | `APPROVED`, implemented. Old rows are never filled in automatically |
+| A trip may start exactly when the previous one ends | `APPROVED`, implemented for trips, schedules and Shared Ride |
+| Conflict messages use `Asia/Ho_Chi_Minh` | `APPROVED`, implemented |
+| Customers may still send a request without a return time; staff add it before assigning a trip | Default stated in the approved plan |
+| A `COMPLETED` trip occupies its window until the expected end, also when it finished early | Default stated in the approved plan |
+
+Rule in code: `backend/app/services/trip_guard.py`. Tests: `backend/tests/api/test_trip_end_time.py`. Plan: `docs/frontend-redesign/P1_SCHEDULE_CONFLICT_TECHNICAL_PLAN.md`.

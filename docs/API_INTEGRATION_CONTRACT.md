@@ -361,6 +361,17 @@ There is **no** booking code, vehicle id, driver id, payment total, or paid amou
 
 Vehicle and driver overlaps are refused (`409`). There is no capacity, maintenance or licence check in trip creation/update.
 
+**Time window of a trip (P1 schedule conflict, approved 2026-12-29):**
+
+- A trip occupies its vehicle and driver from the booking's `departure_time` to its `return_time` (the expected end). All trips of a booking share that window.
+- **Breaking change:** `POST /trips`, `POST /ai/confirm`, and `PUT /trips/{id}` with `booking_id`, `vehicle_id` or `driver_id` answer `422 TRIP_END_REQUIRED` while the booking has no `return_time`. Set it first with `PUT /bookings/{id}`. The server never guesses a duration. `POST /bookings` still accepts a booking without it.
+- `return_time` must be **later** than `departure_time` (`422 TIME_RANGE_INVALID`; equal is refused). `PUT /bookings/{id}` checks this only when one of the two is sent.
+- `PUT /bookings/{id}` with `return_time: null` is refused while the booking has a trip that is not `CANCELLED` (`409 TRIP_END_IN_USE`).
+- Trips may touch: one may start at the very moment the previous one ends. The same rule applies to schedules and Shared Ride trips. No buffer is added (Q6 is open).
+- Old trips whose booking has no valid `return_time`: an unfinished one blocks its vehicle and driver from its departure on, until the time is entered; the `409` names the booking to complete. A `COMPLETED` one blocks until its `actual_end`, or not at all without one, and cannot be reopened (`422 TRIP_END_REQUIRED`).
+- The `409` text gives Vietnam time and short codes: `Trùng giờ: Xe 51B-123.45 và tài xế đã có chuyến #e7d1bdab từ 09/02/2027 02:22 đến 09/02/2027 12:22 (giờ Việt Nam)`.
+- `409 CHANGED_MEANWHILE`: other writers kept changing the same trip; read it again and retry.
+
 Trip status is one of `PLANNED`, `STARTED`, `ARRIVED_PICKUP`, `COMPLETED`, `INCIDENT`, `CANCELLED`; the order is not enforced except around `CANCELLED` (D-10):
 
 - `TripStatusUpdate` takes `reason?` (3..500), required for `CANCELLED` (`422 TRIP_REASON_REQUIRED`). Only `PLANNED` and `INCIDENT` trips can be cancelled. The vehicle and driver are freed and linked schedules are cancelled in the same transaction. A cancelled trip is final (`409 TRIP_CANCELLED`); a trip cannot be created `CANCELLED`.
@@ -381,7 +392,7 @@ All: ADMIN, STAFF.
 
 `ScheduleCreate` requires `vehicle_id`, `driver_id`, `start_time`, `end_time`, `status`; optional `trip_id`, `booking_id`, `include_deadhead`.
 
-**No overlap enforcement, no conflict-preview endpoint, no vehicle-suggestion endpoint, no cancel command.** `date` filters a single UTC day.
+**Overlaps are refused with `409` (same rule as trips, §2.7). No conflict-preview endpoint, no vehicle-suggestion endpoint, no cancel command.** `date` filters a single UTC day.
 
 ### 2.9 Price rules (5)
 
