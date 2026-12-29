@@ -16,7 +16,7 @@ import { useToast } from '@/components/ui/toast';
 import { useAuth } from '@/context/AuthContext';
 import { getErrorMessage } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
-import { TRIP_STATUS_LABELS } from '@/lib/status-labels';
+import { NO_TRIP_END, TRIP_STATUS_LABELS } from '@/lib/status-labels';
 import { NEW_TRIP_STATUSES } from '@/services/trips';
 import {
   aiService, describeAIError, formatVnDateTime, isoToVn, vnToIso,
@@ -202,7 +202,8 @@ export const AIAssistantPage: React.FC = () => {
         departureDate: e.departure_date ?? '',
         departureTime: e.departure_clock ?? '',
         returnDate: ret.date,
-        returnTime: ret.time,
+        // A clock without a day stays in the form; the day is asked for, not assumed.
+        returnTime: ret.time || (e.return_clock ?? ''),
         passengerCount: e.passenger_count ? String(e.passenger_count) : '',
         seats: e.requested_seat_capacity ? String(e.requested_seat_capacity) : '',
         notes: e.notes ?? '',
@@ -585,8 +586,14 @@ export const AIAssistantPage: React.FC = () => {
                 {availability && (
                   <>
                     <p className="text-xs text-muted-foreground">
-                      Khung giờ kiểm tra: {formatVnDateTime(availability.window_start)} → {formatVnDateTime(availability.window_end)} · cần ≥ {availability.required_seats} chỗ
+                      Khung giờ kiểm tra: {formatVnDateTime(availability.window_start)} → {availability.window_end ? formatVnDateTime(availability.window_end) : NO_TRIP_END} · cần ≥ {availability.required_seats} chỗ
                     </p>
+                    {!availability.window_end && (
+                      <p className="text-xs text-amber-700 dark:text-amber-400 flex gap-1.5">
+                        <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" aria-hidden="true" />
+                        Danh sách dưới đây chỉ được kiểm tra tại thời điểm khởi hành. Nhập ngày và giờ về rồi bấm "Kiểm tra lại" trước khi xác nhận.
+                      </p>
+                    )}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div className="space-y-1">
                         <label htmlFor="ai-vehicle" className="text-xs font-medium flex items-center gap-1"><Bus className="w-3.5 h-3.5" aria-hidden="true" /> Xe ({vehicles.length} hợp lệ)</label>

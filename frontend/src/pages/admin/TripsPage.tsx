@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
-  Navigation, Bus, UserCheck, RefreshCw, Plus, Search, Eye, Edit2,
+  AlertTriangle, Navigation, Bus, UserCheck, RefreshCw, Plus, Search, Eye, Edit2,
   ToggleRight, Siren, ArrowRight, Check, MapPin,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -16,7 +16,7 @@ import { KpiStrip } from '@/components/domain/kpi-strip';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { TRIP_STATUS_LABELS } from '@/lib/status-labels';
+import { NO_TRIP_END, TRIP_STATUS_LABELS } from '@/lib/status-labels';
 import { formatDateTime, cn, businessInputToIso, isoToBusinessInput } from '@/lib/utils';
 import { ApiError, getErrorMessage } from '@/lib/api-client';
 import type { Booking, Trip } from '@/types';
@@ -89,6 +89,24 @@ const StatusBadge: React.FC<{ status: string }> = ({ status }) => (
 // backend refuses a trip without it (422 TRIP_END_REQUIRED) and never guesses it.
 const hasValidEnd = (b: Booking) =>
   b.returnTime !== null && new Date(b.returnTime).getTime() > new Date(b.departureTime).getTime();
+
+/** The trip's end as it is known; a missing one is said to be missing, never replaced. */
+const TripEnd: React.FC<{ trip: Trip; booking: Booking }> = ({ trip, booking }) => {
+  if (hasValidEnd(booking)) return <> · Về {formatDateTime(booking.returnTime)}</>;
+  // Same rule as the backend: only an unfinished, uncancelled trip still holds them.
+  const held = trip.status !== 'COMPLETED' && trip.status !== 'CANCELLED';
+  return (
+    <>
+      {' · '}{NO_TRIP_END}
+      {held && (
+        <span className="mt-1 flex gap-1.5 text-amber-800 dark:text-amber-300">
+          <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" aria-hidden="true" />
+          <span>Xe và tài xế vẫn được giữ lịch cho đến khi đơn có giờ về hợp lệ. Bổ sung giờ về ở màn hình Đơn đặt xe.</span>
+        </span>
+      )}
+    </>
+  );
+};
 
 const bookingSummary = (b: Booking) =>
   `${b.customerName ?? 'Chưa có tên khách'} · ${b.pickupAddress} → ${b.destination}`;
@@ -628,7 +646,7 @@ export const TripsPage: React.FC = () => {
                               {booking.pickupAddress} <ArrowRight className="w-3 h-3 inline text-muted-foreground" aria-label="đến" /> {booking.destination}
                               <span className="block text-xs text-muted-foreground">
                                 {booking.customerName ?? 'Chưa có tên khách'} · Khởi hành {formatDateTime(booking.departureTime)}
-                                {booking.returnTime ? ` · Về ${formatDateTime(booking.returnTime)}` : ''}
+                                <TripEnd trip={t} booking={booking} />
                               </span>
                             </>
                           )}
@@ -846,8 +864,10 @@ export const TripsPage: React.FC = () => {
                       {detailBooking.customerName ?? 'Chưa có tên khách'} · {detailBooking.customerPhone ?? '—'}
                     </p>
                     <p className="text-xs text-muted-foreground">
-                      Khởi hành {formatDateTime(detailBooking.departureTime)} · Về {formatDateTime(detailBooking.returnTime)}
-                      {` · ${detailBooking.passengerCount} khách · yêu cầu ${detailBooking.requestedSeatCapacity} chỗ · ${detailBooking.status}`}
+                      {`${detailBooking.passengerCount} khách · yêu cầu ${detailBooking.requestedSeatCapacity} chỗ · ${detailBooking.status}`}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      Khởi hành {formatDateTime(detailBooking.departureTime)}<TripEnd trip={detail} booking={detailBooking} />
                     </p>
                   </>
                 ) : (

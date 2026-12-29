@@ -16,7 +16,7 @@ import { Select } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { getErrorMessage } from '@/lib/api-client';
-import { INCIDENT_CATEGORY_LABELS, INCIDENT_TYPE_LABELS, TRIP_STATUS_LABELS, VEHICLE_STATUS_LABELS } from '@/lib/status-labels';
+import { INCIDENT_CATEGORY_LABELS, INCIDENT_TYPE_LABELS, NO_TRIP_END, TRIP_STATUS_LABELS, VEHICLE_STATUS_LABELS } from '@/lib/status-labels';
 import { cn } from '@/lib/utils';
 import { describeAIError, formatVnDateTime, type AIErrorInfo } from '@/services/ai';
 import {
@@ -306,21 +306,24 @@ const SchedulingPanel: React.FC<{ report: SchedulingReport }> = ({ report }) => 
   </div>
 );
 
+const tripEnd = (end: string | null) => (end ? formatVnDateTime(end) : NO_TRIP_END);
+
 const SchedulingCard: React.FC<{ item: SchedulingItem }> = ({ item }) => {
   const r = item.resolution;
+  const missingEnd = !r.end_time || (item.conflict !== null && (!item.conflict.end_time || !item.conflict.other_end_time));
   return (
     <Card>
       <CardHeader className="pb-2">
         <div className="flex flex-wrap items-center gap-2">
           <Badge variant={item.kind === 'conflict' ? 'danger' : 'warning'}>{item.kind === 'conflict' ? 'Trùng lịch' : 'Xe/tài xế không hoạt động'}</Badge>
-          <CardTitle className="text-sm">Chuyến {formatVnDateTime(r.departure_time)} – {formatVnDateTime(r.end_time)}</CardTitle>
+          <CardTitle className="text-sm">Chuyến {formatVnDateTime(r.departure_time)} – {tripEnd(r.end_time)}</CardTitle>
           <span className="font-mono text-[11px] text-muted-foreground">#{r.trip_id.slice(0, 8)}</span>
         </div>
         <ul className="mt-1 list-disc pl-5 text-xs text-muted-foreground">{item.reasons.map((x) => <li key={x}>{x}</li>)}</ul>
       </CardHeader>
       <CardContent className="space-y-3">
-        <p className="text-xs text-muted-foreground">Cần xe tối thiểu {r.required_seats} chỗ. Phương án do quy tắc kiểm tra khả dụng tạo ra, chưa được áp dụng.</p>
-        <div className="grid gap-3 md:grid-cols-2">
+        <p className="text-xs text-muted-foreground">Cần xe tối thiểu {r.required_seats} chỗ.{r.end_time ? ' Phương án do quy tắc kiểm tra khả dụng tạo ra, chưa được áp dụng.' : ''}</p>
+        {r.end_time && <div className="grid gap-3 md:grid-cols-2">
           {r.replace.includes('vehicle') && (
             <div>
               <p className="mb-1 text-xs font-medium">Xe có thể thay</p>
@@ -352,11 +355,18 @@ const SchedulingCard: React.FC<{ item: SchedulingItem }> = ({ item }) => {
               ) : <p className="text-xs text-muted-foreground">Không có tài xế trống phù hợp.</p>}
             </div>
           )}
-        </div>
+        </div>}
         {r.notes.map((n) => <p key={n} className="text-xs text-amber-800 dark:text-amber-300">{n}</p>)}
-        <Link to="/admin/trips" className={cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'gap-1.5')}>
-          Mở màn hình Chuyến đi để xem xét <ExternalLink className="h-3.5 w-3.5" aria-hidden />
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          {missingEnd && (
+            <Link to="/admin/bookings" className={cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'gap-1.5')}>
+              Mở Đơn đặt xe để bổ sung giờ về <ExternalLink className="h-3.5 w-3.5" aria-hidden />
+            </Link>
+          )}
+          <Link to="/admin/trips" className={cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'gap-1.5')}>
+            Mở màn hình Chuyến đi để xem xét <ExternalLink className="h-3.5 w-3.5" aria-hidden />
+          </Link>
+        </div>
       </CardContent>
     </Card>
   );
@@ -440,7 +450,7 @@ const TripsPanel: React.FC<{ s: OperationsSnapshot }> = ({ s }) => (
       <ul className="divide-y">
         {s.trip_issues.map((t) => (
           <li key={t.trip_id} className="py-2">
-            <p className="text-sm font-medium">{formatVnDateTime(t.departure_time)} <span className="font-normal text-muted-foreground">· xe {t.license_plate} · {t.driver_name ?? 'tài xế chưa có tên'} · {TRIP_STATUS_LABELS[t.trip_status] ?? t.trip_status} · #{t.trip_id.slice(0, 8)}</span></p>
+            <p className="text-sm font-medium">{formatVnDateTime(t.departure_time)} – {tripEnd(t.end_time)} <span className="font-normal text-muted-foreground">· xe {t.license_plate} · {t.driver_name ?? 'tài xế chưa có tên'} · {TRIP_STATUS_LABELS[t.trip_status] ?? t.trip_status} · #{t.trip_id.slice(0, 8)}</span></p>
             <Reasons reasons={t.reasons} />
           </li>
         ))}

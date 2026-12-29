@@ -56,6 +56,8 @@ export interface OpsTripIssue {
   trip_status: string;
   departure_time: string;
   return_time: string | null;
+  /** The end that is really known; null = unknown, never filled with another time. */
+  end_time: string | null;
   license_plate: string;
   driver_name: string | null;
   reasons: string[];
@@ -66,9 +68,10 @@ export interface OpsConflict {
   other_trip_id: string;
   shared: 'vehicle' | 'driver' | 'vehicle+driver';
   departure_time: string;
-  end_time: string;
+  /** null: the booking has no valid return time, the vehicle and driver stay held. */
+  end_time: string | null;
   other_departure_time: string;
-  other_end_time: string;
+  other_end_time: string | null;
   license_plate: string;
   other_license_plate: string;
   driver_name: string | null;
@@ -137,7 +140,8 @@ export interface ConflictResolution {
   trip_id: string;
   booking_id: string;
   departure_time: string;
-  end_time: string;
+  /** null = unknown end; no alternatives are listed then. */
+  end_time: string | null;
   required_seats: number;
   replace: 'vehicle' | 'driver' | 'vehicle+driver';
   vehicle_alternatives: AltVehicle[];

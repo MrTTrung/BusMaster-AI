@@ -129,3 +129,34 @@ describe('TripsPage: the expected end time (P1)', () => {
     expect(bookings.updateBooking).not.toHaveBeenCalled();
   });
 });
+
+describe('TripsPage: the end shown for a trip (Phase 2.7)', () => {
+  const NO_END = /Chưa xác định giờ kết thúc/;
+  const HELD = /Xe và tài xế vẫn được giữ lịch/;
+  const show = async (t: Trip, b: Booking) => {
+    trips.getTrips.mockResolvedValue({ items: [t], total: 1, skip: 0, limit: 20 });
+    bookings.getBooking.mockResolvedValue(b);
+    render(<TripsPage />);
+    await screen.findByText(/Khởi hành 28\/01\/2027 10:19/);
+  };
+
+  it('shows the real return time and no warning', async () => {
+    await show(trip(), booking({ returnTime: END }));
+    expect(screen.getByText(/Về 28\/01\/2027 15:00/)).toBeTruthy();
+    expect(screen.queryByText(NO_END)).toBeNull();
+    expect(screen.queryByText(HELD)).toBeNull();
+  });
+
+  it.each([null, '2027-01-28T03:19:00Z', '2027-01-28T03:00:00Z'])('says the end is unknown and why it matters (return time %s)', async (returnTime) => {
+    await show(trip(), booking({ returnTime }));
+    expect(screen.getByText(NO_END)).toBeTruthy();
+    expect(screen.getByText(HELD)).toBeTruthy();
+    expect(screen.queryByText(/Về \d/)).toBeNull();
+  });
+
+  it.each(['COMPLETED', 'CANCELLED'])('does not say that a %s trip still holds the vehicle', async (status) => {
+    await show(trip({ status }), booking());
+    expect(screen.getByText(NO_END)).toBeTruthy();
+    expect(screen.queryByText(HELD)).toBeNull();
+  });
+});

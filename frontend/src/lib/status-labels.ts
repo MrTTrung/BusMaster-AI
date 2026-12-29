@@ -9,6 +9,9 @@ export const VEHICLE_STATUS_LABELS: Record<string, string> = {
   INACTIVE: 'Ngừng HĐ',
 };
 
+/** Shown instead of a trip's end when the booking has no valid return time. */
+export const NO_TRIP_END = 'Chưa xác định giờ kết thúc';
+
 export const TRIP_STATUS_LABELS: Record<string, string> = {
   PLANNED: 'Đã lên lịch',
   STARTED: 'Đang chạy',

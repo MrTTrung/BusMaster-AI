@@ -81,7 +81,8 @@ export interface AIExcludedResource {
 
 export interface AIAvailability {
   window_start: string;
-  window_end: string;
+  /** null: no return time was given, only the departure was checked. */
+  window_end: string | null;
   required_seats: number;
   vehicle_candidates: AIVehicleCandidate[];
   driver_candidates: AIDriverCandidate[];
