@@ -56,12 +56,13 @@ type FormState = {
   vehicleId: string;
   driverId: string;
   status: string;
+  plannedEnd: string; // the booking's return time, asked for when the booking has none
   actualStart: string; // datetime-local, Asia/Ho_Chi_Minh wall time
   actualEnd: string;
   distanceKm: string;
 };
 type FormErrors = Partial<Record<keyof FormState | 'bookingId', string>>;
-const emptyForm: FormState = { vehicleId: '', driverId: '', status: '', actualStart: '', actualEnd: '', distanceKm: '' };
+const emptyForm: FormState = { vehicleId: '', driverId: '', status: '', plannedEnd: '', actualStart: '', actualEnd: '', distanceKm: '' };
 
 type IncidentForm = { incidentType: string; category: string; description: string; occurredAt: string };
 const emptyIncident: IncidentForm = { incidentType: '', category: '', description: '', occurredAt: '' };
@@ -83,6 +84,11 @@ const StatusBadge: React.FC<{ status: string }> = ({ status }) => (
     {statusLabel(status)}
   </span>
 );
+
+// The booking's return time is when the vehicle and driver are free again. The
+// backend refuses a trip without it (422 TRIP_END_REQUIRED) and never guesses it.
+const hasValidEnd = (b: Booking) =>
+  b.returnTime !== null && new Date(b.returnTime).getTime() > new Date(b.departureTime).getTime();
 
 const bookingSummary = (b: Booking) =>
   `${b.customerName ?? 'Chưa có tên khách'} · ${b.pickupAddress} → ${b.destination}`;
@@ -110,6 +116,7 @@ export const TripsPage: React.FC = () => {
   const [editing, setEditing] = useState<Trip | null>(null);
   const [form, setForm] = useState<FormState>(emptyForm);
   const [errors, setErrors] = useState<FormErrors>({});
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [vehicleOptions, setVehicleOptions] = useState<Option[] | null>(null);
   const [driverOptions, setDriverOptions] = useState<Option[] | null>(null);
@@ -245,7 +252,9 @@ export const TripsPage: React.FC = () => {
   const pickBooking = (b: Booking) => {
     setSelectedBooking(b);
     setBookingPickerOpen(false);
-    setErrors(prev => ({ ...prev, bookingId: undefined }));
+    setSaveError(null);
+    setForm(f => ({ ...f, plannedEnd: '' }));
+    setErrors(prev => ({ ...prev, bookingId: undefined, plannedEnd: undefined }));
   };
 
   // ---------- Create / edit ----------
@@ -262,6 +271,7 @@ export const TripsPage: React.FC = () => {
     setEditing(null);
     setForm(emptyForm);
     setErrors({});
+    setSaveError(null);
     setSelectedBooking(null);
     resetPicker(true);
     setFormOpen(true);
@@ -274,11 +284,13 @@ export const TripsPage: React.FC = () => {
       vehicleId: t.vehicleId,
       driverId: t.driverId,
       status: t.status,
+      plannedEnd: '',
       actualStart: isoToBusinessInput(t.actualStart),
       actualEnd: isoToBusinessInput(t.actualEnd),
       distanceKm: t.distanceKm === null ? '' : String(t.distanceKm),
     });
     setErrors({});
+    setSaveError(null);
     setSelectedBooking(bookingMap[t.bookingId] ?? null);
     resetPicker(false);
     setFormOpen(true);
@@ -288,8 +300,20 @@ export const TripsPage: React.FC = () => {
     }
   };
 
+  const needsEnd = selectedBooking !== null && !hasValidEnd(selectedBooking);
+  // An old trip without an end stays editable, except for who and what it uses.
+  const endRequired = !editing || form.vehicleId !== editing.vehicleId || form.driverId !== editing.driverId
+    || (selectedBooking !== null && selectedBooking.id !== editing.bookingId);
+
   const validate = (): boolean => {
     const e: FormErrors = {};
+    if (selectedBooking && needsEnd && (endRequired || form.plannedEnd)) {
+      const plannedEnd = businessInputToIso(form.plannedEnd);
+      if (!plannedEnd) e.plannedEnd = 'Nhập giờ kết thúc dự kiến của đơn';
+      else if (new Date(plannedEnd).getTime() <= new Date(selectedBooking.departureTime).getTime()) {
+        e.plannedEnd = 'Giờ kết thúc phải sau giờ khởi hành';
+      }
+    }
     if (!editing && !selectedBooking) e.bookingId = 'Chọn đơn đặt xe cho chuyến';
     if (!form.vehicleId) e.vehicleId = 'Chọn xe';
     if (!form.driverId) e.driverId = 'Chọn tài xế';
@@ -329,9 +353,25 @@ export const TripsPage: React.FC = () => {
   const handleSave = async () => {
     if (!validate()) return;
     setIsSaving(true);
+    setSaveError(null);
+    let endSaved = false;
     try {
+      if (selectedBooking && needsEnd && form.plannedEnd) {
+        // It belongs to the booking, so it is saved there first and stays even
+        // if the trip is then refused.
+        const booking = await bookingService.updateBooking(selectedBooking.id, { returnTime: businessInputToIso(form.plannedEnd) });
+        endSaved = true;
+        setSelectedBooking(booking);
+        setBookingMap(m => ({ ...m, [booking.id]: booking }));
+        setForm(f => ({ ...f, plannedEnd: '' }));
+      }
       if (editing) {
         const changes = buildChanges(editing);
+        if (Object.keys(changes).length === 0 && endSaved) {
+          toast('success', `Đã lưu giờ kết thúc dự kiến vào đơn #${shortId(editing.bookingId)}`);
+          setFormOpen(false);
+          return;
+        }
         if (Object.keys(changes).length === 0) {
           toast('info', 'Không có thay đổi nào để lưu');
           setFormOpen(false);
@@ -358,7 +398,12 @@ export const TripsPage: React.FC = () => {
       setFormOpen(false);
     } catch (err: unknown) {
       applyServerErrors(err);
-      toast('error', getErrorMessage(err, 'Lỗi khi lưu chuyến'));
+      const reason = getErrorMessage(err, 'Lỗi khi lưu chuyến');
+      setSaveError(endSaved ? `${reason.replace(/\.$/, '')}. Giờ kết thúc dự kiến vừa nhập đã được lưu vào đơn.` : reason);
+      if (selectedBooking && err instanceof ApiError && err.code === 'TRIP_END_REQUIRED') {
+        // The booking on screen is out of date: read it again so the field appears.
+        bookingService.getBooking(selectedBooking.id).then(setSelectedBooking).catch(() => undefined);
+      }
     } finally {
       setIsSaving(false);
     }
@@ -695,6 +740,17 @@ export const TripsPage: React.FC = () => {
               </div>
             )}
             {fieldError('bookingId')}
+            {!bookingPickerOpen && needsEnd && (
+              <div className="border-t pt-2">
+                <label htmlFor="f-trips-plannedEnd" className="block text-xs font-medium mb-1">
+                  Giờ kết thúc dự kiến{endRequired ? ' *' : ''} <span className="text-muted-foreground font-normal">(giờ về của đơn, giờ VN)</span>
+                </label>
+                <Input id="f-trips-plannedEnd" type="datetime-local" value={form.plannedEnd} min={isoToBusinessInput(selectedBooking?.departureTime)}
+                  onChange={e => setForm(f => ({ ...f, plannedEnd: e.target.value }))} {...fieldProps('plannedEnd')} />
+                {fieldError('plannedEnd')}
+                <p className="mt-1 text-xs text-muted-foreground">Đơn này chưa có giờ về. Đây là lúc xe và tài xế rảnh trở lại, và sẽ được lưu vào đơn.</p>
+              </div>
+            )}
           </fieldset>
 
           {optionsError && <ErrorState variant="inline" title="Không tải được lựa chọn" message={optionsError} onRetry={() => void loadOptions()} />}
@@ -742,10 +798,11 @@ export const TripsPage: React.FC = () => {
               {fieldError('distanceKm')}
             </div>
             <p className="col-span-2 text-xs text-muted-foreground">
-              Máy chủ chặn trùng lịch xe hoặc tài xế trong khung giờ của đơn (khởi hành → giờ về). Xe, tài xế không tự được chọn; hệ thống không tự kiểm tra số chỗ hay tình trạng xe.
+              Máy chủ chặn trùng lịch xe hoặc tài xế trong khung giờ của đơn (khởi hành → giờ về); chuyến sau được bắt đầu đúng lúc chuyến trước kết thúc. Xe, tài xế không tự được chọn; hệ thống không tự kiểm tra số chỗ hay tình trạng xe.
               {editing ? ' Chỉ các trường thay đổi được gửi; xóa thời gian hoặc quãng đường để bỏ giá trị. Đổi trạng thái bằng nút “Trạng thái”.' : ''}
             </p>
           </div>
+          {saveError && <ErrorState variant="inline" title={editing ? 'Chưa lưu được chuyến' : 'Chưa tạo được chuyến'} message={saveError} className="[overflow-wrap:anywhere]" />}
           <DialogFooter>
             <Button variant="outline" onClick={() => setFormOpen(false)} disabled={isSaving}>Hủy</Button>
             <Button onClick={() => void handleSave()} isLoading={isSaving}>{editing ? 'Lưu thay đổi' : 'Tạo chuyến'}</Button>

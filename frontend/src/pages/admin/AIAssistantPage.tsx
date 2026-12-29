@@ -249,8 +249,8 @@ export const AIAssistantPage: React.FC = () => {
       setFormError(`Hệ thống chỉ kiểm tra được tối đa ${MAX_AVAILABILITY_SEATS} chỗ cho một xe.`);
       return null;
     }
-    if (returnIso && returnIso < departureIso) {
-      setFormError('Giờ về không được sớm hơn giờ khởi hành.');
+    if (returnIso && returnIso <= departureIso) {
+      setFormError('Giờ về phải sau giờ khởi hành.');
       return null;
     }
     setIsChecking(true);
@@ -283,8 +283,9 @@ export const AIAssistantPage: React.FC = () => {
     if (form.pickupAddress.trim().length < 2) return 'Nhập điểm đón.';
     if (form.destination.trim().length < 2) return 'Nhập điểm đến.';
     if (!departureIso) return 'Nhập ngày và giờ khởi hành.';
-    if ((form.returnDate && !form.returnTime) || (!form.returnDate && form.returnTime)) return 'Nhập đủ cả ngày và giờ về, hoặc để trống cả hai.';
-    if (returnIso && returnIso < departureIso) return 'Giờ về không được sớm hơn giờ khởi hành.';
+    // The backend refuses a trip without it: it is when the vehicle and driver are free again.
+    if (!returnIso) return 'Nhập ngày và giờ về (giờ kết thúc dự kiến) trước khi tạo chuyến.';
+    if (returnIso <= departureIso) return 'Giờ về phải sau giờ khởi hành.';
     if (!(passengers >= 1)) return 'Nhập số khách.';
     if (!(seats >= 1)) return 'Nhập số chỗ xe yêu cầu.';
     if (availabilityStale || !availability) return 'Thông tin đã đổi: bấm "Kiểm tra lại" trước khi xác nhận.';
@@ -496,10 +497,10 @@ export const AIAssistantPage: React.FC = () => {
                   <Field id="ai-dep-time" label="Giờ khởi hành *">
                     <Input id="ai-dep-time" type="time" value={form.departureTime} onChange={(e) => update({ departureTime: e.target.value }, true)} />
                   </Field>
-                  <Field id="ai-ret-date" label="Ngày về">
+                  <Field id="ai-ret-date" label="Ngày về *">
                     <Input id="ai-ret-date" type="date" value={form.returnDate} onChange={(e) => update({ returnDate: e.target.value }, true)} />
                   </Field>
-                  <Field id="ai-ret-time" label="Giờ về">
+                  <Field id="ai-ret-time" label="Giờ về *">
                     <Input id="ai-ret-time" type="time" value={form.returnTime} onChange={(e) => update({ returnTime: e.target.value }, true)} />
                   </Field>
                   <Field id="ai-passengers" label="Số khách *">

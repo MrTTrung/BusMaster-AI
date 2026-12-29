@@ -286,8 +286,11 @@ export const BookingsPage: React.FC = () => {
     if (!departure) e.departureTime = 'Vui lòng chọn ngày giờ khởi hành';
     const ret = form.returnTime ? businessInputToIso(form.returnTime) : null;
     if (form.returnTime && !ret) e.returnTime = 'Giờ về không hợp lệ';
-    // Same rule as the backend: return_time must not be earlier than departure_time.
-    if (departure && ret && ret < departure) e.returnTime = 'Giờ về không được sớm hơn giờ khởi hành';
+    // Same rule as the backend: return_time must be later than departure_time,
+    // checked only when a time changes so that an old booking stays editable.
+    const timesChanged = !editing || form.departureTime !== isoToBusinessInput(editing.departureTime)
+      || form.returnTime !== isoToBusinessInput(editing.returnTime);
+    if (timesChanged && departure && ret && ret <= departure) e.returnTime = 'Giờ về phải sau giờ khởi hành';
     if (parsePositiveInt(form.passengerCount) === null) e.passengerCount = 'Số khách phải là số nguyên ≥ 1';
     if (parsePositiveInt(form.requestedSeatCapacity) === null) e.requestedSeatCapacity = 'Số chỗ yêu cầu phải là số nguyên ≥ 1';
     if (parsePrice(form.quotedPrice) === 'invalid') e.quotedPrice = 'Giá phải ≥ 0, tối đa 2 chữ số thập phân';
@@ -678,7 +681,7 @@ export const BookingsPage: React.FC = () => {
             </div>
             <div>
               <label htmlFor="f-bookings-returnTime" className="block text-xs font-medium mb-1">
-                Giờ về <span className="text-muted-foreground font-normal">(giờ VN, nếu có)</span>
+                Giờ về <span className="text-muted-foreground font-normal">(giờ VN, cần có trước khi tạo chuyến)</span>
               </label>
               <Input id="f-bookings-returnTime" type="datetime-local" value={form.returnTime} onChange={e => setForm(f => ({ ...f, returnTime: e.target.value }))} {...fieldProps('returnTime')} />
               {fieldError('returnTime')}

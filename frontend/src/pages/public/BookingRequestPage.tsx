@@ -114,8 +114,8 @@ const validate = (f: Form): Partial<Record<FieldKey, string>> => {
   }
   if (Boolean(f.retDate) !== Boolean(f.retTime)) e.retTime = 'Nhập đủ cả ngày và giờ về, hoặc để trống cả hai.';
   if (f.retDate && f.retTime && f.depDate && f.depTime
-    && new Date(vnToIso(f.retDate, f.retTime)).getTime() < new Date(vnToIso(f.depDate, f.depTime)).getTime()) {
-    e.retTime = 'Giờ về không được sớm hơn giờ đi.';
+    && new Date(vnToIso(f.retDate, f.retTime)).getTime() <= new Date(vnToIso(f.depDate, f.depTime)).getTime()) {
+    e.retTime = 'Giờ về phải sau giờ đi.';
   }
   if (!isInt(f.passengers) || Number(f.passengers) < 1 || Number(f.passengers) > MAX_COUNT) e.passengers = `Số khách là số nguyên từ 1 đến ${MAX_COUNT}.`;
   if (!isInt(f.seats) || Number(f.seats) < 1 || Number(f.seats) > MAX_COUNT) e.seats = `Số chỗ là số nguyên từ 1 đến ${MAX_COUNT}.`;
