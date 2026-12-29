@@ -40,6 +40,7 @@ describe('session restore', () => {
   it.each([
     ['HTTP 500', () => Promise.resolve(json(500))],
     ['HTTP 503', () => Promise.resolve(json(503))],
+    ['a 403 that is not about the account', () => Promise.resolve(json(403))],
     ['no network', () => Promise.reject(new TypeError('Failed to fetch'))],
     ['an HTML page', () => Promise.resolve(new Response('<html>', { status: 200, headers: { 'Content-Type': 'text/html' } }))],
   ])('keeps the session on %s, hides the page and recovers with a retry', async (_name, answer) => {
@@ -54,8 +55,12 @@ describe('session restore', () => {
     await screen.findByText('secret');
   });
 
-  it.each([401, 403])('ends the session on HTTP %i and comes back with the full address', async (code) => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(json(code));
+  it.each([
+    ['HTTP 401', 401, {}],
+    ['a locked account', 403, { detail: 'Account is inactive', code: 'ACCOUNT_INACTIVE', message: 'Tài khoản đã bị vô hiệu hoá.' }],
+    ['an inactive company', 403, { detail: 'Organization is inactive', code: 'ORGANIZATION_INACTIVE', message: 'Công ty đang tạm ngưng.' }],
+  ])('ends the session on %s and comes back with the full address', async (_name, code, body) => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(json(code, body));
     open();
     await screen.findByText('login?redirect=%2Fadmin%2Fx%3Ftab%3D2');
     expect(sessionStorage.getItem(TOKEN)).toBeNull();

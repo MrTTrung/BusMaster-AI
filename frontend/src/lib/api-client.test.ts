@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  ApiError, MAX_PARALLEL_READS, NETWORK_ERROR_MESSAGE, UNCERTAIN_WRITE_NOTE, apiClient, getAccessToken, getErrorMessage, setAccessToken, setUnauthorizedHandler,
+  ApiError, MAX_PARALLEL_READS, NETWORK_ERROR_MESSAGE, READ_SLOT_LEASE_MS, UNCERTAIN_WRITE_NOTE, apiClient, getAccessToken, getErrorMessage, setAccessToken, setUnauthorizedHandler,
 } from './api-client';
 
 const reply = (status: number, body: unknown) =>
@@ -91,7 +91,6 @@ describe('Server failures (redesign Phase 2)', () => {
     page(status, '<html>Bad Gateway</html>', 'text/html');
     const err = await fail();
     expect(err.status).toBe(status);
-    expect(err.isTemporary).toBe(true);
     expect(getErrorMessage(err, 'x')).toBe(message);
   });
 
@@ -123,6 +122,39 @@ describe('Server failures (redesign Phase 2)', () => {
 
 describe('401 and the session', () => {
   afterEach(() => { setUnauthorizedHandler(null); setAccessToken(null); });
+
+  it('ends the session once when many requests are refused together', async () => {
+    const ended = vi.fn();
+    setUnauthorizedHandler(ended);
+    setAccessToken('a');
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response('{}', { status: 401, headers: { 'Content-Type': 'application/json' } }));
+    const all = await Promise.allSettled([...Array.from({ length: 12 }, (_, i) => apiClient.get(`/r${i}`)), apiClient.post('/w', {})]);
+    expect(all.every((r) => r.status === 'rejected')).toBe(true);
+    expect(ended).toHaveBeenCalledTimes(1);
+    expect(getAccessToken()).toBeNull();
+  });
+
+  it.each([
+    ['FORBIDDEN', false], ['OTHER_BRANCH', false], ['NO_ACCESS', false], ['BOOKING_ADMIN_CANCEL_ONLY', false],
+    ['ACCOUNT_INACTIVE', true], ['ORGANIZATION_INACTIVE', true], ['DEMO_NOT_HERE', true],
+  ])('403 %s ends the session: %s', async (code, ends) => {
+    const ended = vi.fn();
+    setUnauthorizedHandler(ended);
+    setAccessToken('a');
+    reply(403, { detail: 'x', code, message: 'Lý do' });
+    await expect(apiClient.get('/x')).rejects.toMatchObject({ code, message: 'Lý do' });
+    expect(ended).toHaveBeenCalledTimes(ends ? 1 : 0);
+    expect(getAccessToken()).toBe(ends ? null : 'a');
+  });
+
+  it('a refused sign-in does not touch the session', async () => {
+    const ended = vi.fn();
+    setUnauthorizedHandler(ended);
+    setAccessToken('a');
+    reply(403, { detail: 'x', code: 'ACCOUNT_INACTIVE', message: 'Lý do' });
+    await apiClient.post('/login', {}, { auth: false }).catch(() => undefined);
+    expect(ended).not.toHaveBeenCalled();
+  });
 
   it('ends the session on 401 only, not on 403 or 500', async () => {
     const ended = vi.fn();
@@ -190,6 +222,37 @@ describe('Read queue', () => {
     await Promise.allSettled(Array.from({ length: 10 }, () => apiClient.get('/f')));
     reply(200, { ok: true });
     await expect(apiClient.get('/after')).resolves.toEqual({ ok: true });
+  });
+
+  it('serves waiting reads in the order they were asked, whatever is asked later', async () => {
+    const { answers, spy } = held();
+    const reads = Array.from({ length: MAX_PARALLEL_READS + 2 }, (_, i) => apiClient.get(`/r${i}`));
+    await settle();
+    reads.push(apiClient.get('/later'));
+    while (answers.length) { answers.shift()?.(); await settle(); }
+    await Promise.all(reads);
+    expect(spy.mock.calls.map(([url]) => url)).toEqual(['/r0', '/r1', '/r2', '/r3', '/r4', '/r5', '/later']);
+  });
+
+  it('reads that are never answered do not block the others for ever, and return their slot only once', async () => {
+    vi.useFakeTimers();
+    try {
+      const { answers, spy } = held();
+      const stuck = Array.from({ length: MAX_PARALLEL_READS }, (_, i) => apiClient.get(`/stuck${i}`));
+      const rest = Array.from({ length: MAX_PARALLEL_READS + 3 }, (_, i) => apiClient.get(`/r${i}`));
+      await vi.advanceTimersByTimeAsync(READ_SLOT_LEASE_MS - 1);
+      expect(spy).toHaveBeenCalledTimes(MAX_PARALLEL_READS);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(spy).toHaveBeenCalledTimes(MAX_PARALLEL_READS * 2);
+      answers.slice(0, MAX_PARALLEL_READS).forEach((a) => a()); // the late answers must not free a second slot
+      await Promise.all(stuck);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(spy).toHaveBeenCalledTimes(MAX_PARALLEL_READS * 2);
+      answers.splice(0, MAX_PARALLEL_READS);
+      while (answers.length) { answers.shift()?.(); await vi.advanceTimersByTimeAsync(0); }
+      await Promise.all(rest);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally { vi.useRealTimers(); }
   });
 
   it('never runs a waiting read of one account with the token of another', async () => {

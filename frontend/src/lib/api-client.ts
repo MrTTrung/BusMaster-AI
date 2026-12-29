@@ -50,6 +50,8 @@ export const setAccessToken = (token: string | null): void => {
 export const MAX_PARALLEL_READS = 4;
 let activeReads = 0;
 const waitingReads: Array<() => void> = [];
+/** A read the server never answers gives its place away after this long, so it cannot block the others for ever. */
+export const READ_SLOT_LEASE_MS = 30_000;
 
 const takeReadSlot = (signal?: AbortSignal | null): Promise<void> => {
   if (activeReads < MAX_PARALLEL_READS) {
@@ -72,6 +74,19 @@ const takeReadSlot = (signal?: AbortSignal | null): Promise<void> => {
 const freeReadSlot = (): void => {
   const next = waitingReads.shift(); // the slot goes straight to the next one waiting
   if (next) next(); else activeReads -= 1;
+};
+
+/** Returns the function that gives the slot back, once: at the end of the read or when the lease runs out. */
+const leaseReadSlot = (): (() => void) => {
+  let held = true;
+  const release = () => {
+    if (!held) return;
+    held = false;
+    clearTimeout(lease);
+    freeReadSlot();
+  };
+  const lease = setTimeout(release, READ_SLOT_LEASE_MS);
+  return release;
 };
 
 export const setUnauthorizedHandler = (handler: (() => void) | null): void => {
@@ -126,6 +141,9 @@ const isRead = (method: string | undefined): boolean => !method || method.toUppe
 const withWriteNote = (message: string, method: string | undefined): string =>
   isRead(method) ? message : `${message} ${UNCERTAIN_WRITE_NOTE}`;
 
+/** 403 codes about the account itself (backend api/deps/auth.py, services/demo.py): every request is refused, not one action. */
+const ACCOUNT_REFUSED = new Set(['ACCOUNT_INACTIVE', 'ORGANIZATION_INACTIVE', 'DEMO_NOT_HERE']);
+
 export class ApiError extends Error {
   readonly status: number;
   readonly details: unknown;
@@ -160,9 +178,9 @@ export class ApiError extends Error {
     return this.status === 422;
   }
 
-  /** The server gave no usable answer (offline, overloaded, restarting): it says nothing about the request or the session. */
-  get isTemporary(): boolean {
-    return this.status === 0 || this.status === 408 || this.status === 429 || this.status >= 500;
+  /** The account can no longer be used: signed out (401) or locked (403 with an account code). Any other 403 is one missing permission. */
+  get endsSession(): boolean {
+    return this.status === 401 || (this.status === 403 && this.code !== null && ACCOUNT_REFUSED.has(this.code));
   }
 }
 
@@ -230,6 +248,7 @@ export class ApiClient {
     if (options.urgent || !isRead(options.method)) return this.send<T>(path, options);
     const askedWith = currentAccessToken;
     await takeReadSlot(options.signal);
+    const release = leaseReadSlot();
     try {
       // Signed out or changed account while waiting: never run one account's read as another.
       if (options.auth !== false && askedWith !== null && askedWith !== currentAccessToken) {
@@ -237,7 +256,7 @@ export class ApiClient {
       }
       return await this.send<T>(path, options);
     } finally {
-      freeReadSlot();
+      release();
     }
   }
 
@@ -285,20 +304,13 @@ export class ApiClient {
     }
 
     if (!response.ok) {
-      // Only HTTP 401 expires the session; 403/409/422 must preserve the active login.
-      // A late 401 for an earlier token says nothing about the session signed in since.
-      if (auth && response.status === 401 && sentToken === currentAccessToken) {
-        setAccessToken(null);
-        unauthorizedHandler?.();
-      }
-
       const body = payload && typeof payload === 'object' ? (payload as Record<string, unknown>) : null;
       const detail = body && 'detail' in body ? body.detail : null;
       // 401/403/404/409/422/429 carry a Vietnamese `message` and a stable `code`; `detail` stays for debugging.
       const message = typeof body?.message === 'string' && body.message.trim() ? body.message.trim() : null;
       const code = typeof body?.code === 'string' ? body.code : null;
 
-      throw new ApiError(
+      const error = new ApiError(
         message ?? (detail === null && (response.status === 502 || response.status === 504)
           ? withWriteNote(errorMessage(detail, response.status), fetchOptions.method)
           : errorMessage(detail, response.status)),
@@ -306,6 +318,14 @@ export class ApiClient {
         detail,
         code,
       );
+      // Everything else (missing permission, 409, 422, 5xx) keeps the login.
+      // A late refusal of an earlier token says nothing about the session signed in since,
+      // and of many requests refused together only the first one gets here with the token still set.
+      if (auth && error.endsSession && sentToken === currentAccessToken) {
+        setAccessToken(null);
+        unauthorizedHandler?.();
+      }
+      throw error;
     }
 
     if (response.status === 204) return undefined as T;

@@ -14,7 +14,7 @@ import { safeDestination } from '@/lib/redirect';
 const loginErrorMessage = (err: unknown): string => {
   if (err instanceof ApiError) {
     if (err.status === 401) return 'Email hoặc mật khẩu không đúng.';
-    if (err.status === 403) return 'Tài khoản đã bị vô hiệu hóa. Vui lòng liên hệ quản trị viên.';
+    if (err.status === 403 && !err.code) return 'Tài khoản đã bị vô hiệu hóa. Vui lòng liên hệ quản trị viên.';
     if (err.status === 429) return 'Bạn đã đăng nhập sai quá nhiều lần. Vui lòng thử lại sau ít phút.';
   }
   return getErrorMessage(err, 'Đăng nhập thất bại');

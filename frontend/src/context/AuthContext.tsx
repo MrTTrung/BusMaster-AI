@@ -99,8 +99,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       scheduleExpiry(expiresAt);
     } catch (err: unknown) {
       if (readStoredToken() !== token) return;
-      // Only a definite refusal (401, 403 for a disabled account...) ends the session.
-      if (err instanceof ApiError && !err.isTemporary) {
+      // Only a refusal of the account itself ends the session. This request needs no permission,
+      // so any other answer (a proxy's 403, 5xx) means the check could not be made.
+      if (err instanceof ApiError && err.endsSession) {
         expireSession();
         return;
       }
