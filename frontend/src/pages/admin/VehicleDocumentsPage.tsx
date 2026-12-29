@@ -10,8 +10,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { useToast } from '@/components/ui/toast';
 import { useAuth } from '@/context/AuthContext';
 import { getErrorMessage } from '@/lib/api-client';
+import { useVehicleOptions } from '@/lib/queries';
 import { LoadState, Section, nativeSelect, useList } from '@/components/domain/ride-parts';
-import { vehicleService } from '@/services/vehicles';
 import {
   ALERT_LABELS, DOC_STATUS_LABELS, DOC_TYPE_LABELS, validateDocument, vehicleDocumentService,
   type AlertLevel, type DocStatus, type DocType, type DocumentHistoryEntry, type DocumentInput, type VehicleDocument,
@@ -53,8 +53,7 @@ export const VehicleDocumentsPage: React.FC = () => {
   useEffect(() => { void reload(); }, [reload, vehicleId, status]);
   useEffect(() => { void reloadAlerts(); }, [reloadAlerts]);
 
-  const [vehicles, setVehicles] = useState<Vehicle[]>([]);
-  useEffect(() => { vehicleService.getVehicles({ limit: 500 }).then((p) => setVehicles(p.items)).catch(() => setVehicles([])); }, []);
+  const vehicles = useVehicleOptions();
 
   const [editing, setEditing] = useState<VehicleDocument | 'new' | null>(null);
   const [historyOf, setHistoryOf] = useState<VehicleDocument | null>(null);

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { QueryWrapper } from '@/test/query-wrapper';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { MyRidesPage, RideSearchPage } from './SharedRidePages';
@@ -34,7 +35,7 @@ const guestTicket: GuestBooking = {
   dropoffName: 'Bến B', dropoffAddress: '', dropoffTime: '2026-12-25T03:00:00Z', seats: 2, seatNumbers: [1, 2],
   farePerSeat: '120000', totalAmount: '240000',
 };
-const view = (ui: React.ReactElement) => render(<MemoryRouter>{ui}</MemoryRouter>);
+const view = (ui: React.ReactElement) => render(<MemoryRouter>{ui}</MemoryRouter>, { wrapper: QueryWrapper });
 
 beforeEach(() => {
   role = 'CUSTOMER';

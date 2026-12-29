@@ -89,11 +89,6 @@
       "count": 2
     }
   },
-  "src/components/social/operator-card.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "src/components/social/trip-feed.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
@@ -284,7 +279,7 @@
   },
   "src/pages/public/SharedRidePages.tsx": {
     "react-hooks/set-state-in-effect": {
-      "count": 3
+      "count": 2
     }
   },
   "src/pages/public/ShowcasePages.tsx": {
@@ -294,7 +289,7 @@
   },
   "src/pages/public/SocialPages.tsx": {
     "react-hooks/set-state-in-effect": {
-      "count": 3
+      "count": 2
     }
   },
   "tailwind.config.ts": {

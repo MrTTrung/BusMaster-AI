@@ -10,9 +10,9 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { useToast } from '@/components/ui/toast';
 import { useAuth } from '@/context/AuthContext';
 import { getErrorMessage } from '@/lib/api-client';
+import { useVehicleOptions } from '@/lib/queries';
 import { LoadState, Section, nativeSelect } from '@/components/domain/ride-parts';
 import { formatVnd } from '@/services/mobility';
-import { vehicleService } from '@/services/vehicles';
 import type { Vehicle } from '@/types';
 import {
   COST_CATEGORY_LABELS, vehicleCostService, type CostCategory, type CostInput, type CostSummary, type VehicleCost,
@@ -31,8 +31,7 @@ export const VehicleCostsPage: React.FC = () => {
   const { user } = useAuth();
   const isAdmin = user?.role?.toUpperCase() === 'ADMIN';
   const { toast } = useToast();
-  const [vehicles, setVehicles] = useState<Vehicle[]>([]);
-  useEffect(() => { vehicleService.getVehicles({ limit: 500 }).then((p) => setVehicles(p.items)).catch(() => setVehicles([])); }, []);
+  const vehicles = useVehicleOptions();
 
   const [filters, setFilters] = useState({ vehicleId: '', category: '' as CostCategory | '', dateFrom: monthStartVn(), dateTo: todayVn(), includeVoided: false });
   const [pageNo, setPageNo] = useState(0);

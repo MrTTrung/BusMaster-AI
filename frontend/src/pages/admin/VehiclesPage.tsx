@@ -15,6 +15,7 @@ import { KpiStrip } from '@/components/domain/kpi-strip';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { SimpleTooltip } from '@/components/ui/tooltip';
+import { useVehiclesChanged } from '@/lib/queries';
 import { useMediaQuery } from '@/lib/use-media-query';
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter
@@ -54,6 +55,7 @@ const emptyForm: FormState = {
 };
 
 export const VehiclesPage: React.FC = () => {
+  const vehiclesChanged = useVehiclesChanged();
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -230,6 +232,7 @@ export const VehiclesPage: React.FC = () => {
       const msg = err instanceof Error ? err.message : 'Lỗi khi lưu thông tin xe';
       showAlert('error', msg);
     } finally {
+      vehiclesChanged();
       setIsSaving(false);
     }
   };
@@ -243,6 +246,8 @@ export const VehiclesPage: React.FC = () => {
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Không thể cập nhật trạng thái';
       showAlert('error', msg);
+    } finally {
+      vehiclesChanged();
     }
   };
 
@@ -263,6 +268,8 @@ export const VehiclesPage: React.FC = () => {
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Không thể thay đổi trạng thái xe';
       showAlert('error', msg);
+    } finally {
+      vehiclesChanged();
     }
   };
 

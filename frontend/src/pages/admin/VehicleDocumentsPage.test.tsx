@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { QueryWrapper } from '@/test/query-wrapper';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { VehicleDocumentsPage } from './VehicleDocumentsPage';
 import { validateDocument, vehicleDocumentService, type VehicleDocument } from '@/services/vehicle-documents';
@@ -31,7 +32,7 @@ afterEach(cleanup);
 
 describe('VehicleDocumentsPage', () => {
   it('shows alerts and documents from the API; ADMIN verifies', async () => {
-    render(<VehicleDocumentsPage />);
+    render(<VehicleDocumentsPage />, { wrapper: QueryWrapper });
     const alertBox = (await screen.findByText('Cần xử lý')).closest('section') as HTMLElement;
     expect(await within(alertBox).findByText(/51B-12345 · Bảo hiểm · Còn 3 ngày/)).toBeTruthy();
     expect(await screen.findByText('Phù hiệu')).toBeTruthy();
@@ -41,14 +42,14 @@ describe('VehicleDocumentsPage', () => {
 
   it('hides verification from STAFF', async () => {
     role = 'STAFF';
-    render(<VehicleDocumentsPage />);
+    render(<VehicleDocumentsPage />, { wrapper: QueryWrapper });
     expect(await screen.findByText('Phù hiệu')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Xác minh' })).toBeNull();
   });
 
   it('shows an empty list honestly', async () => {
     svc.list.mockResolvedValue([]);
-    render(<VehicleDocumentsPage />);
+    render(<VehicleDocumentsPage />, { wrapper: QueryWrapper });
     expect(await screen.findByText('Chưa có giấy tờ nào')).toBeTruthy();
     expect(await screen.findByText('Không có giấy tờ nào sắp hết hạn.')).toBeTruthy();
   });

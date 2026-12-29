@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Bus, Star } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -7,24 +7,18 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useToast } from '@/components/ui/toast';
 import { useAuth } from '@/context/AuthContext';
 import { getErrorMessage } from '@/lib/api-client';
-import { socialService, type OperatorProfile } from '@/services/social';
+import { useOperatorCard } from '@/lib/queries';
+import { socialService } from '@/services/social';
 import { DemoTag, OperatorCover, OperatorLogo, operatorIntro } from './demo-parts';
 
 /** Public operator profile and follow button. All numbers come from the API. */
 /** `slug`: a company of the demo network; without it the company of the site or of the account. */
 export const OperatorCard: React.FC<{ titleAs?: 'h1' | 'h2'; slug?: string; children?: React.ReactNode }> = ({ titleAs: Title = 'h2', slug, children }) => {
-  const { status, isAuthenticated } = useAuth();
+  const { isAuthenticated } = useAuth();
   const { toast } = useToast();
   const navigate = useNavigate();
-  const [op, setOp] = useState<OperatorProfile | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { data: op, error, refetch, followed } = useOperatorCard(slug);
   const [busy, setBusy] = useState(false);
-  const ready = status !== 'loading';
-  const load = useCallback(() => {
-    setError(null);
-    (slug ? socialService.operatorDetail(slug, isAuthenticated) : socialService.operator(isAuthenticated)).then(setOp).catch((err: unknown) => setError(getErrorMessage(err, 'Không tải được thông tin nhà xe.')));
-  }, [isAuthenticated, slug]);
-  useEffect(() => { if (ready) load(); }, [ready, load]);
 
   const follow = async () => {
     if (!op) return;
@@ -32,14 +26,14 @@ export const OperatorCard: React.FC<{ titleAs?: 'h1' | 'h2'; slug?: string; chil
     setBusy(true);
     try {
       const r = await socialService.follow(!op.isFollowing);
-      setOp({ ...op, isFollowing: r.active, followerCount: r.count });
+      followed({ isFollowing: r.active, followerCount: r.count });
       toast('success', r.active ? 'Đã theo dõi. Bạn sẽ nhận thông báo khi nhà xe mở chuyến hoặc đăng bài mới.' : 'Đã bỏ theo dõi nhà xe.');
     } catch (err: unknown) {
       toast('error', getErrorMessage(err, 'Thao tác không thành công.'));
     } finally { setBusy(false); }
   };
 
-  if (error) return <ErrorState message={error} onRetry={load} />;
+  if (error && !op) return <ErrorState message={getErrorMessage(error, 'Không tải được thông tin nhà xe.')} onRetry={() => void refetch()} />;
   if (!op) return <div role="status" aria-label="Đang tải nhà xe" className="space-y-3 rounded-2xl border bg-card p-5"><Skeleton className="h-10 w-full" /><Skeleton className="h-16 w-full" /></div>;
   const intro = op.isDemo ? operatorIntro(op.slug) : null;
   const foreign = isAuthenticated && op.isFollowing === null; // another demo company: this account cannot follow it

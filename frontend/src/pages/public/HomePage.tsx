@@ -7,8 +7,8 @@ import { OperatorCard } from '@/components/social/operator-card';
 import { TripFeed } from '@/components/social/trip-feed';
 import { useAuth } from '@/context/AuthContext';
 import { OperatorLogo } from '@/components/social/demo-parts';
+import { useOperators } from '@/lib/queries';
 import { siteService } from '@/services/site';
-import { socialService, type OperatorProfile } from '@/services/social';
 import { blogService, type PublicPost } from '@/services/blog';
 
 /*
@@ -77,11 +77,10 @@ const JournalLatest: React.FC = () => {
 
 /** Demo site only: its companies and fictional members. */
 const DemoDirectory: React.FC = () => {
-  const [operators, setOperators] = useState<OperatorProfile[]>([]);
-  useEffect(() => {
-    void siteService.isDemo().then((demo) => { if (demo) socialService.operators(false).then(setOperators).catch(() => setOperators([])); });
-  }, []);
-  if (operators.length < 2) return null;
+  const [demo, setDemo] = useState(false);
+  useEffect(() => { void siteService.isDemo().then(setDemo); }, []);
+  const { data: operators } = useOperators(false, demo);
+  if (!operators || operators.length < 2) return null;
   return (
     <section aria-labelledby="demo-operators" className="space-y-3 rounded-2xl border bg-card p-5">
       <h2 id="demo-operators" className="text-base font-semibold">Khám phá nhà xe</h2>

@@ -7,8 +7,9 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { nativeSelect } from '@/components/domain/ride-parts';
 import { useAuth } from '@/context/AuthContext';
 import { getErrorMessage } from '@/lib/api-client';
+import { useFeedFilters } from '@/lib/queries';
 import { cn } from '@/lib/utils';
-import { socialService, type FeedFilters, type FeedStatus, type TripPost } from '@/services/social';
+import { socialService, type FeedStatus, type TripPost } from '@/services/social';
 import { TripPostCard } from './trip-post-card';
 
 const TABS: { key: string; label: string; statuses?: FeedStatus[] }[] = [
@@ -42,7 +43,7 @@ export const TripFeed: React.FC<{ operator?: string; driver?: string }> = ({ ope
   const [vehicleType, setVehicleType] = useState('');
   const [chosen, setChosen] = useState('');
   const operator = pinned ?? chosen;
-  const [filters, setFilters] = useState<FeedFilters | null>(null);
+  const { data: filters } = useFeedFilters(); // optional: without them the feed still works
   const [posts, setPosts] = useState<TripPost[] | null>(null);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -73,8 +74,6 @@ export const TripFeed: React.FC<{ operator?: string; driver?: string }> = ({ ope
   }, [tab, routeId, vehicleType, operator, driver, isAuthenticated]);
 
   useEffect(() => { if (ready) { setPosts(null); void load(0); } }, [ready, load]);
-  // The filters are optional: without them the feed still works.
-  useEffect(() => { if (ready) socialService.filters(isAuthenticated).then(setFilters).catch(() => setFilters(null)); }, [ready, isAuthenticated]);
 
   // Running trips change by themselves: refresh those already on screen.
   const running = posts?.filter((p) => p.status === 'IN_PROGRESS').map((p) => p.id).join(',') ?? '';

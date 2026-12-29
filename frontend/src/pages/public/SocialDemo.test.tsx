@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { QueryWrapper } from '@/test/query-wrapper';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { SIMULATION_STEP_MS } from '@/components/social/demo-parts';
@@ -32,7 +33,7 @@ const detail: OperatorDetail = {
 };
 const page = <T,>(items: T[]) => ({ items, total: items.length, skip: 0, limit: 10 });
 const view = (path: string, element: React.ReactElement, at: string) =>
-  render(<MemoryRouter initialEntries={[at]}><Routes><Route path={path} element={element} /></Routes></MemoryRouter>);
+  render(<MemoryRouter initialEntries={[at]}><Routes><Route path={path} element={element} /></Routes></MemoryRouter>, { wrapper: QueryWrapper });
 
 beforeEach(() => {
   role = 'CUSTOMER';

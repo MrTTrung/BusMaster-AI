@@ -8,10 +8,11 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { useToast } from '@/components/ui/toast';
 import { useAuth } from '@/context/AuthContext';
 import { getErrorMessage } from '@/lib/api-client';
+import { usePublicStops } from '@/lib/queries';
 import { LoadState, RideBookingStatusBadge, nativeSelect, useList } from '@/components/domain/ride-parts';
 import { GuestBookDialog } from '@/components/domain/guest-booking';
 import { LiveTripPanel } from '@/components/domain/live-trip-panel';
-import { formatTime, formatVnd, mobilityService, type PublicStop, type PublicTrip } from '@/services/mobility';
+import { formatTime, formatVnd, mobilityService, type PublicTrip } from '@/services/mobility';
 
 /*
  * Shared Ride for customers (SM-B5, SM-B8). Search is public and shows only
@@ -28,13 +29,8 @@ export const RideSearchPage: React.FC = () => {
   const navigate = useNavigate();
   const { toast } = useToast();
 
-  const [stops, setStops] = useState<PublicStop[] | null>(null);
-  const [stopsError, setStopsError] = useState<string | null>(null);
-  const loadStops = React.useCallback(() => {
-    setStopsError(null);
-    mobilityService.publicStops().then(setStops).catch((err: unknown) => setStopsError(getErrorMessage(err, 'Không tải được danh sách điểm dừng.')));
-  }, []);
-  useEffect(() => { loadStops(); }, [loadStops]);
+  const { data: stops, error: stopsFailure, refetch: loadStops } = usePublicStops();
+  const stopsError = stopsFailure && !stops ? getErrorMessage(stopsFailure, 'Không tải được danh sách điểm dừng.') : null;
 
   // A trip post links here with its stops and day already chosen.
   const [params] = useSearchParams();
@@ -82,7 +78,7 @@ export const RideSearchPage: React.FC = () => {
 
       <form className="grid gap-3 rounded-2xl border bg-card p-4 shadow-sm sm:grid-cols-[1fr_1fr_auto_auto] sm:items-end sm:p-5" noValidate
         onSubmit={(e) => { e.preventDefault(); if (formError) return; const q = { from, to, day }; setQuery(q); void search(q); }}>
-        {stopsError && <div className="sm:col-span-4"><FormAlert tone="error">{stopsError} <button type="button" className="underline" onClick={loadStops}>Thử lại</button></FormAlert></div>}
+        {stopsError && <div className="sm:col-span-4"><FormAlert tone="error">{stopsError} <button type="button" className="underline" onClick={() => void loadStops()}>Thử lại</button></FormAlert></div>}
         <FormField id="ride-from" label="Điểm đón">
           {({ error: _e, ...c }) => (
             <select {...c} className={`${nativeSelect} h-10 w-full`} value={from} onChange={(e) => setFrom(e.target.value)} disabled={!stops}>

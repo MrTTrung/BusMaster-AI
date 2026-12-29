@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { QueryWrapper } from '@/test/query-wrapper';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { SocialModerationPage } from '@/pages/admin/SocialModerationPage';
@@ -39,7 +40,7 @@ const comment = (over: Partial<CommentThread> = {}): CommentThread => ({
   id: 'c1', rideTripId: 't1', parentId: null, body: 'Có wifi không?', status: 'VISIBLE', author: { label: 'Khách hàng #A1B2C3', kind: 'CUSTOMER', avatar: null },
   createdAt: '2026-12-25T01:00:00Z', editedAt: null, replyCount: 0, isMine: false, replies: [], ...over,
 });
-const view = (ui: React.ReactElement, at = '/') => render(<MemoryRouter initialEntries={[at]}>{ui}</MemoryRouter>);
+const view = (ui: React.ReactElement, at = '/') => render(<MemoryRouter initialEntries={[at]}>{ui}</MemoryRouter>, { wrapper: QueryWrapper });
 const tripPage = () => view(<Routes><Route path="/trips/:id" element={<TripPage />} /></Routes>, '/trips/t1');
 
 beforeEach(() => {

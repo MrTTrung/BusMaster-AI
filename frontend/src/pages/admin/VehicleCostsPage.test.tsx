@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { QueryWrapper } from '@/test/query-wrapper';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { VehicleCostsPage } from './VehicleCostsPage';
 import { vehicleCostService, type VehicleCost } from '@/services/vehicle-costs';
@@ -30,7 +31,7 @@ describe('VehicleCostsPage (ERP-1)', () => {
   it('shows totals including maintenance; ADMIN voids a recorded row with a reason', async () => {
     role = 'ADMIN';
     svc.void.mockResolvedValue(row({ status: 'VOIDED' }));
-    render(<VehicleCostsPage />);
+    render(<VehicleCostsPage />, { wrapper: QueryWrapper });
     expect(await screen.findByText(/lý do huỷ: Nhập nhầm/)).toBeTruthy();
     const totals = screen.getByLabelText('Tổng chi phí trong kỳ');
     expect(within(totals).getByText('Bảo dưỡng')).toBeTruthy();
@@ -44,7 +45,7 @@ describe('VehicleCostsPage (ERP-1)', () => {
 
   it('STAFF cannot void; an inverted date range is refused before calling the API', async () => {
     role = 'STAFF';
-    render(<VehicleCostsPage />);
+    render(<VehicleCostsPage />, { wrapper: QueryWrapper });
     await screen.findAllByText('51B-00001');
     expect(screen.queryByRole('button', { name: 'Huỷ dòng' })).toBeNull();
     const calls = svc.list.mock.calls.length;
@@ -55,7 +56,7 @@ describe('VehicleCostsPage (ERP-1)', () => {
 
   it('the form blocks a future date and a zero amount', async () => {
     role = 'STAFF';
-    render(<VehicleCostsPage />);
+    render(<VehicleCostsPage />, { wrapper: QueryWrapper });
     fireEvent.click(screen.getByRole('button', { name: /Ghi chi phí/ }));
     const save = screen.getAllByRole('button', { name: /Ghi chi phí/ }).at(-1) as HTMLButtonElement;
     fireEvent.change(await screen.findByLabelText('Xe *'), { target: { value: 'v1' } });

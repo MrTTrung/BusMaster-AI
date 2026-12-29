@@ -18,9 +18,10 @@ import { FEED_POLL_MS, FeedSkeleton, TripFeed, withoutLiveClaim } from '@/compon
 import { BookButton, PostActions, PostHeader, TripPostCard } from '@/components/social/trip-post-card';
 import { useAuth } from '@/context/AuthContext';
 import { getErrorMessage } from '@/lib/api-client';
+import { useOperatorDetail, useOperators } from '@/lib/queries';
 import { cn } from '@/lib/utils';
 import { formatTime, mobilityService } from '@/services/mobility';
-import { socialService, type AppNotification, type Member, type OperatorDetail, type OperatorProfile, type TripPost } from '@/services/social';
+import { socialService, type AppNotification, type Member, type TripPost } from '@/services/social';
 
 const back = (
   <Link to="/" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
@@ -109,14 +110,13 @@ export const OperatorPage: React.FC = () => (
 /** Every company of the demo site. On a real site there is one, so this shows that one. */
 export const OperatorsPage: React.FC = () => {
   const { status, isAuthenticated } = useAuth();
-  const list = useList<OperatorProfile>(() => socialService.operators(isAuthenticated), 'Không tải được danh sách nhà xe.');
-  const { reload } = list;
-  useEffect(() => { if (status !== 'loading') void reload(); }, [status, reload]);
+  const { data, error, isPending, refetch } = useOperators(isAuthenticated, status !== 'loading');
   return (
     <div className="mx-auto max-w-5xl space-y-6 px-4 py-8">
       {back}
       <h1 className="text-2xl font-semibold tracking-tight">Nhà xe</h1>
-      <LoadState {...list} onRetry={() => void reload()} empty={{ icon: Bus, title: 'Chưa có nhà xe' }}>
+      <LoadState items={data ?? null} loading={isPending} error={error && !data ? getErrorMessage(error, 'Không tải được danh sách nhà xe.') : null}
+        onRetry={() => void refetch()} empty={{ icon: Bus, title: 'Chưa có nhà xe' }}>
         {(items) => <div className="grid gap-5 md:grid-cols-2">{items.map((o) => (
           <OperatorCard key={o.slug ?? o.name} slug={o.slug ?? undefined}>
             <Button asChild size="sm" variant="outline"><Link to={o.slug ? `/operators/${o.slug}` : '/operator'}>Xem trang nhà xe</Link></Button>
@@ -129,14 +129,7 @@ export const OperatorsPage: React.FC = () => {
 const fleetCard = 'flex items-center gap-3 rounded-xl border bg-card p-3 hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 export const OperatorDetailPage: React.FC = () => {
   const { slug = '' } = useParams();
-  const { status, isAuthenticated } = useAuth();
-  const [op, setOp] = useState<OperatorDetail | null>(null);
-  useEffect(() => {
-    if (status === 'loading') return;
-    setOp(null);
-    // The card above reports a failure; the fleet is simply absent then.
-    socialService.operatorDetail(slug, isAuthenticated).then(setOp).catch(() => setOp(null));
-  }, [slug, status, isAuthenticated]);
+  const { data: op } = useOperatorDetail(slug); // the card reports a failure; the fleet is simply absent then
   return (
     <div className="mx-auto max-w-3xl space-y-6 px-4 py-8">
       <Link to="/operators" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="h-4 w-4" aria-hidden="true" /> Tất cả nhà xe</Link>
