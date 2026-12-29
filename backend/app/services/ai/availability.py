@@ -5,9 +5,11 @@ Rule approved by the project owner for TASK 17 ("trùng giờ, chỉ tư vấn")
 - A vehicle or driver is busy when it has a trip or a schedule whose time
   window overlaps the requested window, unless that trip/schedule status is
   CANCELLED. No buffer/rest gap is applied (OPEN Q6 is still unresolved).
-- A trip's window is its booking's departure_time .. return_time (departure
-  only when there is no return time). A schedule's window is start..end.
-- Windows overlap when other.start <= window.end and other.end >= window.start.
+- Windows and overlap are those of app.services.trip_guard: a trip may start
+  when the previous one ends, and an old unfinished trip without an end keeps
+  its vehicle and driver.
+- A request without a return time is only checked at its departure. That is
+  advice: no trip can be written until the return time is known.
 - A vehicle is a candidate when it is active, status AVAILABLE, has at least
   the required seats and is not busy.
 - A driver is a candidate when status ACTIVE, the licence is valid on the
@@ -23,11 +25,10 @@ because no exclusion rule was approved for it.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta
 from typing import Optional
 from uuid import UUID
 
-from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.config import settings
@@ -37,11 +38,10 @@ from app.models.maintenance import Maintenance
 from app.models.schedule import Schedule
 from app.models.trip import Trip
 from app.models.vehicle import Vehicle
+from app.services.trip_guard import VN_TZ, ride_occupies, schedule_occupies, trip_occupies
 
-# Vietnam has no daylight saving time, so a fixed offset is exact. A fixed
-# offset also avoids depending on the tzdata package on Windows.
-VN_TZ = timezone(timedelta(hours=7), name="Asia/Ho_Chi_Minh")
-CANCELLED = "CANCELLED"
+# Smallest step of a PostgreSQL timestamp: makes "at the departure" a window.
+INSTANT = timedelta(microseconds=1)
 
 
 @dataclass
@@ -60,10 +60,6 @@ class Window:
 def ensure_aware(value: datetime) -> datetime:
     """Naive datetimes from operators are Vietnam local time."""
     return value if value.tzinfo else value.replace(tzinfo=VN_TZ)
-
-
-def overlaps(a_start: datetime, a_end: datetime, b_start: datetime, b_end: datetime) -> bool:
-    return a_start <= b_end and a_end >= b_start
 
 
 @dataclass
@@ -170,19 +166,17 @@ class AvailabilityResult:
 
 
 def _busy_ids(db: Session, window: Window, column_trip, column_schedule) -> set[UUID]:
-    trip_end = func.coalesce(Booking.return_time, Booking.departure_time)
+    start, end = window.start, window.end + (INSTANT if window.open_ended else timedelta(0))
     trip_ids = (
         db.query(column_trip)
         .join(Booking, Trip.booking_id == Booking.id)
-        .filter(func.upper(Trip.status) != CANCELLED)
-        .filter(Booking.departure_time <= window.end, trip_end >= window.start)
+        .filter(trip_occupies(start, end))
         .distinct()
         .all()
     )
     schedule_ids = (
         db.query(column_schedule)
-        .filter(func.upper(Schedule.status) != CANCELLED)
-        .filter(Schedule.start_time <= window.end, Schedule.end_time >= window.start)
+        .filter(schedule_occupies(start, end))
         .distinct()
         .all()
     )
@@ -192,8 +186,7 @@ def _busy_ids(db: Session, window: Window, column_trip, column_schedule) -> set[
     ride_column = RideTrip.vehicle_id if column_trip is Trip.vehicle_id else RideTrip.driver_id
     ride_ids = (
         db.query(ride_column)
-        .filter(RideTrip.status != CANCELLED)
-        .filter(RideTrip.departure_time <= window.end, RideTrip.arrival_time >= window.start)
+        .filter(ride_occupies(start, end))
         .distinct()
         .all()
     )
@@ -232,7 +225,7 @@ def check_availability(
         "Điểm phù hợp chỉ dùng để sắp xếp các xe đã đạt mọi điều kiện; trọng số là đề xuất, có thể cấu hình.",
     ]
     if window.open_ended:
-        notes.append("Chưa có giờ về nên chỉ kiểm tra trùng tại thời điểm khởi hành.")
+        notes.append("Chưa có giờ về nên chỉ kiểm tra trùng tại thời điểm khởi hành; cần giờ về trước khi tạo chuyến.")
 
     busy_vehicles = _busy_ids(db, window, Trip.vehicle_id, Schedule.vehicle_id)
     busy_drivers = _busy_ids(db, window, Trip.driver_id, Schedule.driver_id)

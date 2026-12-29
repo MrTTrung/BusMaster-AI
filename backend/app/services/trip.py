@@ -13,9 +13,12 @@ from app.repositories.trip import trip_repo
 from app.schemas.trip import TripCreate, TripUpdate
 from app.services import audit, charter_states
 from app.services.trip_guard import (
+    LOCK_ATTEMPTS,
     NON_OCCUPYING_STATUS,
     booking_window,
+    changed_meanwhile,
     ensure_no_conflict,
+    is_finished,
     lock_resources,
     normalize_trip_status,
 )
@@ -121,7 +124,8 @@ class TripService:
         )
 
         # Vehicle/driver overlap is checked under advisory locks shared with
-        # every other Trip writer (trip_guard). No buffer: OPEN Q6.
+        # every other Trip writer (trip_guard). No buffer: OPEN Q6. The
+        # booking must say when the vehicle and driver are free again.
         obj_data = trip_in.model_dump()
         try:
             lock_resources(db, [trip_in.vehicle_id], [trip_in.driver_id])
@@ -171,17 +175,9 @@ class TripService:
 
         try:
             if _EVIDENCE_FIELDS & obj_data.keys():
-                lock_resources(
-                    db,
-                    [trip.vehicle_id, obj_data.get("vehicle_id")],
-                    [trip.driver_id, obj_data.get("driver_id")],
-                )
+                locked = self._lock_for_update(db, trip, obj_data)
                 new_booking_id = obj_data.get("booking_id", trip.booking_id)
-                locked = {
-                    bid: charter_states.lock_booking(db, bid)
-                    for bid in sorted({trip.booking_id, new_booking_id})
-                }
-                db.refresh(trip)
+                self._validate_updated_times(trip, obj_data)
                 self._ensure_editable(trip, locked[trip.booking_id])
                 if new_booking_id != trip.booking_id:
                     charter_states.ensure_accepts_trip(locked[new_booking_id])
@@ -190,8 +186,7 @@ class TripService:
                 # re-check overlap for the resulting assignment.
                 vehicle_id = obj_data.get("vehicle_id", trip.vehicle_id)
                 driver_id = obj_data.get("driver_id", trip.driver_id)
-                booking = trip_repo.get_booking(db, obj_data.get("booking_id", trip.booking_id))
-                lock_resources(db, [vehicle_id], [driver_id])
+                booking = locked[new_booking_id]
                 start, end = booking_window(booking.departure_time, booking.return_time)
                 ensure_no_conflict(
                     db,
@@ -255,6 +250,9 @@ class TripService:
                 if not reason:
                     raise charter_states.unprocessable(TRIP_CANCEL_REASON)
                 self._cancel_linked_schedules(db, trip, current_user)
+            elif is_finished(current):
+                # Reopened, it occupies its window again: that window must be known.
+                booking_window(booking.departure_time, booking.return_time)
             audit.stage(
                 db, current_user, "trip.status_change", target=trip,
                 before={"status": trip.status}, after={"status": normalized},
@@ -267,6 +265,26 @@ class TripService:
         except Exception:
             db.rollback()
             raise
+
+    @staticmethod
+    def _lock_for_update(db: Session, trip: Trip, changes: dict) -> dict:
+        """Lock what the trip uses now and after the change, then re-read it.
+
+        Another writer may have reassigned the trip while this one waited. The
+        locks would then be on the wrong rows, and taking more of them now
+        would break the lock order, so the transaction starts again.
+        """
+        for _ in range(LOCK_ATTEMPTS):
+            vehicles = {trip.vehicle_id, changes.get("vehicle_id")}
+            drivers = {trip.driver_id, changes.get("driver_id")}
+            booking_ids = {trip.booking_id, changes.get("booking_id", trip.booking_id)}
+            lock_resources(db, vehicles, drivers)
+            locked = {bid: charter_states.lock_booking(db, bid) for bid in sorted(booking_ids)}
+            db.refresh(trip)
+            if trip.vehicle_id in vehicles and trip.driver_id in drivers and trip.booking_id in booking_ids:
+                return locked
+            db.rollback()
+        raise changed_meanwhile()
 
     @staticmethod
     def _ensure_editable(trip: Trip, booking) -> None:

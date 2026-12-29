@@ -19,10 +19,19 @@ BUSINESS_DECISION_MATRIX.md §5.2) plus CANCELLED, which D-10 (approved
 driver. Only the rules around CANCELLED are enforced (services/trip.py); the
 order of the other values is NOT, because the INCIDENT recovery path is open.
 
-Overlap rule (same as the TASK 17 availability rule, AGENTS.md §5):
-- A trip occupies its booking's departure_time .. return_time (departure only
-  when there is no return time). A schedule occupies start_time .. end_time.
-- Two windows overlap when a.start <= b.end and a.end >= b.start.
+Overlap rule (approved 2026-12-29, P1 schedule conflict; AGENTS.md §5). The SQL
+and Python forms below are the only ones: AI availability, the operations
+snapshot and the analytics flags use them too.
+- A trip occupies its booking's departure_time .. return_time: return_time is
+  when the vehicle and driver are free again. All trips of a booking share that
+  window. A schedule occupies start_time .. end_time.
+- No trip is assigned while its booking has no valid return_time
+  (booking_window). The duration is never guessed.
+- Two windows overlap when a.start < b.end and a.end > b.start: a trip may
+  start at the very moment the previous one ends.
+- Old rows without a valid return_time (occupied_until): an unfinished trip
+  holds its vehicle and driver until somebody enters one; a COMPLETED trip
+  holds them until its actual_end, or not at all when that is unknown too.
 - Rows whose status is CANCELLED do not occupy (trips and schedules).
 - No buffer / rest gap is added: OPEN Q6 is not decided.
 - Smart Mobility (SM-B4): a Shared Ride trip (ride_trips) occupies its vehicle
@@ -32,12 +41,12 @@ Overlap rule (same as the TASK 17 availability rule, AGENTS.md §5):
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from typing import Iterable, Optional
 from uuid import UUID
 
 from fastapi import HTTPException, status as http_status
-from sqlalchemy import func, or_, text
+from sqlalchemy import and_, case, func, literal_column, or_, text
 from sqlalchemy.orm import Session
 
 from app.models.booking import Booking
@@ -49,6 +58,20 @@ from app.models.vehicle import Vehicle
 TRIP_STATUSES: tuple[str, ...] = ("PLANNED", "STARTED", "ARRIVED_PICKUP", "COMPLETED", "INCIDENT", "CANCELLED")
 INITIAL_TRIP_STATUS = "PLANNED"
 NON_OCCUPYING_STATUS = "CANCELLED"
+FINISHED_STATUS = "COMPLETED"
+
+# Vietnam has no daylight saving time, so a fixed offset is exact. A fixed
+# offset also avoids depending on the tzdata package on Windows.
+VN_TZ = timezone(timedelta(hours=7), name="Asia/Ho_Chi_Minh")
+
+# English details; Vietnamese texts and codes are in app/core/errors.py.
+END_REQUIRED = "The booking needs a return_time before a trip is assigned"
+END_IN_USE = "return_time cannot be removed while the booking has trips"
+END_NOT_AFTER_START = "return_time must be later than departure_time"
+CHANGED_MEANWHILE = "The trip was changed by someone else, please try again"
+# A writer waits for a lock and then finds that the vehicle, driver or booking
+# is no longer the one it locked: it starts again, this many times.
+LOCK_ATTEMPTS = 3
 
 
 def normalize_trip_status(value: object) -> str:
@@ -66,6 +89,10 @@ def is_occupying(status: Optional[str]) -> bool:
     return (status or "").upper() != NON_OCCUPYING_STATUS
 
 
+def is_finished(status: Optional[str]) -> bool:
+    return (status or "").upper() == FINISHED_STATUS
+
+
 def lock_resources(db: Session, vehicle_ids: Iterable[UUID] = (), driver_ids: Iterable[UUID] = ()) -> None:
     """Transaction-level advisory locks, released at commit/rollback.
 
@@ -76,8 +103,64 @@ def lock_resources(db: Session, vehicle_ids: Iterable[UUID] = (), driver_ids: It
         db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": key})
 
 
+def changed_meanwhile() -> HTTPException:
+    return HTTPException(status_code=http_status.HTTP_409_CONFLICT, detail=CHANGED_MEANWHILE)
+
+
 def booking_window(departure: datetime, return_time: Optional[datetime]) -> tuple[datetime, datetime]:
-    return departure, (return_time or departure)
+    """The time a trip of this booking occupies, or 422 when it is not known."""
+    if return_time is None or return_time <= departure:
+        raise HTTPException(
+            status_code=http_status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=END_REQUIRED if return_time is None else END_NOT_AFTER_START,
+        )
+    return departure, return_time
+
+
+def overlaps(a_start: datetime, a_end: datetime, b_start: datetime, b_end: datetime) -> bool:
+    return a_start < b_end and a_end > b_start
+
+
+def occupied_until(trip=Trip, booking=Booking):
+    """SQL: when the trip's vehicle and driver are free again.
+
+    'infinity' while an unfinished trip has no valid end, '-infinity' (never
+    occupied) for a finished one whose end is unknown. For comparisons inside
+    SQL only: psycopg cannot return an infinite timestamp.
+    """
+    return case(
+        (booking.return_time > booking.departure_time, booking.return_time),
+        (func.upper(trip.status) == FINISHED_STATUS,
+         func.coalesce(trip.actual_end, literal_column("'-infinity'::timestamptz"))),
+        else_=literal_column("'infinity'::timestamptz"),
+    )
+
+
+def trip_occupies(start: datetime, end: datetime, trip=Trip, booking=Booking):
+    """SQL: the (not cancelled) trip occupies its resources at some point of start..end."""
+    return and_(
+        func.upper(trip.status) != NON_OCCUPYING_STATUS,
+        booking.departure_time < end,
+        occupied_until(trip, booking) > start,
+    )
+
+
+def schedule_occupies(start: datetime, end: datetime):
+    return and_(func.upper(Schedule.status) != NON_OCCUPYING_STATUS, Schedule.start_time < end, Schedule.end_time > start)
+
+
+def ride_occupies(start: datetime, end: datetime):
+    return and_(RideTrip.status != NON_OCCUPYING_STATUS, RideTrip.departure_time < end, RideTrip.arrival_time > start)
+
+
+def trips_collide(trip_a, booking_a, trip_b, booking_b):
+    """SQL: two (aliased) trips occupy their resources at the same time."""
+    return and_(
+        func.upper(trip_a.status) != NON_OCCUPYING_STATUS,
+        func.upper(trip_b.status) != NON_OCCUPYING_STATUS,
+        booking_a.departure_time < occupied_until(trip_b, booking_b),
+        booking_b.departure_time < occupied_until(trip_a, booking_a),
+    )
 
 
 def find_conflicts(
@@ -114,14 +197,13 @@ def find_conflicts(
     if not resource_filters_trip:
         return []
 
-    trip_end = func.coalesce(Booking.return_time, Booking.departure_time)
     trip_query = (
-        db.query(Trip.id, Trip.vehicle_id, Trip.driver_id, Booking.departure_time, trip_end, Vehicle.license_plate)
+        db.query(Trip, Booking, Vehicle.license_plate)
         .join(Booking, Trip.booking_id == Booking.id)
         .join(Vehicle, Trip.vehicle_id == Vehicle.id)
         .filter(or_(*resource_filters_trip))
-        .filter(func.upper(Trip.status) != NON_OCCUPYING_STATUS)
-        .filter(Booking.departure_time <= end, trip_end >= start)
+        .filter(trip_occupies(start, end))
+        .order_by(Booking.departure_time)
     )
     if exclude:
         trip_query = trip_query.filter(Trip.id.notin_(exclude))
@@ -129,8 +211,7 @@ def find_conflicts(
     schedule_query = (
         db.query(Schedule.id, Schedule.vehicle_id, Schedule.driver_id, Schedule.start_time, Schedule.end_time)
         .filter(or_(*resource_filters_schedule))
-        .filter(func.upper(Schedule.status) != NON_OCCUPYING_STATUS)
-        .filter(Schedule.start_time <= end, Schedule.end_time >= start)
+        .filter(schedule_occupies(start, end))
     )
     if exclude_schedules:
         schedule_query = schedule_query.filter(Schedule.id.notin_(exclude_schedules))
@@ -150,8 +231,7 @@ def find_conflicts(
                  RideTrip.arrival_time, Vehicle.license_plate)
         .join(Vehicle, RideTrip.vehicle_id == Vehicle.id)
         .filter(or_(*ride_filters))
-        .filter(RideTrip.status != NON_OCCUPYING_STATUS)
-        .filter(RideTrip.departure_time <= end, RideTrip.arrival_time >= start)
+        .filter(ride_occupies(start, end))
     )
     exclude_rides = [r for r in exclude_ride_trip_ids if r]
     if exclude_rides:
@@ -160,13 +240,19 @@ def find_conflicts(
     messages: list[str] = []
     for ride_id, v_id, d_id, r_start, r_end, plate in ride_query.all():
         who = _who(v_id == vehicle_id, d_id == driver_id, plate)
-        messages.append(f"{who} đã có chuyến đi chung {ride_id} từ {_fmt(r_start)} đến {_fmt(r_end)}")
-    for trip_id, v_id, d_id, t_start, t_end, plate in trip_query.all():
-        who = _who(v_id == vehicle_id, d_id == driver_id, plate)
-        messages.append(f"{who} đã có chuyến {trip_id} từ {_fmt(t_start)} đến {_fmt(t_end)}")
+        messages.append(f"{who} đã có chuyến đi chung {_code(ride_id)} từ {_fmt(r_start)} đến {_fmt(r_end)}")
+    for trip, booking, plate in trip_query.all():
+        who = _who(trip.vehicle_id == vehicle_id, trip.driver_id == driver_id, plate)
+        found = f"{who} đã có chuyến {_code(trip.id)} từ {_fmt(booking.departure_time)}"
+        if booking.return_time is not None and booking.return_time > booking.departure_time:
+            messages.append(f"{found} đến {_fmt(booking.return_time)}")
+        elif is_finished(trip.status):
+            messages.append(f"{found} đến {_fmt(trip.actual_end)}")
+        else:
+            messages.append(f"{found} chưa có giờ kết thúc dự kiến, hãy bổ sung giờ về cho đơn {_code(booking.id)}")
     for schedule_id, v_id, d_id, s_start, s_end in schedule_query.all():
         who = _who(v_id == vehicle_id, d_id == driver_id, None)
-        messages.append(f"{who} đã có lịch {schedule_id} từ {_fmt(s_start)} đến {_fmt(s_end)}")
+        messages.append(f"{who} đã có lịch {_code(schedule_id)} từ {_fmt(s_start)} đến {_fmt(s_end)}")
     return messages
 
 
@@ -196,7 +282,7 @@ def ensure_no_conflict(
     if conflicts:
         raise HTTPException(
             status_code=http_status.HTTP_409_CONFLICT,
-            detail="Trùng giờ: " + "; ".join(conflicts),
+            detail="Trùng giờ: " + "; ".join(conflicts) + " (giờ Việt Nam)",
         )
 
 
@@ -207,5 +293,10 @@ def _who(vehicle_match: bool, driver_match: bool, plate: Optional[str]) -> str:
     return vehicle_label if vehicle_match else "Tài xế"
 
 
+def _code(value: UUID) -> str:
+    """The short code the screens show."""
+    return f"#{str(value)[:8]}"
+
+
 def _fmt(value: datetime) -> str:
-    return value.isoformat() if value else "?"
+    return value.astimezone(VN_TZ).strftime("%d/%m/%Y %H:%M")

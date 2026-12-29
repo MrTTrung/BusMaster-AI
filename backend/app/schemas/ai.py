@@ -66,8 +66,8 @@ class AIAvailabilityRequest(BaseModel):
             vn = timezone(timedelta(hours=7))
             dep = self.departure_time if self.departure_time.tzinfo else self.departure_time.replace(tzinfo=vn)
             ret = self.return_time if self.return_time.tzinfo else self.return_time.replace(tzinfo=vn)
-            if ret < dep:
-                raise ValueError("return_time must not be earlier than departure_time")
+            if ret <= dep:
+                raise ValueError("return_time must be later than departure_time")
         return self
 
 

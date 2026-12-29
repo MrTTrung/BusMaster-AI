@@ -39,13 +39,13 @@ def _validate_time_order(
     if departure_time is None or return_time is None:
         return
     try:
-        invalid = return_time < departure_time
+        invalid = return_time <= departure_time
     except TypeError as exc:
         raise ValueError(
             "departure_time and return_time must use the same timezone awareness"
         ) from exc
     if invalid:
-        raise ValueError("return_time must not be earlier than departure_time")
+        raise ValueError("return_time must be later than departure_time")
 
 
 class BookingCreate(BaseModel):

@@ -19,8 +19,12 @@ BOOKING_AUDIT_FIELDS = (
 from app.repositories.booking import booking_repo
 from app.schemas.booking import BookingCreate, BookingStatusUpdate, BookingUpdate
 from app.services.trip_guard import (
+    END_IN_USE,
+    END_NOT_AFTER_START,
+    LOCK_ATTEMPTS,
     NON_OCCUPYING_STATUS,
     booking_window,
+    changed_meanwhile,
     ensure_no_conflict,
     lock_resources,
 )
@@ -173,11 +177,15 @@ class BookingService:
             )
 
         obj_data = booking_in.model_dump(exclude_unset=True)
-        self._validate_updated_times(booking, obj_data)
 
         try:
             if {"departure_time", "return_time"} & obj_data.keys():
-                self._ensure_trips_still_fit(db, booking, obj_data)
+                # Checked against the locked row: two operators may change the
+                # start and the end at once. Other edits do not re-check the
+                # times, so an old row without a valid end stays editable.
+                trips = self._lock_with_trips(db, booking)
+                self._validate_updated_times(booking, obj_data)
+                self._ensure_trips_still_fit(db, booking, trips, obj_data)
             if {"quoted_price", "confirmed_price"} & obj_data.keys():
                 # Same row lock as update_status, taken after the advisory locks.
                 charter_states.lock_booking(db, booking.id)
@@ -196,20 +204,45 @@ class BookingService:
             raise
 
     @staticmethod
-    def _ensure_trips_still_fit(db: Session, booking: Booking, changes: dict) -> None:
+    def _lock_with_trips(db: Session, booking: Booking) -> list[Trip]:
+        """Lock the booking and the vehicles/drivers of its trips; return those trips.
+
+        The lock order is vehicle/driver, then booking (charter_states), but the
+        trips are only certain once the booking is locked: every writer that
+        adds or reassigns a trip locks its booking too. So they are read again
+        under the lock, and a trip on another vehicle or driver starts it over.
+        """
+        booking_id = booking.id
+
+        def live_trips() -> list[Trip]:
+            return (
+                db.query(Trip)
+                .filter(Trip.booking_id == booking_id)
+                .filter(func.upper(Trip.status) != NON_OCCUPYING_STATUS)
+                .populate_existing().all()
+            )
+
+        for _ in range(LOCK_ATTEMPTS):
+            before = live_trips()
+            vehicles, drivers = {t.vehicle_id for t in before}, {t.driver_id for t in before}
+            lock_resources(db, vehicles, drivers)
+            charter_states.lock_booking(db, booking_id)
+            trips = live_trips()
+            if all(t.vehicle_id in vehicles and t.driver_id in drivers for t in trips):
+                return trips
+            db.rollback()
+        raise changed_meanwhile()
+
+    @staticmethod
+    def _ensure_trips_still_fit(db: Session, booking: Booking, trips: list[Trip], changes: dict) -> None:
         """A new time window must not make this booking's trips overlap others."""
-        trips = (
-            db.query(Trip)
-            .filter(Trip.booking_id == booking.id)
-            .filter(func.upper(Trip.status) != NON_OCCUPYING_STATUS)
-            .all()
-        )
         if not trips:
             return
         departure = changes.get("departure_time", booking.departure_time)
         return_time = changes["return_time"] if "return_time" in changes else booking.return_time
+        if return_time is None and booking.return_time is not None:
+            raise charter_states.conflict(END_IN_USE)
         start, end = booking_window(departure, return_time)
-        lock_resources(db, [t.vehicle_id for t in trips], [t.driver_id for t in trips])
         own_trip_ids = [t.id for t in trips]
         for trip in trips:
             ensure_no_conflict(
@@ -345,7 +378,7 @@ class BookingService:
         if departure_time is None or return_time is None:
             return
         try:
-            invalid = return_time < departure_time
+            invalid = return_time <= departure_time
         except TypeError as exc:
             raise HTTPException(
                 status_code=http_status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -357,7 +390,7 @@ class BookingService:
         if invalid:
             raise HTTPException(
                 status_code=http_status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="return_time must not be earlier than departure_time",
+                detail=END_NOT_AFTER_START,
             )
 
     @staticmethod

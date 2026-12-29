@@ -1,7 +1,7 @@
 """Module 7.1: shared Schedule <-> Trip conflict guard (D-01, D-02, D-03).
 
-Overlap rule under test (unchanged trip_guard rule): two windows overlap when
-a.start <= b.end and a.end >= b.start, so touching boundaries conflict; no
+Overlap rule under test (trip_guard, approved 2026-12-29): two windows overlap
+when a.start < b.end and a.end > b.start, so touching boundaries are free; no
 buffer is added. CANCELLED (any case) rows do not occupy.
 
 Every row is created with fresh UUIDs and removed in the fixture teardown
@@ -149,9 +149,9 @@ def test_create_schedule_overlapping_active_schedule_is_409(env):
 
     same_vehicle = client.post(SCHEDULES, json=_sched(env, v, d2, 2, 6), headers=h)
     assert same_vehicle.status_code == 409
-    # Existing trip_guard format: schedule conflicts name the schedule id (no plate).
+    # trip_guard format: schedule conflicts name the short schedule code (no plate).
     detail = same_vehicle.json()["detail"]
-    assert detail.startswith("Trùng giờ: Xe") and first.json()["id"] in detail
+    assert detail.startswith("Trùng giờ: Xe") and f"#{first.json()['id'][:8]}" in detail
     same_driver = client.post(SCHEDULES, json=_sched(env, v2, d, 1, 2), headers=h)
     assert same_driver.status_code == 409 and "Tài xế" in same_driver.json()["detail"]
 
@@ -178,7 +178,7 @@ def test_update_schedule_into_other_schedule_is_409(env):
     b = client.post(SCHEDULES, json=_sched(env, v, d, 10, 12), headers=h).json()
 
     r = client.put(f"{SCHEDULES}/{b['id']}", json={"start_time": _at(env, 3).isoformat()}, headers=h)
-    assert r.status_code == 409 and a["id"] in r.json()["detail"]
+    assert r.status_code == 409 and a["id"][:8] in r.json()["detail"]
     stored = _get(env, b["id"])
     assert stored.start_time == _at(env, 10) and stored.end_time == _at(env, 12)  # unchanged
 
@@ -199,7 +199,7 @@ def test_update_schedule_into_trip_window_is_409(env):
 
     r = client.put(f"{SCHEDULES}/{s['id']}", json={"start_time": _at(env, 2).isoformat(), "end_time": _at(env, 5).isoformat()},
                    headers=h)
-    assert r.status_code == 409 and trip["id"] in r.json()["detail"]
+    assert r.status_code == 409 and trip["id"][:8] in r.json()["detail"]
     assert _get(env, s["id"]).start_time == _at(env, 10)
 
 
@@ -291,13 +291,13 @@ def test_schedule_of_another_trip_still_conflicts(env):
 
     # A schedule linked to trip Y is still checked against trip X.
     r = client.post(SCHEDULES, json=_sched(env, v, d2, 1, 2, trip_id=trip_y["id"]), headers=h)
-    assert r.status_code == 409 and trip_x["id"] in r.json()["detail"]
+    assert r.status_code == 409 and trip_x["id"][:8] in r.json()["detail"]
 
     # A schedule of trip Y blocks moving trip X onto its vehicle/window.
     sy = client.post(SCHEDULES, json=_sched(env, v2, d2, 2, 3, trip_id=trip_y["id"]), headers=h)
     assert sy.status_code == 201, sy.text
     r2 = client.put(f"{TRIPS}/{trip_x['id']}", json={"vehicle_id": str(v2.id)}, headers=h)
-    assert r2.status_code == 409 and sy.json()["id"] in r2.json()["detail"]
+    assert r2.status_code == 409 and sy.json()["id"][:8] in r2.json()["detail"]
     db = env["db"]
     db.expire_all()
     assert db.get(Trip, uuid.UUID(trip_x["id"])).vehicle_id == v.id
@@ -310,7 +310,7 @@ def test_other_schedules_of_same_trip_are_still_checked(env):
     s1 = client.post(SCHEDULES, json=_sched(env, v, d, 0, 2, trip_id=trip["id"]), headers=h)
     assert s1.status_code == 201
     s2 = client.post(SCHEDULES, json=_sched(env, v, d, 1, 3, trip_id=trip["id"]), headers=h)
-    assert s2.status_code == 409 and s1.json()["id"] in s2.json()["detail"]
+    assert s2.status_code == 409 and s1.json()["id"][:8] in s2.json()["detail"]
     s3 = client.post(SCHEDULES, json=_sched(env, v, d, 2.5, 3.5, trip_id=trip["id"]), headers=h)
     assert s3.status_code == 201
     r = client.put(f"{SCHEDULES}/{s3.json()['id']}", json={"start_time": _at(env, 1.5).isoformat()}, headers=h)
@@ -341,23 +341,21 @@ def test_boundary_and_no_buffer(env):
     v, d = env["vehicle"](), env["driver"]()
     assert client.post(SCHEDULES, json=_sched(env, v, d, 0, 4), headers=h).status_code == 201
 
-    # Current trip_guard rule is inclusive (start <= end): touching the boundary conflicts.
-    touching = client.post(SCHEDULES, json=_sched(env, v, d, 4, 6), headers=h)
-    assert touching.status_code == 409
-    touching_before = client.post(SCHEDULES, json=_sched(env, v, d, -2, 0), headers=h)
-    assert touching_before.status_code == 409
-
-    # No buffer: one second after the end (or before the start) is free.
+    # One second of overlap is refused on either side.
     one_second = 1 / 3600
-    after = client.post(SCHEDULES, json=_sched(env, v, d, 4 + one_second, 6), headers=h)
+    assert client.post(SCHEDULES, json=_sched(env, v, d, 4 - one_second, 6), headers=h).status_code == 409
+    assert client.post(SCHEDULES, json=_sched(env, v, d, -2, one_second), headers=h).status_code == 409
+
+    # No buffer: starting at the very end (or ending at the very start) is free.
+    after = client.post(SCHEDULES, json=_sched(env, v, d, 4, 6), headers=h)
     assert after.status_code == 201, after.text
-    before = client.post(SCHEDULES, json=_sched(env, v, d, -2, -one_second), headers=h)
+    before = client.post(SCHEDULES, json=_sched(env, v, d, -2, 0), headers=h)
     assert before.status_code == 201, before.text
 
     # Same rule for a trip next to a schedule.
-    b_touch, b_free = env["booking"](6, 8), env["booking"](6 + one_second, 8)
-    assert client.post(TRIPS, json=_trip(b_touch, v, d), headers=h).status_code == 409
-    assert client.post(TRIPS, json=_trip(b_free, v, d), headers=h).status_code == 201
+    b_overlap, b_touch = env["booking"](6 - one_second, 8), env["booking"](6, 8)
+    assert client.post(TRIPS, json=_trip(b_overlap, v, d), headers=h).status_code == 409
+    assert client.post(TRIPS, json=_trip(b_touch, v, d), headers=h).status_code == 201
     assert _count_schedules(env, v) == 3
 
 

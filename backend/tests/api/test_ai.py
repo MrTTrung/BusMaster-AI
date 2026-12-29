@@ -550,3 +550,59 @@ def test_ai_auth_is_checked_before_provider_configuration(env, monkeypatch):
         unconfigured = client.post(url, json=body, headers=_headers(env["user"](role)))
         assert unconfigured.status_code == 503, (role, unconfigured.text)
         assert "AI_API_KEY" in unconfigured.json()["detail"]
+
+
+def test_confirm_needs_a_return_time(env):
+    """P1: an AI draft becomes a trip under the same rule as a manual one."""
+    dep, staff = env["departure"], env["user"]("STAFF")
+    v, d, c = env["vehicle"](seats=29), env["driver"](), env["customer"]()
+    before = _counts(env["db"])
+    for value, code in ((None, "TRIP_END_REQUIRED"), (dep.isoformat(), None)):
+        r = client.post(f"{BASE}/confirm", json=_confirm_payload(dep, c, v, d, return_time=value), headers=_headers(staff))
+        assert r.status_code == 422 and (code is None or r.json()["code"] == code), r.text
+    assert _counts(env["db"]) == before  # neither the booking nor the trip
+
+
+def test_confirm_allows_touching_and_names_an_old_trip_without_end(env):
+    dep, staff = env["departure"], env["user"]("STAFF")
+    h = timedelta(hours=1)
+    v, d = env["vehicle"](seats=29), env["driver"]()
+    env["trip"](v, d, dep - 5 * h, dep)
+    payload = _confirm_payload(dep, env["customer"](), v, d)
+    assert client.post(f"{BASE}/confirm", json=payload, headers=_headers(staff)).status_code == 201
+
+    v2, d2 = env["vehicle"](seats=29), env["driver"]()
+    old = env["trip"](v2, d2, dep - 48 * h, None)
+    r = client.post(f"{BASE}/confirm", json=_confirm_payload(dep, env["customer"](), v2, d2), headers=_headers(staff))
+    assert r.status_code == 409 and "bổ sung giờ về" in r.json()["detail"] and str(old.booking_id)[:8] in r.json()["detail"]
+
+
+def test_writes_advice_and_reports_agree(env):
+    """One set of trips, four readers: guard, AI candidates, operations snapshot, analytics."""
+    from app.services.ai.availability import check_availability
+    from app.services.ai.operations import find_trip_conflicts
+    from app.services.booking_analytics import _trip_conflicts
+    from app.services.trip_guard import find_conflicts
+
+    db, dep, h = env["db"], env["departure"], timedelta(hours=1)
+    for start, end, status, busy in (
+        (-4, 0, "PLANNED", False), (4, 8, "PLANNED", False), (-4, 1, "PLANNED", True), (3, 8, "STARTED", True),
+        (1, 2, "CANCELLED", False), (-90, None, "PLANNED", True), (2, None, "INCIDENT", True), (4, None, "PLANNED", False),
+        (1, None, "COMPLETED", False),
+    ):
+        v, d = env["vehicle"](seats=29), env["driver"]()
+        env["trip"](v, d, dep + start * h, dep + end * h if end is not None else None, status)
+        case = (start, end, status)
+        assert bool(find_conflicts(db, vehicle_id=v.id, driver_id=None, start=dep, end=dep + 4 * h)) is busy, case
+        advice = check_availability(db, dep, dep + 4 * h, 10)
+        assert (v.id not in {x.id for x in advice.vehicles}) is busy, case
+        assert (d.id not in {x.id for x in advice.drivers}) is busy, case
+        # written behind the guard's back, so that the reports have something to find
+        mine = env["trip"](v, d, dep, dep + 4 * h)
+        ops = [c for c in find_trip_conflicts(db, dep, dep + 4 * h, 500) if mine.id in (c.trip_id, c.other_trip_id)]
+        assert bool(ops) is busy, case
+        lo, hi = dep - 100 * h, dep + 100 * h
+        assert any(mine.id in (p.trip_id, p.other_trip_id) for p in _trip_conflicts(db, lo, hi)) is busy, case
+        for row in db.query(Trip).filter(Trip.vehicle_id == v.id):  # keep the LIMITed report short
+            row.status = "CANCELLED"
+        db.commit()

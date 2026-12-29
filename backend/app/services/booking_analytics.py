@@ -40,6 +40,7 @@ from app.schemas.booking_analytics import (
 )
 from app.services.ai.availability import VN_TZ
 from app.services.charter_states import NOT_PROCEEDING
+from app.services.trip_guard import trips_collide
 
 TZ_NAME = "Asia/Ho_Chi_Minh"
 CANCELLED = "CANCELLED"
@@ -203,16 +204,13 @@ def _trip_conflicts(db: Session, lo: datetime, hi: datetime) -> list[ConflictPai
     """
     t1, t2 = aliased(Trip), aliased(Trip)
     b1, b2 = aliased(Booking), aliased(Booking)
-    end1 = func.coalesce(b1.return_time, b1.departure_time)
-    end2 = func.coalesce(b2.return_time, b2.departure_time)
     rows = (
         db.query(t1.id, t2.id, t1.vehicle_id == t2.vehicle_id, t1.driver_id == t2.driver_id, b1.departure_time)
         .join(b1, b1.id == t1.booking_id)
         .join(t2, and_(t1.id < t2.id, or_(t1.vehicle_id == t2.vehicle_id, t1.driver_id == t2.driver_id)))
         .join(b2, b2.id == t2.booking_id)
-        .filter(func.upper(t1.status) != CANCELLED, func.upper(t2.status) != CANCELLED)
         .filter(b1.departure_time >= lo, b1.departure_time < hi)
-        .filter(b1.departure_time <= end2, end1 >= b2.departure_time)
+        .filter(trips_collide(t1, b1, t2, b2))
         .order_by(b1.departure_time)
         .limit(LIST_LIMIT)
         .all()

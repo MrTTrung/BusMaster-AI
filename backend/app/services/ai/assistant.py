@@ -232,8 +232,8 @@ def _normalize_extraction(
     )
     if raw.get("passenger_count") is not None and extracted.passenger_count is None:
         warnings.append("Số khách AI đọc được không hợp lệ; vui lòng nhập lại.")
-    if departure and return_at and return_at < departure:
-        warnings.append("Giờ về sớm hơn giờ khởi hành; đã bỏ giờ về, vui lòng kiểm tra lại.")
+    if departure and return_at and return_at <= departure:
+        warnings.append("Giờ về sớm hơn hoặc trùng giờ khởi hành; đã bỏ giờ về, vui lòng kiểm tra lại.")
         extracted.return_time = None
     if departure and departure < datetime.now(VN_TZ):
         warnings.append("Thời gian khởi hành nằm trong quá khứ.")

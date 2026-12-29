@@ -13,6 +13,7 @@ Guarantees:
   (app.services.trip_guard), so manual and AI writes cannot overlap either.
 - After locking, availability is recomputed. The vehicle and driver must still
   be candidates under the TASK 17 rule (status, seats, licence, no overlap).
+- The draft must carry a return time, like every trip (trip_guard).
 - A second booking for the same customer, departure time and route that is not
   CANCELLED is refused as a duplicate (409).
 
@@ -37,7 +38,7 @@ from app.schemas.trip import TripCreate
 from app.services.ai.availability import check_availability, ensure_aware
 from app.services.booking import INITIAL_BOOKING_STATUS
 from app.services.charter_states import NOT_PROCEEDING
-from app.services.trip_guard import lock_resources
+from app.services.trip_guard import booking_window, find_conflicts, lock_resources
 
 
 def _conflict(detail: str) -> HTTPException:
@@ -78,6 +79,7 @@ def confirm_draft(db: Session, req: AIConfirmRequest) -> AIConfirmResponse:
             status_code=http_status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail=[{"loc": e["loc"], "msg": e["msg"]} for e in exc.errors()],
         ) from exc
+    start, end = booking_window(departure, return_time)
 
     try:
         lock_resources(db, [req.vehicle_id], [req.driver_id])
@@ -109,10 +111,12 @@ def confirm_draft(db: Session, req: AIConfirmRequest) -> AIConfirmResponse:
 
         required = max(booking_in.passenger_count, booking_in.requested_seat_capacity)
         result = check_availability(db, departure, return_time, required)
+        clashes = find_conflicts(db, vehicle_id=req.vehicle_id, driver_id=req.driver_id, start=start, end=end)
+        which = f" {'; '.join(clashes)} (giờ Việt Nam)." if clashes else ""
         if req.vehicle_id not in {v.id for v in result.vehicles}:
-            raise _conflict(f"Xe {vehicle.license_plate} không còn hợp lệ: {_reasons(result.excluded_vehicles, req.vehicle_id)}.")
+            raise _conflict(f"Xe {vehicle.license_plate} không còn hợp lệ: {_reasons(result.excluded_vehicles, req.vehicle_id)}.{which}")
         if req.driver_id not in {d.id for d in result.drivers}:
-            raise _conflict(f"Tài xế không còn hợp lệ: {_reasons(result.excluded_drivers, req.driver_id)}.")
+            raise _conflict(f"Tài xế không còn hợp lệ: {_reasons(result.excluded_drivers, req.driver_id)}.{which}")
 
         booking_data = booking_in.model_dump()
         booking_data["status"] = INITIAL_BOOKING_STATUS

@@ -479,7 +479,7 @@ def _analytics_data(env):
     b1 = env["booking"](cust, _far(2), _far(2, 12), passengers=40, seats=45, quoted=Decimal("1500000.00"),
                         confirmed=Decimal("1400000.50"), pickup="Địa chỉ riêng tư 77")
     b2 = env["booking"](cust, _far(2, 10), _far(2, 14), status="CANCELLED", passengers=20, seats=29, confirmed=Decimal("900000"))
-    b3 = env["booking"](cust, _far(5), passengers=30, seats=29)  # seats < passengers: data flag
+    b3 = env["booking"](cust, _far(5), _far(5, 12), passengers=30, seats=29)  # seats < passengers: data flag
     env["trip"](b1, v, d)
     env["trip"](b3, v, d)  # overlaps nothing
     # Two overlapping trips on the same vehicle, written around the guard on purpose.

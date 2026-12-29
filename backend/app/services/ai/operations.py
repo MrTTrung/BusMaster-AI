@@ -8,9 +8,8 @@ eligibility: maintenance blocking, rest/buffer rules, driver eligibility and
 trip status order are OPEN (D-08, Q6, T21-O1), so every flag is a
 "cần kiểm tra" item for a person, never an exclusion or an action.
 
-Windows follow the trip_guard rule: a trip occupies its booking's
-departure_time .. return_time (departure only when there is no return time);
-CANCELLED trips do not occupy. The review window is now .. now + horizon.
+Windows follow the trip_guard rule, including old unfinished trips without an
+end, which still hold their vehicle and driver. The review window is now .. now + horizon.
 """
 
 from __future__ import annotations
@@ -43,6 +42,7 @@ from app.schemas.ai_operations import (
 )
 from app.services.ai.availability import VN_TZ
 from app.services.charter_states import NOT_PROCEEDING
+from app.services.trip_guard import trip_occupies, trips_collide
 
 CANCELLED = "CANCELLED"
 PENDING = "PENDING"
@@ -72,18 +72,13 @@ def _driver_name(driver: Optional[Driver]) -> Optional[str]:
     return driver.user.full_name if driver is not None and driver.user is not None else None
 
 
-def trip_end_expr(booking=Booking):
-    return func.coalesce(booking.return_time, booking.departure_time)
-
-
 def trips_in_window(db: Session, start: datetime, end: datetime):
     """Non-cancelled trips whose occupation overlaps start..end, with booking, vehicle, driver loaded."""
     return (
         db.query(Trip)
         .join(Booking, Trip.booking_id == Booking.id)
         .options(joinedload(Trip.booking), joinedload(Trip.vehicle), joinedload(Trip.driver).joinedload(Driver.user))
-        .filter(func.upper(Trip.status) != CANCELLED)
-        .filter(Booking.departure_time <= end, trip_end_expr() >= start)
+        .filter(trip_occupies(start, end))
         .order_by(Booking.departure_time)
         .all()
     )
@@ -93,15 +88,13 @@ def find_trip_conflicts(db: Session, start: datetime, end: datetime, limit: int 
     """Pairs of non-cancelled trips sharing a vehicle or driver whose windows overlap, one of them in start..end."""
     t1, t2 = aliased(Trip), aliased(Trip)
     b1, b2 = aliased(Booking), aliased(Booking)
-    end1, end2 = trip_end_expr(b1), trip_end_expr(b2)
     rows = (
         db.query(t1, t2, b1, b2)
         .join(b1, b1.id == t1.booking_id)
         .join(t2, and_(t1.id < t2.id, or_(t1.vehicle_id == t2.vehicle_id, t1.driver_id == t2.driver_id)))
         .join(b2, b2.id == t2.booking_id)
-        .filter(func.upper(t1.status) != CANCELLED, func.upper(t2.status) != CANCELLED)
-        .filter(b1.departure_time <= end2, end1 >= b2.departure_time)
-        .filter(or_(and_(b1.departure_time <= end, end1 >= start), and_(b2.departure_time <= end, end2 >= start)))
+        .filter(trips_collide(t1, b1, t2, b2))
+        .filter(or_(trip_occupies(start, end, t1, b1), trip_occupies(start, end, t2, b2)))
         .order_by(b1.departure_time)
         .limit(limit)
         .all()

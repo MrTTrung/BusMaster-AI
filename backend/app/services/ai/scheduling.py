@@ -61,6 +61,8 @@ def _resolution(db: Session, trip: Trip, replace: str) -> ConflictResolution:
     result = check_availability(db, departure, ret, required)
     window = f"{_fmt(departure)}–{_fmt(end)}"
     notes: list[str] = []
+    if ret is None:
+        notes.append("Đơn chưa có giờ về: cần bổ sung trước khi đổi xe hoặc tài xế; gợi ý chỉ xét thời điểm khởi hành.")
 
     vehicles: list[AltVehicle] = []
     if "vehicle" in replace:

@@ -52,6 +52,7 @@ from app.services.ai.copilot.tools import (
 from app.services.incident import incident_service
 from app.services.maintenance import maintenance_service
 from app.services.trip import trip_service
+from app.services.trip_guard import trip_occupies
 
 INCIDENT_TYPE_LABEL = {"VEHICLE": "Xe", "DRIVER": "Tài xế", "PASSENGER": "Hành khách", "ROUTE": "Lộ trình", "OTHER": "Khác"}
 CATEGORY_LABEL = {"COLLISION": "Va chạm", "BREAKDOWN": "Hỏng xe", "SEVERE_TRAFFIC": "Kẹt xe nghiêm trọng",
@@ -200,11 +201,9 @@ def _overlapping_trips(db: Session, vehicle_id, start: date, end: date) -> int:
     from app.services.ai.copilot.tools import _bounds
 
     lo, hi = _bounds(start, end)
-    trip_end = func.coalesce(Booking.return_time, Booking.departure_time)
     return (
         db.query(func.count(Trip.id)).join(Booking, Booking.id == Trip.booking_id)
-        .filter(Trip.vehicle_id == vehicle_id, func.upper(Trip.status) != "CANCELLED",
-                Booking.departure_time < hi, trip_end >= lo)
+        .filter(Trip.vehicle_id == vehicle_id, trip_occupies(lo, hi))
         .scalar() or 0
     )
 

@@ -270,7 +270,7 @@ def main(ca: str) -> int:
     # ---------------- Charter keeps working next to Shared Ride ----------------
     cb = api.call("POST", "/bookings", cust, json={
         "pickup_address": "STAGING Điểm đón Charter", "destination": "STAGING Điểm đến Charter",
-        "departure_time": future(0.5), "passenger_count": 10, "requested_seat_capacity": 16})
+        "departure_time": future(0.5), "return_time": future(3), "passenger_count": 10, "requested_seat_capacity": 16})
     check("CUSTOMER creates a Charter booking (201)", cb.status_code == 201, cb.text)
     charter = cb.json()
     r = api.call("POST", "/trips", admin, json={"booking_id": charter["id"], "vehicle_id": v1["id"],
@@ -278,7 +278,7 @@ def main(ca: str) -> int:
     check("Charter trip on a vehicle busy with a Shared Ride trip -> 409 conflict", r.status_code == 409, r.text)
     cb2 = api.must("POST", "/bookings", cust, json={
         "pickup_address": "STAGING Đón 2", "destination": "STAGING Đến 2",
-        "departure_time": future(240), "passenger_count": 20, "requested_seat_capacity": 29})
+        "departure_time": future(240), "return_time": future(244), "passenger_count": 20, "requested_seat_capacity": 29})
     r = api.call("POST", "/trips", admin, json={"booking_id": cb2["id"], "vehicle_id": v2["id"],
                                                 "driver_id": d2["id"], "status": "PLANNED"})
     check("Charter trip on a free vehicle and driver is created (201)", r.status_code == 201, r.text)

@@ -23,9 +23,9 @@ from app.services.ai.availability import (
     VehicleOption,
     Window,
     ensure_aware,
-    overlaps,
 )
 from app.services.ai.llm import AINotConfiguredError, GeminiClient, LLMResult
+from app.services.trip_guard import overlaps
 
 KEY = "test-key-not-real-0123456789"
 SCHEMA = {"type": "OBJECT", "properties": {"a": {"type": "STRING"}}}
@@ -156,7 +156,8 @@ def test_overlap_rules():
     h = timedelta(hours=1)
     assert overlaps(t, t + 10 * h, t + 5 * h, t + 12 * h)
     assert overlaps(t, t, t - h, t + h)  # point window inside a trip
-    assert overlaps(t, t + h, t + h, t + 2 * h)  # touching ends count (no buffer, inclusive)
+    assert not overlaps(t, t + h, t + h, t + 2 * h)  # touching is allowed (no buffer, approved 2026-12-29)
+    assert overlaps(t, t + h, t + h - timedelta(seconds=1), t + 2 * h)
     assert not overlaps(t, t + h, t + 2 * h, t + 3 * h)
 
 

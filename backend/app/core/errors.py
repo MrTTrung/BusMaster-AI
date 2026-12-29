@@ -213,7 +213,13 @@ MESSAGES: dict[str, tuple[str, str]] = {
     "end_date must not be earlier than start_date": ("DATE_RANGE_INVALID", "Ngày kết thúc không được trước ngày bắt đầu."),
     "end_time must be later than start_time": ("TIME_RANGE_INVALID", "Giờ kết thúc phải sau giờ bắt đầu."),
     "effective_to must not be earlier than effective_from": ("DATE_RANGE_INVALID", "Ngày hết hiệu lực không được trước ngày bắt đầu hiệu lực."),
-    "return_time must not be earlier than departure_time": ("TIME_RANGE_INVALID", "Giờ về không được trước giờ đi."),
+    "return_time must be later than departure_time": ("TIME_RANGE_INVALID", "Giờ về phải sau giờ đi."),
+    "The booking needs a return_time before a trip is assigned": (
+        "TRIP_END_REQUIRED", "Đơn chưa có giờ về (giờ kết thúc dự kiến). Hãy bổ sung giờ về trước khi xếp xe và tài xế."),
+    "return_time cannot be removed while the booking has trips": (
+        "TRIP_END_IN_USE", "Đơn đang có chuyến nên không thể bỏ trống giờ về."),
+    "The trip was changed by someone else, please try again": (
+        "CHANGED_MEANWHILE", "Chuyến vừa được người khác thay đổi. Vui lòng tải lại và thử lại."),
     "actual_end must not be earlier than actual_start": ("TIME_RANGE_INVALID", "Giờ kết thúc thực tế không được trước giờ bắt đầu."),
     # accounts
     "You cannot change your own role": ("OWN_ROLE", "Bạn không thể tự đổi vai trò của mình."),

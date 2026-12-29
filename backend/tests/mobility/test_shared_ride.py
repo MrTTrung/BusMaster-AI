@@ -468,3 +468,61 @@ def test_public_search_is_an_allowlist(world):
 def test_unauthenticated_access_is_limited_to_public(world):
     for path in ("/stops", "/routes", "/trips", "/bookings", "/settings", "/driver/trips"):
         assert client.get(f"{API}{path}").status_code == 401, path
+
+
+def _charter_booking(world, start, end):
+    _, customer = world.customer()
+    booking = uuid.uuid4()
+    with world.owner.begin() as o:
+        o.execute(text("INSERT INTO bookings (id, organization_id, customer_id, pickup_address, destination, departure_time, "
+                       "return_time, passenger_count, requested_seat_capacity, status) VALUES "
+                       "(:i, :o, :c, 'A', 'B', :d, :r, 2, 4, 'CONFIRMED')"),
+                  {"i": booking, "o": world.org_a, "c": customer, "d": start, "r": end})
+    return str(booking)
+
+
+def test_charter_may_touch_but_not_overlap_a_shared_ride_trip(world):
+    """P1: a Charter booking without a return time slipped in between; now it gets no trip."""
+    net = Net(world, open_trip=False)
+    trip = client.get(f"{API}/trips/{net.trip}", headers=net.staff.headers).json()
+    dep, arr = (datetime.fromisoformat(trip[k].replace("Z", "+00:00")) for k in ("departure_time", "arrival_time"))
+    hour, minute = timedelta(hours=1), timedelta(minutes=1)
+    who = world.user("STAFF").headers
+
+    def assign(start, end):
+        return client.post("/api/v1/trips", headers=who, json={
+            "booking_id": _charter_booking(world, start, end), "vehicle_id": str(net.vehicle),
+            "driver_id": str(net.driver), "status": "PLANNED"}).status_code
+
+    assert assign(dep - minute, None) == 422
+    assert assign(dep - hour, dep + minute) == 409
+    assert assign(arr - minute, arr + hour) == 409
+    assert assign(dep - hour, dep) == 201
+    assert assign(arr, arr + hour) == 201
+
+
+def test_charter_and_shared_ride_written_at_once(world):
+    """Same vehicle, same time, two different modules: exactly one is written."""
+    from fastapi.testclient import TestClient
+    from app.main import app
+
+    net = Net(world, open_trip=False)
+    who = world.user("STAFF").headers
+    for n in range(4):
+        dep = datetime.now(timezone.utc).replace(microsecond=0) + timedelta(hours=100 + 10 * n)
+        charter = {"booking_id": _charter_booking(world, dep + timedelta(minutes=10), dep + timedelta(hours=3)),
+                   "vehicle_id": str(net.vehicle), "driver_id": str(world.driver()[1]), "status": "PLANNED"}
+        ride = {"route_id": net.route, "vehicle_id": str(net.vehicle), "driver_id": str(net.driver),
+                "departure_time": dep.isoformat()}
+        barrier, codes = threading.Barrier(2), []
+
+        def send(url, body, headers):
+            local = TestClient(app)
+            barrier.wait()
+            codes.append(local.post(url, json=body, headers=headers).status_code)
+
+        threads = [threading.Thread(target=send, args=a) for a in (
+            ("/api/v1/trips", charter, who), (f"{API}/trips", ride, net.staff.headers))]
+        [t.start() for t in threads]
+        [t.join(30) for t in threads]
+        assert sorted(codes) == [201, 409], codes
