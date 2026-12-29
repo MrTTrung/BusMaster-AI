@@ -393,4 +393,6 @@ This replaces the overlap rule written in the D-08 row (`<=`, `>=`, and "departu
 | Customers may still send a request without a return time; staff add it before assigning a trip | Default stated in the approved plan |
 | A `COMPLETED` trip occupies its window until the expected end, also when it finished early | Default stated in the approved plan |
 
+Display and AI input (Phase 2.7, owner request 2026-12-29; no rule above changes): an unknown end is shown as "Chưa xác định giờ kết thúc" with a warning that the vehicle and driver stay held, and is sent to the AI as unknown. A return clock without a day in a staff AI request is asked about; it replaces the TASK 17 reading "same day as the departure".
+
 Rule in code: `backend/app/services/trip_guard.py`. Tests: `backend/tests/api/test_trip_end_time.py`. Plan: `docs/frontend-redesign/P1_SCHEDULE_CONFLICT_TECHNICAL_PLAN.md`.

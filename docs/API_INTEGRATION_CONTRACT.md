@@ -1007,7 +1007,7 @@ Frontend: `/register`, `/profile` (all signed-in roles; editing for CUSTOMER), `
 
 | Endpoint | Roles | LLM | Writes | Contract |
 |---|---|---|---|---|
-| `GET /ai/operations/snapshot?horizon_days=7` | ADMIN, STAFF | no | no | `horizon_days` 1–31 (else `422`). → `OperationsSnapshot`: `generated_at`, `timezone`, `window_start/end` (now → now + horizon), `incidents_since` (now − horizon), `metrics[]` (`{key,label,value}`), counts by status (vehicles, drivers, trips in window, bookings), `vehicle_issues[]`, `maintenance[]` (`state`: ongoing/upcoming/due/overdue), `incidents[]` (no description), `driver_issues[]`, `trip_issues[]`, `conflicts[]` (trip pairs sharing vehicle/driver), `vehicle_load[]` (trip counts, not utilisation), `notes[]`. Lists max 20 |
+| `GET /ai/operations/snapshot?horizon_days=7` | ADMIN, STAFF | no | no | `horizon_days` 1–31 (else `422`). → `OperationsSnapshot`: `generated_at`, `timezone`, `window_start/end` (now → now + horizon), `incidents_since` (now − horizon), `metrics[]` (`{key,label,value}`), counts by status (vehicles, drivers, trips in window, bookings), `vehicle_issues[]`, `maintenance[]` (`state`: ongoing/upcoming/due/overdue), `incidents[]` (no description), `driver_issues[]`, `trip_issues[]` (`end_time` null = unknown end, see 12.6), `conflicts[]` (trip pairs sharing vehicle/driver; `end_time`/`other_end_time` null = unknown end), `vehicle_load[]` (trip counts, not utilisation), `notes[]`. Lists max 20 |
 | `POST /ai/operations/ask` | ADMIN, STAFF | yes, rate-limited | no | `{question (3–500), horizon_days?}` → `OperationsAnswer`: `answer`, `answerable`, `facts[]` (cited metrics with backend values), `insights[]`, `suggestions[]` (`{text, reason}`; no reason → dropped), `insufficient_data[]`, `unverified_numbers[]`, `snapshot`, `model`, `requires_human_action: true` |
 
 The provider receives driver and trip aliases (`TX-01`, `CH-01`), never driver names, phone numbers, licence numbers, customer data or incident descriptions; the backend maps aliases back in the answer. Flags are "cần kiểm tra" warnings only (D-08, Q6, D-10 open).
@@ -1020,13 +1020,27 @@ The provider receives driver and trip aliases (`TX-01`, `CH-01`), never driver n
 
 | Endpoint | Roles | LLM | Writes | Contract |
 |---|---|---|---|---|
-| `GET /ai/scheduling/report?horizon_days=7` | ADMIN, STAFF | no | no | → `SchedulingReport`: `generated_at`, `horizon_days`, `window_start/end`, `items[]`, `notes[]`, `requires_human_action: true`. Each item: `kind` (`conflict` = trips sharing a vehicle/driver with overlapping windows; `resource_status` = trip whose vehicle is MAINTENANCE/INACTIVE/not active or whose driver is not ACTIVE), `conflict` (or null), `reasons[]`, `resolution` `{trip_id, booking_id, departure_time, end_time, required_seats, replace, vehicle_alternatives[≤3] {vehicle_id, license_plate, vehicle_type, seat_capacity, score, warnings, reason}, driver_alternatives[≤3] {driver_id, full_name, license_class, license_expiry, reason}, notes[]}` |
+| `GET /ai/scheduling/report?horizon_days=7` | ADMIN, STAFF | no | no | → `SchedulingReport`: `generated_at`, `horizon_days`, `window_start/end`, `items[]`, `notes[]`, `requires_human_action: true`. Each item: `kind` (`conflict` = trips sharing a vehicle/driver with overlapping windows; `resource_status` = trip whose vehicle is MAINTENANCE/INACTIVE/not active or whose driver is not ACTIVE), `conflict` (or null), `reasons[]`, `resolution` `{trip_id, booking_id, departure_time, end_time (null = unknown end, then no alternatives), required_seats, replace, vehicle_alternatives[≤3] {vehicle_id, license_plate, vehicle_type, seat_capacity, score, warnings, reason}, driver_alternatives[≤3] {driver_id, full_name, license_class, license_expiry, reason}, notes[]}` |
 
 Alternatives come from the existing availability rule for that trip's own window; for a conflicting pair they are computed for the trip that departs later. Nothing is applied: changes go through `PUT /trips` (RBAC, advisory locks, conflict re-check). When nothing is free, `notes[]` explains why from the backend's exclusion reasons.
 
 ### 12.5 Frontend (Phase 6)
 
 `/admin/ai-operations` (ADMIN, STAFF; menu "Copilot vận hành"): snapshot KPIs, ask tab with the four labelled parts of the answer, scheduling report with alternatives and a link to `/admin/trips` (no apply button), vehicle/maintenance, driver, trip, booking/incident tabs. `/admin/booking-analytics`: data scope line, previous-period comparison, reused-call column in the usage card. `/book`: lone return clock kept and the return date asked; values understood listed in the reply. Services: `services/ai-operations.ts`, `services/booking-analytics.ts`, `services/ai.ts`.
+
+### 12.6 Unknown trip end (Phase 2.7, 2026-12-29)
+
+A booking may have no return time, or an old one that is not after the departure. The departure is never returned, shown or sent to the AI in its place.
+
+| Where | Value when the end is unknown |
+|---|---|
+| Snapshot `trip_issues[].end_time`, `conflicts[].end_time` / `other_end_time`; scheduling report `resolution.end_time` | `null`. A completed trip gives `actual_end`. `reasons[]` says "Chưa xác định giờ kết thúc" and that the vehicle and driver stay held until the booking has a valid return time |
+| Scheduling report, trip to re-plan has no known end | `vehicle_alternatives` and `driver_alternatives` are empty; `notes[]` asks for the return time first |
+| `POST /ai/availability`, `POST /ai/parse-booking`: `availability.window_end` | `null` when no return time was given; only the departure was checked (`notes[]`) |
+| `POST /ai/parse-booking` (staff): `missing_fields`, `clarification_questions` | Include "Giờ về (giờ kết thúc dự kiến)" and a question. A return clock without a day is kept in `extracted.return_clock`; it is no longer read as the departure day |
+| Data sent to the AI provider | The words "chưa xác định" / "Chưa xác định giờ kết thúc", never a time |
+
+Creating or confirming a trip still answers `422 TRIP_END_REQUIRED` without a return time; the occupation rule in `trip_guard.py` is unchanged.
 
 ## 13. TASK 24 addendum — voice, documents, writing, Copilot tools (2026-12-23)
 
