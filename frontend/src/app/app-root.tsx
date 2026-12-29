@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { Outlet, useLocation, useMatches, useNavigationType } from 'react-router-dom';
 
 const APP_NAME = 'AI Smart Bus';
@@ -18,8 +18,11 @@ export const AppRoot = () => {
   useEffect(() => { document.title = title ? `${title} | ${APP_NAME}` : HOME_TITLE; }, [title]);
   // Only a change of page: filters and tabs in the query string do not move the reader.
   // Back and forward (POP) keep the browser's own scroll position.
+  const shown = useRef<string | null>(null);
   useEffect(() => {
+    if (shown.current === pathname) return;
+    shown.current = pathname;
     if (navigation !== 'POP' && !hash) window.scrollTo(0, 0);
-  }, [pathname]);
+  }, [pathname, navigation, hash]);
   return <Outlet />;
 };

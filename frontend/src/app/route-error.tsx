@@ -27,14 +27,15 @@ export const mayReloadOnce = (now: number = Date.now()): boolean => {
   }
 };
 
-export const RouteError = ({ fullScreen = false, reload = () => window.location.reload() }: { fullScreen?: boolean; reload?: () => void }) => {
+const reloadPage = () => window.location.reload();
+
+export const RouteError = ({ fullScreen = false, reload = reloadPage }: { fullScreen?: boolean; reload?: () => void }) => {
   const error = useRouteError();
   const missing = isMissingPageFile(error);
   const [reloading, setReloading] = useState(false);
   useEffect(() => {
     if (missing && mayReloadOnce()) { setReloading(true); reload(); }
-    // Once per error; `reload` never changes in the app.
-  }, [missing]);
+  }, [missing, reload]);
 
   const Frame = fullScreen ? 'main' : 'div';
   return (

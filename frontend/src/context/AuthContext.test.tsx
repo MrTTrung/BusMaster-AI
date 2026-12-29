@@ -1,3 +1,4 @@
+import { useLayoutEffect } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -13,7 +14,11 @@ const json = (status: number, body: unknown = {}) => new Response(JSON.stringify
 
 const Login = () => { const l = useLocation(); return <p>login{l.search}</p>; };
 let auth: ReturnType<typeof useAuth>;
-const Grab = () => { auth = useAuth(); return <p data-testid="status">{auth.status}</p>; };
+const Grab = () => {
+  const value = useAuth();
+  useLayoutEffect(() => { auth = value; });
+  return <p data-testid="status">{value.status}</p>;
+};
 const open = (path = '/admin/x?tab=2') => render(
   <AuthProvider>
     <MemoryRouter initialEntries={[path]}>
